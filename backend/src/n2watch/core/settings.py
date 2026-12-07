@@ -58,6 +58,14 @@ class Settings(BaseSettings):
 
     login_failure_window_minutes: int = Field(default=15, ge=1, le=1440)
 
+    self_registration: bool = False
+    """Let people ask for an account, which waits for an administrator's approval (FR-01)."""
+
+    registration_limit: int = Field(default=10, ge=1, le=1000)
+    """Requests for an account accepted within the window, from everyone together."""
+
+    registration_window_minutes: int = Field(default=60, ge=1, le=1440)
+
     @field_validator("database_url")
     @classmethod
     def _must_be_a_psycopg_postgres_address(cls, value: SecretStr) -> SecretStr:

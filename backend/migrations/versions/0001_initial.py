@@ -14,6 +14,7 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy.dialects import postgresql
 
 revision: str = "0001"
 down_revision: str | Sequence[str] | None = None
@@ -38,6 +39,8 @@ def upgrade() -> None:
             "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
         sa.Column("last_login_at", sa.DateTime(timezone=True), nullable=True),
+        # WI-010
+        sa.Column("must_change_password", sa.Boolean(), server_default=sa.false(), nullable=False),
         sa.CheckConstraint("username = lower(username)", name="username_lower_case"),
         sa.CheckConstraint("role IN ('admin', 'user')", name="user_role"),
         sa.CheckConstraint(
@@ -59,8 +62,32 @@ def upgrade() -> None:
         sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
     )
     op.create_index("ix_sessions_user_id", "sessions", ["user_id"])
+    # administration (WI-010)
+    op.create_table(
+        "audit_events",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("actor_user_id", sa.Uuid(), sa.ForeignKey("users.id"), nullable=False),
+        sa.Column("action", sa.String(32), nullable=False),
+        sa.Column("target_id", sa.Uuid(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "details",
+            postgresql.JSONB(),
+            server_default=sa.text("'{}'::jsonb"),
+            nullable=False,
+        ),
+        sa.CheckConstraint(
+            "action IN ('account_created', 'account_approved', 'account_rejected', "
+            "'account_suspended', 'account_reactivated', 'role_changed', "
+            "'password_reset', 'password_changed')",
+            name="audit_action",
+        ),
+    )
 
 
 def downgrade() -> None:
+    op.drop_table("audit_events")
     op.drop_table("sessions")
     op.drop_table("users")

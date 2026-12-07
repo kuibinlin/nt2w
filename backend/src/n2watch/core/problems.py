@@ -36,6 +36,12 @@ class ProblemCode(StrEnum):
     ACCOUNT_NOT_ACTIVE = "account_not_active"
     TOO_MANY_ATTEMPTS = "too_many_attempts"
     CROSS_SITE_REQUEST = "cross_site_request"
+    NOT_PERMITTED = "not_permitted"
+    PASSWORD_CHANGE_REQUIRED = "password_change_required"
+    WRONG_PASSWORD = "wrong_password"
+    ACCOUNT_TAKEN = "account_taken"
+    INVALID_STATE = "invalid_state"
+    LAST_ADMINISTRATOR = "last_administrator"
     BAD_REQUEST = "bad_request"
     VALIDATION_FAILED = "validation_failed"
     INTERNAL_ERROR = "internal_error"
@@ -70,12 +76,14 @@ class ProblemError(Exception):
         code: ProblemCode,
         detail: str,
         headers: Mapping[str, str] | None = None,
+        errors: list[FieldError] | None = None,
     ) -> None:
         super().__init__(detail)
         self.status = status
         self.code = code
         self.detail = detail
         self.headers = headers
+        self.errors = errors
 
 
 def problem_response(
@@ -117,7 +125,9 @@ def install_problem_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(ProblemError)
     async def from_problem_error(_: Request, error: ProblemError) -> JSONResponse:
-        return problem_response(error.status, error.code, error.detail, headers=error.headers)
+        return problem_response(
+            error.status, error.code, error.detail, error.errors, headers=error.headers
+        )
 
     @app.exception_handler(HTTPException)
     async def from_http_exception(_: Request, error: HTTPException) -> JSONResponse:
