@@ -102,7 +102,7 @@ def test_hashing_that_could_exceed_its_memory_budget_names_both_variables(
 def test_summary_settings_default_to_a_local_server_and_no_model(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """WI-012 C7: no model is chosen until it is measured (OD-12, ADR-0005)."""
+    """WI-012 C7: no model is chosen until it is measured (OD-12, ADR-0006)."""
     monkeypatch.setenv(VARIABLE, "postgresql+psycopg://n2watch@postgres:5432/n2watch")
 
     settings = load_settings()

@@ -289,7 +289,7 @@ This schema is a developer starting point, not final migration DDL. PostgreSQL i
 |---|---|---|
 | users | id UUID, username, email, display_name, password_hash, role, status, email_verified_at (nullable), timezone, preferences, created_at, updated_at, last_login_at | Case-insensitive unique username/email; private |
 | sessions | id, user_id, token_hash, expires_at, revoked_at | Store hashed opaque token; revoke on suspension/password reset |
-| outbox_events | id, event_key, payload, status, available_at, published_at | Unique event key; transactional publication/reconciliation |
+| outbox_events | job_id, available_at, published_at | One row per job, written with it; the job ID is the event key and the whole message. Re-armed (published_at cleared) for a retry, a reclaimed lease or a replay after broker loss (ADR-0005) |
 | audit_events | id, actor_user_id, action, target_id, created_at, metadata | Redacted administrative/security events |
 | channels | id, youtube_channel_id, name, url, created_at | Unique canonical YouTube channel ID; shared |
 | subscriptions | id, user_id, channel_id, enabled, initial_sync_completed_at, last_successful_discovery_at | Unique user/channel pair |
@@ -299,7 +299,7 @@ This schema is a developer starting point, not final migration DDL. PostgreSQL i
 | schedules | id, user_id, schedule_spec, enabled, next_run_at | User-owned; timezone semantics documented |
 | notification_settings | id, user_id, platform, encrypted_config, enabled | User-owned destinations |
 | notification_deliveries | id, user_id, video_id, destination_id, summary_id, status, attempts, sent_at, last_error | Unique user/video/destination for default one-message policy; decide variant resend policy explicitly |
-| processing_jobs | id, job_key, video_id, stage, status, attempts, available_at, claimed_at, lease_expires_at, last_error | Unique logical active job or equivalent concurrency guard |
+| processing_jobs | id, job_key, video_id, stage, status, attempts, fencing_token, available_at, claimed_at, heartbeat_at, lease_expires_at, finished_at, last_error, created_at | One active job per key (partial unique index over queued, running and retry_wait); the fencing token increases with every claim (ADR-0005). video_id is added with the first stage that has a video |
 | sync_history | id, user_id, channel_id, trigger_type, window_start, window_end, status, started_at, completed_at, discovered_count, last_error | Per-user or system run records; parent run/grouping may be added |
 
 Relationships:
@@ -879,6 +879,7 @@ Dongle's pipeline tests run without models, YouTube or a database, using fake mo
 
 ## 20. Revision history and unresolved approvals
 
+- v0.5, revised 2026-12-08 (WI-008): The data model's `outbox_events` holds one row per job (job ID, available and published times) instead of a separate event key, payload and status, and `processing_jobs` lists the fencing token and the heartbeat, finish and creation times the queue gate uses (section 10; ADR-0005, which also settles the retry, backoff, lease and redelivery numbers of OD-11). The queue stack of section 17.3 passed its reliability gate and OD-05 is confirmed under the owner's delegation. No requirement changes.
 - v0.5, revised 2026-12-08 (WI-003): API paths carry no version segment; the `/api/v1/` paths in section 11 are illustrative. No requirement changes.
 - v0.5, revised 2026-12-07 (WI-001): The Next.js application's folder is `frontend/`, not `web/` (owner's decision, ADR-0003; section 18.2). The pnpm pin is corrected to 12.26.0, the registry's latest; 12.27.0 does not exist (sections 18 and 18.2). No requirement changes.
 - v0.5, revised 2026-12-07 (owner decisions): ASR loading route decided as transformers-native (ADR-0001; sections 16, 18.1, 18.4, 19.10). API conventions decided (ADR-0002; section 11). Add the Maintainability and Interface requirements to section 12, the N2Watch link in notifications to FR-16, and AC-32 and AC-33. Section 16 notes the proposed defaults the owner confirmed. The technology stack is unchanged.

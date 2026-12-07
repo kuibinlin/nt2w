@@ -38,7 +38,7 @@ class CompletedTranscript:
 
 
 def chat_model_from_settings(settings: Settings) -> ChatModel:
-    """The configured chat model. The one place a summary provider is chosen (ADR-0005)."""
+    """The configured chat model. The one place a summary provider is chosen (ADR-0006)."""
     if settings.summary_model is None:
         raise SummaryModelNotConfigured(
             f"{ENVIRONMENT_PREFIX}SUMMARY_MODEL is not set: no summary model is chosen yet"

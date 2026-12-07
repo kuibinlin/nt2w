@@ -73,7 +73,7 @@ unpinned_bases=$(grep -h '^FROM ' backend/Dockerfile frontend/Dockerfile | grep 
 unchecked=$(docker compose config --format json | jq --raw-output \
   '.services | to_entries[] | select(.key != "migrate" and .value.healthcheck == null) | .key')
 [ -z "$unchecked" ] || fail "services without a health check: $unchecked"
-for service in api frontend; do
+for service in api frontend redis dispatcher worker; do
   [ "$(docker compose exec -T "$service" id -u)" != 0 ] || fail "$service runs as root"
 done
 

@@ -1,4 +1,4 @@
-# ADR-0005: The summary model is an operator setting with no default, reached through the OpenAI-compatible API with httpx2
+# ADR-0006: The summary model is an operator setting with no default, reached through the OpenAI-compatible API with httpx2
 
 - **Status:** Accepted under delegation, 2026-12-08 — owner to confirm
 - **Date:** 2026-12-08

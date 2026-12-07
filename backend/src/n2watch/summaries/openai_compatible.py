@@ -1,4 +1,4 @@
-"""A chat model behind an OpenAI-compatible chat completions API, such as Ollama's (ADR-0005)."""
+"""A chat model behind an OpenAI-compatible chat completions API, such as Ollama's (ADR-0006)."""
 
 from collections.abc import Sequence
 from http import HTTPStatus

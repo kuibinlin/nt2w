@@ -1,4 +1,4 @@
-"""WI-012 C7: no summary can be written until a model is configured (OD-12, ADR-0005)."""
+"""WI-012 C7: no summary can be written until a model is configured (OD-12, ADR-0006)."""
 
 import pytest
 from pydantic import SecretStr
