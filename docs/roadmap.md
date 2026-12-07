@@ -31,7 +31,7 @@ Goal: a deployable skeleton with accounts and access control, a page shell that 
 | 4 | Page shell and design tokens | Layout and navigation at phone and desktop widths, theme tokens for light and dark, type that reads well in English and Chinese, the shared states (loading, empty, error), a screenshot command and an automated accessibility check. The visual direction in `docs/ux/design-brief.md` is confirmed here | | In review (WI-004) |
 | 5 | Accounts and sessions | First-administrator bootstrap, login and logout with the **Login page**, Argon2id hashes, opaque server-side sessions, CSRF (FR-01, spec §17.2) | | In review (WI-006) |
 | 6 | Roles, account states and administration | Administrator and user roles; pending, active, rejected, suspended; registration flag and approval; audit events; the **Admin accounts page** (brief task T8) | | In review (WI-010) |
-| 7 | Access rule and two-user test harness | The single rule "a user sees only what their active subscriptions allow" as one reusable filter, and a test fixture with two users that every later slice uses for cross-user tests (FR-02) | | Not started |
+| 7 | Access rule and two-user test harness | The single rule "a user sees only what their active subscriptions allow" as one reusable filter, and a test fixture with two users that every later slice uses for cross-user tests (FR-02) | | In review (WI-018) |
 
 Exit gate: the FR-01 checks in the "release-gate checks" table of `docs/traceability.md`; the skeleton deploys from a clean checkout; the page shell passes the accessibility check at both widths.
 
@@ -70,7 +70,7 @@ Exit gate: AC-07 to AC-11, AC-23, AC-25 to AC-31.
 
 | # | Slice | Delivers | Blocked by | Status |
 |---|---|---|---|---|
-| 1 | Feed and video details | The **Feed**, **Videos** and **Video details** pages: Summary / Full transcript / Timestamped transcript, with processing state shown where the content is (spec §11; brief tasks T1, T4, T5) | | Not started |
+| 1 | Feed and video details | The **Feed**, **Videos** and **Video details** pages: Summary / Full transcript / Timestamped transcript, with processing state shown where the content is (spec §11; brief tasks T1, T4, T5) | | In review (WI-018) |
 | 2 | Playback links | Lead-in, clamp to zero; the **Settings page** with timezone and lead-in (FR-14; AC-16, AC-17) | | Not started |
 | 3 | Literal search | Case-insensitive substring, escaping, normalisation (FR-12; AC-12, AC-13, AC-15) | OD-19 | Not started |
 | 4 | Cross-segment search | Joined text with an offset-to-segment map (FR-12; AC-14) | | Not started |

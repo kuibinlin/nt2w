@@ -51,6 +51,19 @@ describe("SiteNavigation", () => {
     expect(current.map((link) => link.textContent)).toEqual(["Feed"]);
   });
 
+  it.each(["/videos", "/videos/dQw4w9WgXcQ"])(
+    "marks the feed as current on %s, the videos it leads to (WI-018)",
+    (path) => {
+      pathname = path;
+      render(<SiteNavigation user={user} />);
+
+      const current = mainNavigation()
+        .getAllByRole("link")
+        .filter((link) => link.getAttribute("aria-current") === "page");
+      expect(current.map((link) => link.textContent)).toEqual(["Feed"]);
+    },
+  );
+
   it("marks a section as current on the pages below it", () => {
     pathname = "/channels/UC123";
     render(<SiteNavigation user={user} />);
