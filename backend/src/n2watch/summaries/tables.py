@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, String, UniqueConstraint, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from n2watch.core.database import Base
@@ -25,8 +25,7 @@ class Summary(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    # videos.id. Its foreign key is added when the videos table is merged (WI-012 Follow-ups).
-    video_id: Mapped[uuid.UUID]
+    video_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("videos.id", ondelete="CASCADE"))
     language: Mapped[str] = mapped_column(String(16))
     configuration_key: Mapped[str]
     summary_text: Mapped[str]

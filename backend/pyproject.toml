@@ -66,20 +66,24 @@ mypy_path = ["src", "."]
 [tool.importlinter]
 root_package = "n2watch"
 
-# One direction of imports (ADR-0003): main → features → accounts → core.
+# One direction of imports (ADR-0003): main → features → transcription → accounts → core.
 # Every module directly under n2watch must be listed (exhaustive), so a new
 # feature cannot skip the check. Features go on the "health" line, separated by
 # " | ", which also forbids them from importing each other; when a feature must
 # call another feature's service.py, add an ignore for exactly that import.
+# transcription is pure text-and-time logic that features build on (transcript
+# storage, the transcription worker, search); its purity test keeps it free of
+# the database, the web and the queue (WI-013).
 # accounts has a layer of its own because every feature takes its CurrentUser.
 [[tool.importlinter.contracts]]
-name = "main imports features, features import accounts and core, core imports none of them"
+name = "main imports features, features import transcription, accounts and core, core imports none of them"
 type = "layers"
 containers = ["n2watch"]
 layers = [
     "openapi | all_tables",
     "main",
-    "health | jobs | summaries | transcription",
+    "health | jobs | summaries | videos",
+    "transcription",
     "accounts",
     "core",
 ]

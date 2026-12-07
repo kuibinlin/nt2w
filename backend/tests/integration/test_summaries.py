@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 from pydantic import SecretStr
-from sqlalchemy import func, insert, select
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
@@ -30,9 +30,14 @@ from n2watch.summaries.service import (
 )
 from n2watch.summaries.summarising import SummaryImpossible, configuration_key
 from n2watch.summaries.tables import Summary
+from n2watch.videos.tables import Video
+
+# Two videos every test database holds (see with_database).
+VIDEO_ID = uuid.uuid4()
+OTHER_VIDEO_ID = uuid.uuid4()
 
 TRANSCRIPT = CompletedTranscript(
-    video_id=uuid.uuid4(),
+    video_id=VIDEO_ID,
     title="Rain in Singapore",
     language="en",
     segment_texts=["It rained all week.", "The reservoirs are full."],
@@ -63,6 +68,14 @@ def with_database(database_url: str, work: Callable[[AsyncEngine], Awaitable[Any
     async def run() -> Any:
         engine = create_database_engine(Settings(database_url=SecretStr(database_url)))
         try:
+            async with engine.begin() as connection:
+                await connection.execute(
+                    insert(Video),
+                    [
+                        {"id": VIDEO_ID, "youtube_video_id": "AAAAAAAAAAA"},
+                        {"id": OTHER_VIDEO_ID, "youtube_video_id": "BBBBBBBBBBB"},
+                    ],
+                )
             return await work(engine)
         finally:
             await engine.dispose()
@@ -155,7 +168,7 @@ def test_c3_a_transcript_that_cannot_be_summarised_stores_nothing(
 ) -> None:
     model = FakeChatModel()
     silent = CompletedTranscript(
-        video_id=uuid.uuid4(), title="Silence", language="en", segment_texts=[]
+        video_id=OTHER_VIDEO_ID, title="Silence", language="en", segment_texts=[]
     )
 
     async def work(engine: AsyncEngine) -> None:
@@ -191,7 +204,7 @@ def test_c1_the_database_refuses_a_second_summary_for_the_same_variant(
     migrated_database_url: str,
 ) -> None:
     row = {
-        "video_id": uuid.uuid4(),
+        "video_id": OTHER_VIDEO_ID,
         "language": "en",
         "configuration_key": "model=x;prompt=1;context=8192",
         "summary_text": "Text.",
@@ -215,7 +228,7 @@ def test_c1_the_database_refuses_an_unknown_language_or_an_empty_summary(
 ) -> None:
     row = {
         "id": uuid.uuid4(),
-        "video_id": uuid.uuid4(),
+        "video_id": OTHER_VIDEO_ID,
         "language": "en",
         "configuration_key": "model=x;prompt=1;context=8192",
         "summary_text": "Text.",
@@ -300,5 +313,25 @@ def test_c2_a_summary_of_a_replaced_transcript_is_not_reused(migrated_database_u
         await summarise(engine, model, replaced)
 
         assert model.calls == 2
+
+    with_database(migrated_database_url, work)
+
+
+def test_c1_a_summary_belongs_to_a_video_and_goes_with_it(migrated_database_url: str) -> None:
+    model = FakeChatModel()
+    unknown_video = CompletedTranscript(
+        video_id=uuid.uuid4(), title="Nowhere", language="en", segment_texts=["Text."]
+    )
+
+    async def work(engine: AsyncEngine) -> None:
+        async with AsyncSession(engine) as session:
+            with pytest.raises(IntegrityError):
+                async with session.begin():
+                    await store_summary(session, model, unknown_video, "A summary.")
+
+        await summarise(engine, model)
+        async with engine.begin() as connection:
+            await connection.execute(delete(Video).where(Video.id == VIDEO_ID))
+        assert await stored_summaries(engine) == []
 
     with_database(migrated_database_url, work)

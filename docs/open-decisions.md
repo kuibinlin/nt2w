@@ -29,7 +29,7 @@ Decisions the specification leaves open (marked TBD, proposed, recommended or "p
 | OD-13 | Summary language and variants (source language by default; multilingual videos) | Proposed: source language; final policy TBD | FR-11 | M3 | Confirmed (2026-12-08, under the owner's delegation; confirm at hand-over): source language, built in WI-012; an output-language setting for multilingual videos is still to decide |
 | OD-14 | Degraded result when timestamp alignment fails: fail the video, or show a marked text-only transcript | TBD. Dongle fails the video | FR-09, §19.11 | M3 | Open |
 | OD-15 | Videos YouTube labels as neither English nor Mandarin: skip before download, or attempt | Open | §16, §19.8 | M3 | Open |
-| OD-16 | Keep each segment's timed tokens (JSONB) | Proposed | FR-10, §10, §19.6 | M3 | Proposed |
+| OD-16 | Keep each segment's timed tokens (JSONB) | Proposed | FR-10, §10, §19.6 | M3 | Confirmed (2026-12-08, under the owner's delegation; confirm at hand-over); built in WI-013 |
 | OD-17 | English and mixed-language segment rules (full stop, chunk joining, maximum segment length of 30 s) | Proposed; never run. Must be validated on real audio | §19.7 | M3 | Confirmed (2026-12-08, owner's delegation); built in WI-007, validation on real audio in M3 slice 7 |
 | OD-18 | CUDA build of the transcription image | Needed for GPU hosts; never built | §16, §19.10 | M3 (if OD-01 chooses a GPU host) | Open |
 | OD-19 | Search normalisation: Unicode NFC, internal whitespace kept literal, CJK joining rule | Proposed | FR-12, §17.6 | M4 | Proposed |
