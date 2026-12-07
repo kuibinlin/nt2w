@@ -1,0 +1,102 @@
+# Traceability: requirement → acceptance criterion → milestone → evidence
+
+One table that answers two questions: "which tests prove this requirement?" and "is everything in the specification covered?". It is kept deliberately small: one row per acceptance criterion.
+
+- Requirements (`FR-`) and acceptance criteria (`AC-`) are defined in `N2Watch_Production_Spec_v0.5.md`. Their IDs are never renumbered or reused.
+- **Evidence** is the test's path and name, or for a manual check the work item holding the dated note. An empty cell means "not yet proven". Tests name the criterion they prove; once CI can list criteria without a test, this column is generated and no longer kept by hand.
+- A criterion counts as met only when its evidence exists and passes on the main branch.
+
+Milestones (section 14 of the spec): **M1** Foundation · **M2** Monitoring · **M3** AI pipeline · **M4** Library and search · **M5** Notifications · **M6** Release readiness.
+
+## Acceptance criteria
+
+| AC | What it proves (short) | Requirements | Milestone | Evidence |
+|---|---|---|---|---|
+| AC-01 | Same channel via different URL forms → one channel, two subscriptions | FR-02, FR-03 | M2 | |
+| AC-02 | First sync window is three local calendar dates ending at run start | FR-04 | M2 | |
+| AC-03 | A later subscription gets its own initial sync | FR-04 | M2 | |
+| AC-04 | Manual sync of a historical date; not limited to RSS history | FR-06 | M2 | |
+| AC-05 | Catch-up after missed scheduled checks, no duplicate AI work | FR-05, FR-08 | M2 | |
+| AC-06 | Two simultaneous runs, one video → one record, one transcription job | FR-07, FR-08 | M2 | |
+| AC-07 | Repeat sync of a completed video does no new download, ASR or summary | FR-08 | M3 | |
+| AC-08 | Summary fails after ASR → only the summary is retried | FR-08, FR-11 | M3 | |
+| AC-09 | English and Mandarin samples give readable, aligned transcripts | FR-09 | M3 | |
+| AC-10 | Long audio: timestamps stay relative to the video; no boundary duplication | FR-09 | M3 | |
+| AC-11 | Readable transcript and segments hold the same text; one ASR run | FR-10 | M3 | |
+| AC-12 | `sing` and `SING` match every literal substring | FR-12 | M4 | |
+| AC-13 | `新加坡` matches Chinese text | FR-12 | M4 | |
+| AC-14 | Phrase split across two segments is found; link targets the first segment | FR-12, FR-13 | M4 | |
+| AC-15 | `%`, `_` and punctuation are literal | FR-12 | M4 | |
+| AC-16 | Match at 154,400 ms → link at 151 s | FR-14 | M4 | |
+| AC-17 | Match at 2,000 ms → link at 0 s | FR-14 | M4 | |
+| AC-18 | Another user's unsubscribed video: no results, no access, no counts | FR-01, FR-02, FR-13 | M4 (access rule built in M1) | |
+| AC-19 | Two users, one processed video → reuse; independent deliveries | FR-02, FR-16 | M5 | |
+| AC-20 | Telegram succeeds, Slack fails → retry Slack only | FR-08, FR-16 | M5 | |
+| AC-21 | Restart containers → accounts, subscriptions, jobs, transcripts, summaries persist | FR-07, §12 | M6 | |
+| AC-22 | Destination or subscription disabled while a job is queued → no send | FR-16 | M5 | |
+| AC-23 | Alignment unavailable → no fabricated timestamp; visible failure or marked degraded result | FR-09 | M3 | |
+| AC-24 | Test message per destination; secrets never exposed | FR-15 | M5 | |
+| AC-25 | Symbols inside or between words do not fail alignment; text unchanged | FR-09 | M3 | |
+| AC-26 | Chunks within the limit, cover the audio exactly, timestamps inside their chunk | FR-09 | M3 | |
+| AC-27 | Chunk boundary: English words not glued; no space between Han characters | FR-09, FR-12 | M3 | |
+| AC-28 | English decimals and abbreviations: sentence-like segments, none over the maximum | FR-09 | M3 | |
+| AC-29 | Model stops at its token limit → transcript marked truncated | FR-09 | M3 | |
+| AC-30 | Tokens do not match the text → alignment error; nothing wrong is saved | FR-09 | M3 | |
+| AC-31 | SIGTERM during transcription → job requeued without using an attempt | FR-07, FR-08 | M3 | |
+| AC-32 | Notification links to the video's N2Watch page when the instance address is configured, else YouTube only | FR-16 | M5 | |
+| AC-33 | Key journeys complete at phone and desktop widths; no horizontal scroll at 320 px | §12 Interface | M6 (each journey from the milestone that builds it) | |
+
+## Release-gate checks that have no AC number
+
+Section 17.8 of the spec lists further gate tests "in addition to all prior ACs". They are tracked here so that they are not forgotten. If any of them should become a numbered criterion, add it to the spec with `/spec-change`; do not number them here.
+
+| Gate check (section 17.8 unless noted) | Requirements | Milestone | Evidence |
+|---|---|---|---|
+| Registration disabled / enabled / pending until approved | FR-01, §17.2 | M1 | |
+| Username and email unique without regard to case | FR-01 | M1 | |
+| Suspension and password reset revoke sessions | FR-01, §17.2 | M1 | |
+| Last active administrator cannot be removed; no default password | §17.2 | M1 | |
+| CSRF protection on state-changing requests | §17.2 | M1 | |
+| IDOR and role-escalation tests on every resource | FR-01, §17.2 | M1, then every milestone | |
+| Webhook SSRF: only approved hosts, no redirects, no private addresses | FR-15, §17.7 | M5 | |
+| Duplicate stream delivery is a no-op | FR-08, §17.3 | M2 | |
+| Worker crash before and after commit | FR-08, §17.3, §18.3 | M2 | |
+| Broker loss and outbox replay | §17.3, §18.3 | M2 | |
+| Lease renewal for jobs longer than the reclaim interval | §17.3, §18.3 | M3 | |
+| Scheduler restart and overlapping due schedules | FR-05, §17.4 | M2 | |
+| Database backup and restore rehearsal | §17.8, §18.5 | M6 | |
+| Load test: 100 accounts, 5,000 subscriptions, synthetic fixtures | §17.8, §18.5 | M6 | |
+| Benchmarks: discovery, ASR real-time factor, summary throughput, search p95, queue lag | §17.8, §17.9 | M6 | |
+
+## Requirements with thin coverage
+
+Found while building this table. They are observations for the owner, not changes to the spec.
+
+| Requirement | Gap |
+|---|---|
+| FR-01 Accounts and access | No numbered AC for login, roles or account states; covered only by the section 17.8 gate list above |
+| FR-05 Scheduled sync | AC-05 covers catch-up only; nothing numbered for "no overlapping duplicate runs" or timezone/DST boundaries |
+| FR-11 Summaries | AC-08 covers retry only; nothing numbered for long-transcript chunking, summary reuse across users, or transcript text treated as untrusted input |
+| FR-13 Results and navigation | Nothing numbered for grouping, ordering, pagination or safe highlighting of untrusted text |
+| FR-15 Destinations | AC-24 covers the test message; SSRF restrictions are only in the gate list |
+
+## Requirement index
+
+| FR | Title | Spec section |
+|---|---|---|
+| FR-01 | Accounts and access | 3 |
+| FR-02 | Shared content, isolated user data | 3 |
+| FR-03 | Channel management | 4 |
+| FR-04 | Initial synchronisation | 4 |
+| FR-05 | Scheduled synchronisation | 4 |
+| FR-06 | Manual synchronisation | 4 |
+| FR-07 | Pipeline | 5 |
+| FR-08 | Idempotency and recovery | 5 |
+| FR-09 | Local multilingual ASR | 6 |
+| FR-10 | One canonical transcript, two representations | 6 |
+| FR-11 | Summary generation and reuse | 7 |
+| FR-12 | Required matching behaviour (search) | 8 |
+| FR-13 | Results and navigation | 8 |
+| FR-14 | Timestamp URL generation | 8 |
+| FR-15 | Supported destinations | 9 |
+| FR-16 | Delivery rules | 9 |

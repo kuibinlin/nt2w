@@ -1,0 +1,38 @@
+#!/bin/sh
+# Reject a commit that breaks this repository's three hard rules for commits:
+#
+#   1. The message is one line. No body, no trailers.
+#   2. No co-author or AI attribution of any kind.
+#   3. The author uses a GitHub noreply address, never a personal one.
+#
+# Git runs this for every commit once the clone has been told where the hooks
+# are:  git config core.hooksPath .githooks
+
+message_file=$1
+
+# What git will keep: everything except comment lines and blank lines.
+lines=$(grep -v '^#' "$message_file" | grep -v '^[[:space:]]*$')
+line_count=$(printf '%s\n' "$lines" | grep -c .)
+
+if [ "$line_count" -ne 1 ]; then
+  echo "commit rejected: the message must be exactly one line (found $line_count)." >&2
+  echo "Example: feat(search): match phrases across segments (WI-023, AC-14)" >&2
+  exit 1
+fi
+
+if printf '%s\n' "$lines" | grep -qiE 'co-authored-by|generated with|noreply@anthropic'; then
+  echo "commit rejected: no co-author line and no AI attribution in commit messages." >&2
+  exit 1
+fi
+
+author_email=$(git var GIT_AUTHOR_IDENT | sed -E 's/^.*<([^>]*)>.*$/\1/')
+case "$author_email" in
+  *@users.noreply.github.com) ;;
+  *)
+    echo "commit rejected: author email '$author_email' is not a GitHub noreply address." >&2
+    echo "Set it for this repository:  git config user.email <id>+<name>@users.noreply.github.com" >&2
+    exit 1
+    ;;
+esac
+
+exit 0

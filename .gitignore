@@ -1,0 +1,10 @@
+# Secrets and machine-specific settings. Never commit these.
+.env
+.env.*
+!.env.example
+
+# Personal Claude Code settings and notes for this project (not shared).
+.claude/settings.local.json
+CLAUDE.local.md
+
+.DS_Store
