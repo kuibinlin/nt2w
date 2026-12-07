@@ -58,3 +58,26 @@ def test_invalid_log_setting_names_the_variable(
 
     with pytest.raises(SettingsError, match=variable):
         load_settings()
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("N2WATCH_PASSWORD_HASH_TIME_COST", "1"),
+        ("N2WATCH_PASSWORD_HASH_MEMORY_KIB", "1024"),
+        ("N2WATCH_PASSWORD_HASH_PARALLELISM", "0"),
+        ("N2WATCH_SESSION_LIFETIME_DAYS", "0"),
+        ("N2WATCH_SESSION_COOKIE_SECURE", "maybe"),
+        ("N2WATCH_LOGIN_FAILURE_LIMIT", "0"),
+        ("N2WATCH_LOGIN_FAILURE_WINDOW_MINUTES", "-5"),
+    ],
+)
+def test_out_of_bounds_account_setting_names_the_variable(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    """WI-006 C11."""
+    monkeypatch.setenv(VARIABLE, "postgresql+psycopg://n2watch@postgres:5432/n2watch")
+    monkeypatch.setenv(variable, value)
+
+    with pytest.raises(SettingsError, match=variable):
+        load_settings()
