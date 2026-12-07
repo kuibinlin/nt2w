@@ -37,6 +37,7 @@ export function VideoList({
   empty: ReactNode;
   end: ReactNode;
 }) {
+  const timeZone = useTimeZone();
   if (pages.isPending) {
     return <LoadingState label="Loading videos…" />;
   }
@@ -58,7 +59,6 @@ export function VideoList({
   if (videos.length === 0) return empty;
   // Read once per render, so that every item's age is counted from the same moment.
   const now = new Date();
-  const timeZone = useTimeZone();
 
   return (
     <>

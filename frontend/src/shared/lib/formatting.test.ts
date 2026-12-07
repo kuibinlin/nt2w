@@ -71,8 +71,47 @@ describe("publishedLabel", () => {
   });
 
   it("gives a video known only by its date that date, whatever the time zone", () => {
-    expect(publishedLabel(published(null, "2026-12-05"), now, SINGAPORE)).toBe(
-      "5 Dec 2026",
+    for (const timeZone of [SINGAPORE, "Pacific/Pago_Pago"]) {
+      expect(publishedLabel(published(null, "2026-12-05"), now, timeZone)).toBe(
+        "5 Dec 2026",
+      );
+    }
+  });
+
+  // WI-021 C7: an older video's date is its date in the user's time zone.
+  it("dates an older video in the user's time zone", () => {
+    const lateEvening = published("2026-11-20T20:00:00Z", "2026-11-20");
+    expect(publishedLabel(lateEvening, now, "America/Los_Angeles")).toBe(
+      "20 Nov 2026",
     );
+    expect(publishedLabel(lateEvening, now, SINGAPORE)).toBe("21 Nov 2026");
+  });
+});
+
+// WI-021 C7: the dates and moments every page writes, in the user's time zone.
+
+describe("formatDate and formatMoment", () => {
+  const moment = "2026-12-07T20:30:00Z";
+
+  it("write a moment in the time zone given", () => {
+    expect(formatDate(moment, SINGAPORE)).toBe("8 Dec 2026");
+    expect(formatDate(moment, "Europe/London")).toBe("7 Dec 2026");
+    expect(formatMoment(moment, SINGAPORE)).toBe("Tue 8 Dec, 04:30");
+    expect(formatMoment(moment, "Europe/London")).toBe("Mon 7 Dec, 20:30");
+  });
+
+  it("writes a calendar date as it is", () => {
+    expect(formatCalendarDate("2026-12-05")).toBe("5 Dec 2026");
+  });
+});
+
+describe("localDate", () => {
+  const now = new Date("2026-12-07T20:30:00Z");
+
+  it("is today's date in the time zone given, or days before it", () => {
+    expect(localDate(SINGAPORE, 0, now)).toBe("2026-12-08");
+    expect(localDate("Europe/London", 0, now)).toBe("2026-12-07");
+    expect(localDate(SINGAPORE, 1, now)).toBe("2026-12-07");
+    expect(localDate(SINGAPORE, 8, now)).toBe("2026-11-30");
   });
 });
