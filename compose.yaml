@@ -5,24 +5,54 @@
 # .env (created by `make install`), never from this file.
 name: n2watch
 
+x-backend-environment: &backend-environment
+  N2WATCH_DATABASE_URL: postgresql+psycopg://n2watch:${N2WATCH_POSTGRES_PASSWORD:?run make install to create .env}@postgres:5432/n2watch
+  N2WATCH_LOG_LEVEL: ${N2WATCH_LOG_LEVEL:-INFO}
+  N2WATCH_LOG_FORMAT: ${N2WATCH_LOG_FORMAT:-json}
+  N2WATCH_SESSION_COOKIE_SECURE: ${N2WATCH_SESSION_COOKIE_SECURE:-true}
+  N2WATCH_SESSION_LIFETIME_DAYS: ${N2WATCH_SESSION_LIFETIME_DAYS:-14}
+  N2WATCH_LOGIN_FAILURE_LIMIT: ${N2WATCH_LOGIN_FAILURE_LIMIT:-5}
+  N2WATCH_LOGIN_FAILURE_WINDOW_MINUTES: ${N2WATCH_LOGIN_FAILURE_WINDOW_MINUTES:-15}
+  N2WATCH_SELF_REGISTRATION: ${N2WATCH_SELF_REGISTRATION:-false}
+  N2WATCH_REGISTRATION_LIMIT: ${N2WATCH_REGISTRATION_LIMIT:-10}
+  N2WATCH_REGISTRATION_WINDOW_MINUTES: ${N2WATCH_REGISTRATION_WINDOW_MINUTES:-60}
+  N2WATCH_PASSWORD_HASH_TIME_COST: ${N2WATCH_PASSWORD_HASH_TIME_COST:-3}
+  N2WATCH_PASSWORD_HASH_MEMORY_KIB: ${N2WATCH_PASSWORD_HASH_MEMORY_KIB:-65536}
+  N2WATCH_PASSWORD_HASH_PARALLELISM: ${N2WATCH_PASSWORD_HASH_PARALLELISM:-4}
+  N2WATCH_PASSWORD_HASH_CONCURRENCY: ${N2WATCH_PASSWORD_HASH_CONCURRENCY:-2}
+
 x-backend: &backend
   build: ./backend
   image: n2watch-backend:local
+  environment: *backend-environment
+
+# The dispatcher and the worker: the backend image, with Redis and the job
+# timings of ADR-0005 as well.
+x-jobs: &jobs
+  <<: *backend
   environment:
-    N2WATCH_DATABASE_URL: postgresql+psycopg://n2watch:${N2WATCH_POSTGRES_PASSWORD:?run make install to create .env}@postgres:5432/n2watch
-    N2WATCH_LOG_LEVEL: ${N2WATCH_LOG_LEVEL:-INFO}
-    N2WATCH_LOG_FORMAT: ${N2WATCH_LOG_FORMAT:-json}
-    N2WATCH_SESSION_COOKIE_SECURE: ${N2WATCH_SESSION_COOKIE_SECURE:-true}
-    N2WATCH_SESSION_LIFETIME_DAYS: ${N2WATCH_SESSION_LIFETIME_DAYS:-14}
-    N2WATCH_LOGIN_FAILURE_LIMIT: ${N2WATCH_LOGIN_FAILURE_LIMIT:-5}
-    N2WATCH_LOGIN_FAILURE_WINDOW_MINUTES: ${N2WATCH_LOGIN_FAILURE_WINDOW_MINUTES:-15}
-    N2WATCH_SELF_REGISTRATION: ${N2WATCH_SELF_REGISTRATION:-false}
-    N2WATCH_REGISTRATION_LIMIT: ${N2WATCH_REGISTRATION_LIMIT:-10}
-    N2WATCH_REGISTRATION_WINDOW_MINUTES: ${N2WATCH_REGISTRATION_WINDOW_MINUTES:-60}
-    N2WATCH_PASSWORD_HASH_TIME_COST: ${N2WATCH_PASSWORD_HASH_TIME_COST:-3}
-    N2WATCH_PASSWORD_HASH_MEMORY_KIB: ${N2WATCH_PASSWORD_HASH_MEMORY_KIB:-65536}
-    N2WATCH_PASSWORD_HASH_PARALLELISM: ${N2WATCH_PASSWORD_HASH_PARALLELISM:-4}
-    N2WATCH_PASSWORD_HASH_CONCURRENCY: ${N2WATCH_PASSWORD_HASH_CONCURRENCY:-2}
+    <<: *backend-environment
+    N2WATCH_REDIS_URL: redis://:${N2WATCH_REDIS_PASSWORD:?run make install to add it to .env}@redis:6379/0
+    N2WATCH_JOB_LEASE_SECONDS: ${N2WATCH_JOB_LEASE_SECONDS:-120}
+    N2WATCH_JOB_HEARTBEAT_SECONDS: ${N2WATCH_JOB_HEARTBEAT_SECONDS:-10}
+    N2WATCH_JOB_MAX_ATTEMPTS: ${N2WATCH_JOB_MAX_ATTEMPTS:-5}
+    N2WATCH_JOB_RETRY_BASE_SECONDS: ${N2WATCH_JOB_RETRY_BASE_SECONDS:-60}
+    N2WATCH_JOB_RETRY_MAX_SECONDS: ${N2WATCH_JOB_RETRY_MAX_SECONDS:-3600}
+    N2WATCH_JOB_REDELIVERY_SECONDS: ${N2WATCH_JOB_REDELIVERY_SECONDS:-900}
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    redis: { condition: service_healthy }
+  healthcheck:
+    test: ["CMD", "python", "-m", "n2watch.jobs.lifecycle"]
+    interval: 15s
+    timeout: 5s
+    retries: 3
+    start_period: 20s
+  restart: unless-stopped
+  stop_grace_period: 30s
+  deploy:
+    resources:
+      limits: { cpus: "1", memory: 256M }
 
 services:
   postgres:
@@ -43,6 +73,35 @@ services:
     deploy:
       resources:
         limits: { cpus: "2", memory: 1G }
+
+  # The job broker (spec §17.3, §18.3; ADR-0005). It carries messages only;
+  # PostgreSQL holds the jobs. Durable: AOF fsync every second, and refusing
+  # writes when full rather than evicting a message. The password reaches
+  # redis-server on standard input, so it is on no command line.
+  redis:
+    image: redis:8.12.1-trixie@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96
+    user: redis
+    environment:
+      N2WATCH_REDIS_PASSWORD: ${N2WATCH_REDIS_PASSWORD:?run make install to add it to .env}
+    command:
+      - bash
+      - -c
+      - >-
+        exec redis-server - --appendonly yes --appendfsync everysec
+        --maxmemory 384mb --maxmemory-policy noeviction
+        <<< "requirepass $$N2WATCH_REDIS_PASSWORD"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$N2WATCH_REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 512M }
 
   # One-shot: brings the schema up to date, then exits. The API waits for it
   # and never migrates on its own (spec section 17.1).
@@ -72,6 +131,18 @@ services:
       resources:
         limits: { cpus: "1", memory: 512M }
 
+  # Publishes job messages from the outbox, reclaims expired leases and
+  # replays messages Redis lost (backend/src/n2watch/jobs/dispatcher.py).
+  dispatcher:
+    <<: *jobs
+    command: ["python", "-m", "n2watch.jobs.dispatcher"]
+
+  # Runs jobs from the stream (backend/src/n2watch/jobs/worker.py). The
+  # pipeline stages get a worker each in M3.
+  worker:
+    <<: *jobs
+    command: ["python", "-m", "n2watch.jobs.worker"]
+
   frontend:
     build: ./frontend
     image: n2watch-frontend:local
@@ -95,3 +166,4 @@ services:
 
 volumes:
   postgres-data:
+  redis-data:

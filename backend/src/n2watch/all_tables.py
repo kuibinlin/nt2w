@@ -5,6 +5,7 @@ metadata. When a feature gets a tables.py, import it here.
 """
 
 import n2watch.accounts.tables  # noqa: F401 -- imported for its tables, not for a name
+import n2watch.jobs.tables  # noqa: F401 -- imported for its tables, not for a name
 from n2watch.core.database import Base
 
 metadata = Base.metadata
