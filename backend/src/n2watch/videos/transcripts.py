@@ -54,6 +54,8 @@ async def store_transcript(
     locked = await session.scalar(select(Video.id).where(Video.id == video_id).with_for_update())
     if locked is None:
         raise VideoNotFound(video_id)
+    # An identical repeat writes nothing, so it never counts as a new transcript,
+    # and will not remove the summaries made from this one (spec §19.6).
     if await read_transcript(session, video_id) == transcript:
         return
 
