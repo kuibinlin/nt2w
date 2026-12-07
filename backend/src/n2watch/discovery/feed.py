@@ -6,10 +6,11 @@ is older than the moment asked about; otherwise discovery asks yt-dlp.
 
 The document comes from outside, so it is parsed with care. The standard
 library's parser (expat) does not fetch external entities or DTDs, and since
-expat 2.4.1 it limits the expansion of internal entities (billion laughs);
-on top of that a document with a document type declaration is refused, since
-a feed has none, and the body is capped in size before parsing. defusedxml
-is not in the specification's dependencies and is not needed for this.
+expat 2.4.1 it limits the expansion of internal entities (billion laughs).
+On top of that the parser stops at a document type declaration, in whatever
+encoding, since a feed has none; and the body is asked for uncompressed and
+capped in size before parsing. defusedxml is not in the specification's
+dependencies and is not needed for this.
 
 Not run against YouTube (WI-015): the feed's address and element names are
 YouTube's public format; that Shorts link to `/shorts/` is as reported, not
@@ -60,7 +61,11 @@ class YouTubeFeed:
         ) as client:
             try:
                 async with client.stream(
-                    "GET", FEED_URL, params={"channel_id": youtube_channel_id}
+                    "GET",
+                    FEED_URL,
+                    params={"channel_id": youtube_channel_id},
+                    # Uncompressed, so that the size cap counts what is parsed.
+                    headers={"Accept-Encoding": "identity"},
                 ) as response:
                     if not response.is_success:
                         raise SourceUnavailable(f"the feed answered HTTP {response.status_code}")
@@ -82,10 +87,14 @@ def parse_feed(document: bytes) -> list[Upload]:
     Raises:
         SourceUnavailable: the document is not a feed this parser will read.
     """
-    if b"<!DOCTYPE" in document:
-        raise SourceUnavailable("the feed declares a document type, which a feed never does")
+    parser = ElementTree.XMLParser(target=_NoDocumentType())
     try:
-        root = ElementTree.fromstring(document)
+        parser.feed(document)
+        root = parser.close()
+    except _DocumentTypeDeclared:
+        raise SourceUnavailable(
+            "the feed declares a document type, which a feed never does"
+        ) from None
     except ElementTree.ParseError:
         raise SourceUnavailable("the feed is not well-formed XML") from None
     if root.tag != f"{_ATOM}feed":
@@ -99,6 +108,17 @@ def parse_feed(document: bytes) -> list[Upload]:
             continue
         uploads.append(upload)
     return uploads
+
+
+class _DocumentTypeDeclared(Exception):
+    pass
+
+
+class _NoDocumentType(ElementTree.TreeBuilder):
+    """Builds the tree, but stops the parser at a document type declaration, before its entities."""
+
+    def doctype(self, name: str, pubid: str | None, system: str | None) -> None:
+        raise _DocumentTypeDeclared
 
 
 def _upload(entry: ElementTree.Element) -> Upload | None:

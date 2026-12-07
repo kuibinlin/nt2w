@@ -14,8 +14,8 @@ from typing import Any
 import pytest
 from yt_dlp.utils import DownloadError, ExtractorError
 
-from n2watch.discovery.history import HistoryTooLong, YouTubeClient, YtDlpHistory
-from n2watch.discovery.sources import LiveStatus, SourceUnavailable
+from n2watch.discovery.history import YouTubeClient, YtDlpHistory
+from n2watch.discovery.sources import LiveStatus, SourceUnavailable, TooManyUploads
 
 CHANNEL_ID = "UCtestchannel0000000000a"
 TAB_URL = f"https://www.youtube.com/channel/{CHANNEL_ID}/"
@@ -156,12 +156,13 @@ async def test_c2_a_finished_stream_is_listed_with_its_status() -> None:
     assert stream.live_status is LiveStatus.WAS_LIVE
 
 
-async def test_c2_upcoming_and_live_streams_are_passed_over_without_a_lookup() -> None:
+async def test_c2_upcoming_live_and_unrecorded_streams_are_passed_over_without_a_lookup() -> None:
     youtube = FakeYouTube(
         tabs={
             "streams": [
                 flat("AAAAAAAAAAA", live_status="is_upcoming", release_timestamp=at(9).timestamp()),
                 flat("BBBBBBBBBBB", live_status="is_live"),
+                flat("DDDDDDDDDDD", live_status="post_live"),
                 flat("CCCCCCCCCCC", live_status="was_live"),
             ]
         },
@@ -171,7 +172,9 @@ async def test_c2_upcoming_and_live_streams_are_passed_over_without_a_lookup() -
     listing = await history(youtube).uploads_since(CHANNEL_ID, SINCE)
 
     assert [upload.youtube_video_id for upload in listing.uploads] == ["CCCCCCCCCCC"]
-    assert not any("AAAAAAAAAAA" in url or "BBBBBBBBBBB" in url for url in youtube.asked)
+    assert not any(
+        skipped in url for url in youtube.asked for skipped in ("AAAAA", "BBBBB", "DDDDD")
+    )
 
 
 async def test_c2_shorts_come_from_their_tab_only_when_included() -> None:
@@ -263,7 +266,7 @@ async def test_c2_a_walk_longer_than_its_limit_fails_rather_than_claim_a_complet
         videos={f"AAAAAAAAAA{n}": details(f"AAAAAAAAAA{n}", at(7)) for n in range(5)},
     )
 
-    with pytest.raises(HistoryTooLong):
+    with pytest.raises(TooManyUploads):
         await history(youtube, limit=3).uploads_since(CHANNEL_ID, SINCE)
 
 

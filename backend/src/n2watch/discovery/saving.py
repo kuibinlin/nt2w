@@ -1,4 +1,4 @@
-"""Saving discovered uploads: one canonical video row each, and one processing job each, ever (FR-07, FR-08).
+"""Saving discovered uploads: one canonical video row each, and one processing job each (FR-07, FR-08).
 
 Works in the caller's transaction and never commits, so that a sync run's
 videos, their jobs and the run's outcome are written together.
@@ -21,11 +21,12 @@ from n2watch.videos.tables import PublicationPrecision, Video
 async def save_uploads(
     session: AsyncSession, channel_id: uuid.UUID, uploads: Sequence[Upload]
 ) -> int:
-    """Save each upload as a video of the channel and queue its processing if it never was.
+    """Save each upload as a video of the channel and queue its processing unless it is queued or done.
 
     Returns how many processing jobs were queued. Two runs saving the same
     video at once make one row and one job: the upsert locks the row and the
-    job's unique index refuses a second.
+    job's unique index refuses a second while the first is active or after it
+    succeeded. A video whose job failed is queued again when a run finds it.
     """
     queued = 0
     # The same order in every run, so that two runs locking the same rows cannot deadlock.

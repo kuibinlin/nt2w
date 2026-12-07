@@ -75,7 +75,8 @@ async def enqueue_job(
 
     Returns the new job's ID, or None when a unique index refuses it, in which
     case nothing is added: the key already has an active job, which will do the
-    work, or the video already has its one `process_video` job (FR-08).
+    work, or the video already has a `process_video` job that has not failed
+    (FR-08).
     """
     job_id: uuid.UUID | None = await session.scalar(
         insert(ProcessingJob)

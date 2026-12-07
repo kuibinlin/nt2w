@@ -80,13 +80,15 @@ class ProcessingJob(Base):
             unique=True,
             postgresql_where=ACTIVE_JOB_CONDITION,
         ),
-        # One processing job per video, ever (FR-08): finding the video again,
-        # after its job finished or failed for good, does not queue it again.
+        # One processing job per video (FR-08): finding the video again while
+        # its job is active, or after it succeeded, does not queue it again.
+        # After a failure it may: a stream that was not yet watchable, or a
+        # longer outage than the retries covered, gets another chance.
         Index(
-            "uq_processing_jobs_process_video_once",
+            "uq_processing_jobs_process_video_not_failed",
             "video_id",
             unique=True,
-            postgresql_where=text("stage = 'process_video'"),
+            postgresql_where=text("stage = 'process_video' AND status <> 'failed'"),
         ),
         # The dispatcher looks for running jobs whose lease has expired.
         Index(

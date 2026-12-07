@@ -237,11 +237,11 @@ def upgrade() -> None:
         sa.Column("video_id", sa.Uuid(), nullable=True),
     )
     op.create_index(
-        "uq_processing_jobs_process_video_once",
+        "uq_processing_jobs_process_video_not_failed",
         "processing_jobs",
         ["video_id"],
         unique=True,
-        postgresql_where=sa.text("stage = 'process_video'"),
+        postgresql_where=sa.text("stage = 'process_video' AND status <> 'failed'"),
     )
     op.create_table(
         "transcript_segments",
@@ -319,7 +319,7 @@ def downgrade() -> None:
     op.drop_table("audit_events")
     op.drop_table("summaries")
     op.drop_table("transcript_segments")
-    op.drop_index("uq_processing_jobs_process_video_once", "processing_jobs")
+    op.drop_index("uq_processing_jobs_process_video_not_failed", "processing_jobs")
     op.drop_column("processing_jobs", "video_id")
     op.drop_table("videos")
     op.drop_table("subscriptions")

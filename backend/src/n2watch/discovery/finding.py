@@ -7,14 +7,15 @@ from collections.abc import Sequence
 
 import structlog
 
-from n2watch.discovery.sources import LiveStatus, SourceUnavailable, Upload, UploadSource
+from n2watch.discovery.sources import (
+    NOT_YET_PROCESSABLE,
+    SourceUnavailable,
+    Upload,
+    UploadSource,
+)
 from n2watch.discovery.windows import SyncWindow, may_be_in_window
 
 logger = structlog.stdlib.get_logger(__name__)
-
-# Streams that have not ended, or have no normal recording yet, are not
-# processed now; a later run finds them once they have one (OD-09).
-NOT_YET_PROCESSABLE = (LiveStatus.UPCOMING, LiveStatus.LIVE, LiveStatus.POST_LIVE)
 
 
 async def find_uploads(
@@ -32,6 +33,7 @@ async def find_uploads(
 
     Raises:
         SourceUnavailable: no source could give a complete list; it names each source's reason.
+        TooManyUploads: a source found more uploads than it will list; not retried.
     """
     found: dict[str, Upload] = {}
     reasons: list[str] = []

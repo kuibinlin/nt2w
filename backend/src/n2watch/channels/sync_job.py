@@ -22,15 +22,19 @@ from n2watch.channels.tables import Channel, Subscription, SyncRun, SyncStatus
 from n2watch.core.settings import JobSettings
 from n2watch.discovery.finding import find_uploads
 from n2watch.discovery.saving import save_uploads
-from n2watch.discovery.sources import SourceUnavailable, Upload, UploadSource
+from n2watch.discovery.sources import TooManyUploads, Upload, UploadSource
 from n2watch.discovery.windows import SyncWindow
-from n2watch.jobs.service import Lease, hold_lease
+from n2watch.jobs.service import Lease, PermanentJobError, hold_lease
 from n2watch.jobs.worker import SaveResult
 
 logger = structlog.stdlib.get_logger(__name__)
 
 # Enough to tell one failure from another; the full detail is in the logs.
 LAST_ERROR_MAX_LENGTH = 1000
+
+
+class SubscriptionResumed(Exception):
+    """The subscription was resumed while its run was being cancelled: the job is retried instead."""
 
 
 async def run_sync(
@@ -45,8 +49,11 @@ async def run_sync(
     the run, and this is a duplicate message.
 
     Raises:
-        SourceUnavailable: YouTube could not be read; the job is retried, and
-            on its last attempt the run is recorded as failed first.
+        PermanentJobError: the window holds more uploads than a source will
+            list; the run is recorded as failed and the job is not retried.
+        Exception: YouTube could not be read (`SourceUnavailable`), or
+            anything else went wrong; the job is retried, and on its last
+            attempt the run is recorded as failed first.
     """
     async with sessions() as session:
         run = await session.scalar(select(SyncRun).where(SyncRun.job_id == lease.job_id))
@@ -66,7 +73,10 @@ async def run_sync(
         uploads = await find_uploads(
             sources, youtube_channel_id, window, include_shorts=settings.discovery_include_shorts
         )
-    except SourceUnavailable as failure:
+    except TooManyUploads as failure:
+        await _record_failure(sessions, lease, run_id, failure)
+        raise PermanentJobError(str(failure)) from failure
+    except Exception as failure:
         if lease.attempt >= settings.job_max_attempts:
             await _record_failure(sessions, lease, run_id, failure)
         raise
@@ -78,10 +88,24 @@ async def run_sync(
 
 
 def _cancel(run_id: uuid.UUID) -> SaveResult:
-    """What ends a run whose subscription was paused or removed before discovery: no YouTube asked."""
+    """What ends a run whose subscription was paused or removed before discovery: no YouTube asked.
+
+    The subscription is checked again under its row lock. Resuming takes the
+    same lock, and while this job is active it queues no run of its own; so
+    a subscription resumed in the meantime keeps this run, retried, rather
+    than lose its first sync.
+    """
 
     async def cancel(session: AsyncSession) -> None:
         run = await session.get_one(SyncRun, run_id)
+        if run.subscription_id is not None:
+            enabled = await session.scalar(
+                select(Subscription.enabled)
+                .where(Subscription.id == run.subscription_id)
+                .with_for_update()
+            )
+            if enabled:
+                raise SubscriptionResumed(f"subscription {run.subscription_id} was resumed")
         run.status = SyncStatus.CANCELLED
         run.completed_at = func.now()
         logger.info("sync run cancelled: subscription paused or removed", run_id=str(run_id))
@@ -117,7 +141,7 @@ async def _record_failure(
     sessions: async_sessionmaker[AsyncSession],
     lease: Lease,
     run_id: uuid.UUID,
-    failure: SourceUnavailable,
+    failure: Exception,
 ) -> None:
     """Mark the run failed before the job's last attempt fails, while the lease still holds."""
     async with sessions.begin() as session:
@@ -125,4 +149,4 @@ async def _record_failure(
         run = await session.get_one(SyncRun, run_id)
         run.status = SyncStatus.FAILED
         run.completed_at = func.now()
-        run.last_error = str(failure)[:LAST_ERROR_MAX_LENGTH]
+        run.last_error = (str(failure) or type(failure).__name__)[:LAST_ERROR_MAX_LENGTH]

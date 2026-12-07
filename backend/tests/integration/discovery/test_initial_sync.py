@@ -22,11 +22,11 @@ from n2watch.channels.sync_job import run_sync
 from n2watch.channels.tables import Subscription, SyncRun, SyncStatus, SyncTrigger
 from n2watch.channels.youtube import FoundChannel
 from n2watch.core.settings import JobSettings
-from n2watch.discovery.sources import SourceUnavailable, Upload, UploadList
+from n2watch.discovery.sources import SourceUnavailable, TooManyUploads, Upload, UploadList
 from n2watch.discovery.windows import Publication, initial_sync_window
 from n2watch.jobs.service import Lease, claim_job, complete_job, reclaim_expired_leases
 from n2watch.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
-from n2watch.jobs.worker import run_job
+from n2watch.jobs.worker import SaveResult, run_job
 from n2watch.videos.tables import Video
 
 Sessions = async_sessionmaker[AsyncSession]
@@ -42,7 +42,7 @@ WINDOW_END = datetime(2026, 12, 7, 12, 46, tzinfo=UTC)
 class FakeSource:
     """An upload source that answers from a list, or fails, and counts the questions."""
 
-    def __init__(self, uploads: list[Upload], failure: SourceUnavailable | None = None) -> None:
+    def __init__(self, uploads: list[Upload], failure: Exception | None = None) -> None:
         self.uploads = uploads
         self.failure = failure
         self.asked = 0
@@ -131,6 +131,26 @@ async def run_discovery(
 ) -> None:
     """One delivery of the discovery job's message to a worker."""
     await run_job(sessions, settings, job_id, partial(run_sync, sessions, settings, [source]))
+
+
+async def make_due(sessions: Sessions, job_id: uuid.UUID, *, attempts: int | None = None) -> None:
+    """Make a job waiting to be retried due now, as if its backoff had passed."""
+    values: dict[str, Any] = {"available_at": func.now()}
+    if attempts is not None:
+        values["attempts"] = attempts
+    async with sessions.begin() as session:
+        await session.execute(
+            update(ProcessingJob).where(ProcessingJob.id == job_id).values(values)
+        )
+
+
+async def set_enabled(
+    sessions: Sessions, user_id: uuid.UUID, subscription_id: uuid.UUID, enabled: bool
+) -> None:
+    async with sessions() as session:
+        await service.set_subscription_enabled(
+            session, user_id, subscription_id, enabled, SINGAPORE
+        )
 
 
 async def count(sessions: Sessions, statement: Any) -> int:
@@ -344,12 +364,7 @@ async def test_c8_a_failing_source_retries_and_the_last_attempt_records_the_fail
     assert (await load(sessions, SyncRun, run.id)).status == SyncStatus.PENDING
 
     for _ in range(job_settings.job_max_attempts - 1):
-        async with sessions.begin() as session:
-            await session.execute(
-                update(ProcessingJob)
-                .where(ProcessingJob.id == run.job_id)
-                .values(available_at=func.now())
-            )
+        await make_due(sessions, run.job_id)
         await run_discovery(sessions, job_settings, run.job_id, source)
 
     assert source.asked == job_settings.job_max_attempts
@@ -362,6 +377,62 @@ async def test_c8_a_failing_source_retries_and_the_last_attempt_records_the_fail
     unmarked = await load(sessions, Subscription, subscription.id)
     assert unmarked.initial_sync_completed_at is None
     assert unmarked.last_successful_discovery_at is None  # the watermark never moves on failure
+
+
+async def test_c9_saying_enabled_again_queues_nothing_but_pausing_and_resuming_retries_a_failed_sync(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    user_id = await add_user(sessions, "first")
+    subscription = await follow(sessions, user_id)
+    run = await only_run(sessions, subscription.id)
+    await make_due(sessions, run.job_id, attempts=job_settings.job_max_attempts - 1)
+    failing = FakeSource([], failure=SourceUnavailable("the feed answered HTTP 500"))
+    await run_discovery(sessions, job_settings, run.job_id, failing)
+    assert (await load(sessions, SyncRun, run.id)).status == SyncStatus.FAILED
+
+    for _ in range(3):
+        await set_enabled(sessions, user_id, subscription.id, True)
+    assert len(await runs_of(sessions, subscription.id)) == 1
+
+    await set_enabled(sessions, user_id, subscription.id, False)
+    await set_enabled(sessions, user_id, subscription.id, True)
+    assert [run.status for run in await runs_of(sessions, subscription.id)] == [
+        SyncStatus.FAILED,
+        SyncStatus.PENDING,
+    ]
+
+
+async def test_c8_any_failure_on_the_last_attempt_records_the_run_as_failed(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    subscription = await follow(sessions, await add_user(sessions, "first"))
+    run = await only_run(sessions, subscription.id)
+    await make_due(sessions, run.job_id, attempts=job_settings.job_max_attempts - 1)
+    source = FakeSource([], failure=RuntimeError("an unexpected answer"))
+
+    await run_discovery(sessions, job_settings, run.job_id, source)
+
+    assert (await load(sessions, ProcessingJob, run.job_id)).status == JobStatus.FAILED
+    failed = await load(sessions, SyncRun, run.id)
+    assert (failed.status, failed.last_error) == (SyncStatus.FAILED, "an unexpected answer")
+
+
+async def test_c8_a_window_with_more_uploads_than_a_source_lists_fails_at_once(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    subscription = await follow(sessions, await add_user(sessions, "first"))
+    run = await only_run(sessions, subscription.id)
+    source = FakeSource([], failure=TooManyUploads("more than 200 uploads in the videos tab"))
+
+    await run_discovery(sessions, job_settings, run.job_id, source)
+
+    job = await load(sessions, ProcessingJob, run.job_id)
+    assert (job.status, job.attempts) == (JobStatus.FAILED, 1)  # not retried: it would recur
+    failed = await load(sessions, SyncRun, run.id)
+    assert (failed.status, failed.last_error) == (
+        SyncStatus.FAILED,
+        "more than 200 uploads in the videos tab",
+    )
 
 
 async def test_c9_a_run_for_a_paused_subscription_is_cancelled_and_resuming_starts_it_once_more(
@@ -394,6 +465,33 @@ async def test_c9_a_run_for_a_paused_subscription_is_cancelled_and_resuming_star
         await service.set_subscription_enabled(session, user_id, subscription.id, False, SINGAPORE)
         await service.set_subscription_enabled(session, user_id, subscription.id, True, SINGAPORE)
     assert len(await runs_of(sessions, subscription.id)) == 2
+
+
+async def test_c9_a_subscription_resumed_while_its_run_is_being_cancelled_keeps_the_run(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    user_id = await add_user(sessions, "first")
+    subscription = await follow(sessions, user_id)
+    await set_enabled(sessions, user_id, subscription.id, False)
+    run = await only_run(sessions, subscription.id)
+    source = FakeSource(INSIDE)
+
+    async def resumed_after_the_check(lease: Lease) -> SaveResult | None:
+        cancel = await run_sync(sessions, job_settings, [source], lease)
+        # The worker read "paused"; the user resumes before it saves.
+        await set_enabled(sessions, user_id, subscription.id, True)
+        return cancel
+
+    await run_job(sessions, job_settings, run.job_id, resumed_after_the_check)
+
+    assert (await only_run(sessions, subscription.id)).status == SyncStatus.PENDING
+    assert (await load(sessions, ProcessingJob, run.job_id)).status == JobStatus.RETRY_WAIT
+
+    await make_due(sessions, run.job_id)
+    await run_discovery(sessions, job_settings, run.job_id, source)
+
+    assert (await only_run(sessions, subscription.id)).status == SyncStatus.SUCCEEDED
+    assert (await load(sessions, Subscription, subscription.id)).initial_sync_completed_at
 
 
 async def test_c9_a_run_whose_subscription_was_removed_is_cancelled(

@@ -87,13 +87,22 @@ def test_c1_an_entry_without_a_valid_id_or_time_is_left_out(bad_entry: str) -> N
     assert [upload.youtube_video_id for upload in uploads] == ["BBBBBBBBBBB"]
 
 
-def test_c1_a_document_type_declaration_is_refused_before_parsing() -> None:
+def test_c1_a_document_type_declaration_is_refused() -> None:
     billion_laughs = b"""<?xml version="1.0"?>
 <!DOCTYPE feed [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">]>
 <feed xmlns="http://www.w3.org/2005/Atom"><title>&b;</title></feed>"""
 
     with pytest.raises(SourceUnavailable, match="document type"):
         parse_feed(billion_laughs)
+
+
+def test_c1_a_document_type_declaration_is_refused_in_any_encoding() -> None:
+    in_utf16 = """<?xml version="1.0" encoding="UTF-16"?>
+<!DOCTYPE feed [<!ENTITY a "aaaaaaaaaa">]>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>&a;</title></feed>""".encode("utf-16")
+
+    with pytest.raises(SourceUnavailable, match="document type"):
+        parse_feed(in_utf16)
 
 
 def test_c1_an_external_entity_is_refused() -> None:
@@ -149,6 +158,7 @@ async def test_c1_the_feed_is_asked_for_by_channel_id_and_reaches_back_when_its_
     assert str(requests[0].url) == (
         f"https://www.youtube.com/feeds/videos.xml?channel_id={CHANNEL_ID}"
     )
+    assert requests[0].headers["Accept-Encoding"] == "identity"  # the size cap counts parsed bytes
 
 
 async def test_c4_a_feed_whose_oldest_entry_is_inside_the_window_is_not_complete() -> None:

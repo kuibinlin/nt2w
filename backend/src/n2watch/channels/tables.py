@@ -52,9 +52,10 @@ class Subscription(Base):
     initial_sync_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """Set once the first sync's discovery has succeeded (FR-04)."""
     last_successful_discovery_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    """The watermark (FR-05, §17.4): every upload published before it has been discovered.
+    """The watermark (FR-05, §17.4): the end of the latest successful run's window, never moved backwards.
 
-    The end of the latest successful run's window, never moved backwards.
+    An initial sync covers only its three dates before it; the scheduler
+    (M2 slice 5) discovers from it onwards.
     """
 
     # Loaded only when a query asks for it (joinedload): an async session cannot

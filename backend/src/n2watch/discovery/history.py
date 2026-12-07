@@ -25,7 +25,14 @@ import structlog
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import YoutubeDLError
 
-from n2watch.discovery.sources import LiveStatus, SourceUnavailable, Upload, UploadList
+from n2watch.discovery.sources import (
+    NOT_YET_PROCESSABLE,
+    LiveStatus,
+    SourceUnavailable,
+    TooManyUploads,
+    Upload,
+    UploadList,
+)
 from n2watch.discovery.windows import Publication
 from n2watch.download.failures import classify_youtube_error
 from n2watch.download.video_ids import is_video_id, watch_url
@@ -39,7 +46,6 @@ SHORTS_TAB = "shorts"
 MISSING_TAB_MARKER = "does not have a"
 
 _SHORTS_PREFIX = "https://www.youtube.com/shorts/"
-_NOT_NOW = (LiveStatus.UPCOMING, LiveStatus.LIVE)
 
 
 class YouTubeClient(Protocol):
@@ -50,10 +56,6 @@ class YouTubeClient(Protocol):
     def __exit__(self, *exception: object) -> None: ...
 
     def extract_info(self, url: str, download: bool, process: bool) -> Mapping[str, Any]: ...
-
-
-class HistoryTooLong(SourceUnavailable):
-    """The walk reached its limit before it reached the moment asked about."""
 
 
 class YtDlpHistory:
@@ -113,14 +115,14 @@ class YtDlpHistory:
         uploads = []
         for position, entry in enumerate(_entries(listing)):
             if position >= self._max_videos_per_tab:
-                raise HistoryTooLong(
+                raise TooManyUploads(
                     f"more than {self._max_videos_per_tab} uploads in the {tab} tab since {since}"
                 )
             video_id = entry.get("id")
             if not isinstance(video_id, str) or not is_video_id(video_id):
                 continue
-            if _live_status(entry.get("live_status")) in _NOT_NOW:
-                continue
+            if _live_status(entry.get("live_status")) in NOT_YET_PROCESSABLE:
+                continue  # skipped by eligibility anyway: no need to look it up
             is_short = tab == SHORTS_TAB or str(entry.get("url", "")).startswith(_SHORTS_PREFIX)
             upload = _details(youtube, video_id, is_short)
             if upload is None:

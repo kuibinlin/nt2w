@@ -95,16 +95,19 @@ async def set_subscription_enabled(
 ) -> Subscription:
     """Pause (False) or resume (True) one of the user's subscriptions.
 
-    Resuming a subscription whose first sync never finished (it was paused
-    first, or its run failed) starts the first sync again, from now (FR-04).
+    Resuming a paused subscription whose first sync never finished (it was
+    paused first, or its run failed) starts the first sync again, from now
+    (FR-04). Only a change from paused starts one: saying "enabled" again to
+    an enabled subscription queues no work on YouTube.
 
     Raises:
         SubscriptionNotFound: the user has no subscription with that ID.
     """
     async with session.begin():
         subscription = await _subscription(session, user_id, subscription_id)
+        resumed = enabled and not subscription.enabled
         subscription.enabled = enabled
-        if enabled and subscription.initial_sync_completed_at is None:
+        if resumed and subscription.initial_sync_completed_at is None:
             await start_initial_sync(session, subscription, user_timezone)
     return subscription
 

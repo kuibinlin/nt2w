@@ -55,22 +55,39 @@ async def test_c5_a_processing_job_names_its_video(sessions: Sessions) -> None:
     )
 
 
-async def test_c5_a_video_never_gets_a_second_processing_job_even_after_the_first_finished(
+async def test_c5_a_video_gets_no_second_processing_job_while_one_is_active_or_after_success(
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
     video_id = await _add_video(sessions)
     job_id = await _enqueue_processing(sessions, video_id)
     assert job_id is not None
+    while_queued = await _enqueue_processing(sessions, video_id)
     async with sessions.begin() as session:
         lease = await claim_job(session, job_id, job_settings)
         assert lease is not None
         await complete_job(session, lease)
 
-    again = await _enqueue_processing(sessions, video_id)
+    after_success = await _enqueue_processing(sessions, video_id)
 
-    assert again is None
+    assert (while_queued, after_success) == (None, None)
     assert await _count(sessions, ProcessingJob) == 1
     assert await _count(sessions, OutboxEvent) == 1
+
+
+async def test_c5_a_video_whose_processing_job_failed_can_be_queued_again(
+    sessions: Sessions,
+) -> None:
+    video_id = await _add_video(sessions)
+    job_id = await _enqueue_processing(sessions, video_id)
+    assert job_id is not None
+    async with sessions.begin() as session:
+        failed = await session.get_one(ProcessingJob, job_id)
+        failed.status = JobStatus.FAILED
+
+    again = await _enqueue_processing(sessions, video_id)
+
+    assert again is not None
+    assert await _count(sessions, ProcessingJob) == 2
 
 
 async def test_c5_other_videos_and_other_stages_are_not_held_back(sessions: Sessions) -> None:

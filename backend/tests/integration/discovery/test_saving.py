@@ -1,4 +1,4 @@
-"""WI-015 AC-06 and C5: discovered uploads become one canonical video each and one processing job each, ever."""
+"""WI-015 AC-06 and C5: discovered uploads become one canonical video each and one processing job each."""
 
 import asyncio
 import uuid
@@ -133,6 +133,20 @@ async def test_c5_a_rediscovered_video_is_not_queued_again_even_after_its_job_fi
     assert len(await processing_jobs(sessions)) == 1
     [video] = await videos(sessions)
     assert video.title == "Renamed"  # metadata is refreshed
+
+
+async def test_c5_a_rediscovered_video_whose_job_failed_is_queued_again(sessions: Sessions) -> None:
+    channel_id = await add_channel(sessions)
+    await save(sessions, channel_id, [upload("AAAAAAAAAAA")])
+    async with sessions.begin() as session:
+        [job] = (await session.scalars(select(ProcessingJob))).all()
+        job.status = JobStatus.FAILED
+
+    queued = await save(sessions, channel_id, [upload("AAAAAAAAAAA")])
+
+    assert queued == 1
+    statuses = sorted(job.status for job in await processing_jobs(sessions))
+    assert statuses == sorted([JobStatus.FAILED, JobStatus.QUEUED])
 
 
 async def test_c5_a_date_only_answer_never_replaces_an_exact_time_but_an_exact_one_replaces_a_date(

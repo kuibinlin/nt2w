@@ -25,6 +25,11 @@ class LiveStatus(StrEnum):
     """A finished stream whose recording can be watched."""
 
 
+# Streams that have not ended, or have no normal recording yet, are not
+# processed now; a later run finds them once they have one (OD-09).
+NOT_YET_PROCESSABLE = (LiveStatus.UPCOMING, LiveStatus.LIVE, LiveStatus.POST_LIVE)
+
+
 @dataclass(frozen=True)
 class Upload:
     """One upload as a source lists it. Text in it is YouTube's: untrusted."""
@@ -35,7 +40,12 @@ class Upload:
     duration_seconds: int | None = None
     is_short: bool = False
     live_status: LiveStatus | None = None
-    """None when the upload is not a stream, or the source does not say (RSS never does)."""
+    """None when the upload is not a stream, or the source does not say.
+
+    The RSS feed never says, so a scheduled stream it lists is saved and
+    queued like any upload; the processing stage must treat "not yet
+    available" as worth retrying later (WI-015 follow-up for M3 slice 7).
+    """
 
 
 @dataclass(frozen=True)
@@ -49,11 +59,16 @@ class SourceUnavailable(Exception):
     """YouTube could not be asked, or answered something unreadable; trying later may work."""
 
 
+class TooManyUploads(Exception):
+    """The window holds more uploads than a source will list; asking again cannot help."""
+
+
 class UploadSource(Protocol):
     async def uploads_since(self, youtube_channel_id: str, since: datetime) -> UploadList:
         """The channel's uploads that may have been published at or after `since`.
 
         Raises:
             SourceUnavailable: the list could not be read now.
+            TooManyUploads: the list is longer than the source will walk.
         """
         ...
