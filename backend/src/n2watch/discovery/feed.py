@@ -1,0 +1,124 @@
+"""A channel's recent uploads from its YouTube RSS feed: exact publication times, few entries.
+
+The feed is an Atom document that YouTube serves for every channel. It lists
+only the latest uploads, so its list is complete only when its oldest entry
+is older than the moment asked about; otherwise discovery asks yt-dlp.
+
+The document comes from outside, so it is parsed with care. The standard
+library's parser (expat) does not fetch external entities or DTDs, and since
+expat 2.4.1 it limits the expansion of internal entities (billion laughs);
+on top of that a document with a document type declaration is refused, since
+a feed has none, and the body is capped in size before parsing. defusedxml
+is not in the specification's dependencies and is not needed for this.
+
+Not run against YouTube (WI-015): the feed's address and element names are
+YouTube's public format; that Shorts link to `/shorts/` is as reported, not
+observed here.
+"""
+
+from datetime import datetime
+from xml.etree import ElementTree
+
+import httpx2
+import structlog
+
+from n2watch.discovery.sources import SourceUnavailable, Upload, UploadList
+from n2watch.discovery.windows import Publication
+from n2watch.download.video_ids import is_video_id
+
+logger = structlog.stdlib.get_logger(__name__)
+
+FEED_URL = "https://www.youtube.com/feeds/videos.xml"
+
+# A feed of 15 entries is about 40 KB; anything far larger is not a feed.
+MAX_FEED_BYTES = 1024 * 1024
+
+_ATOM = "{http://www.w3.org/2005/Atom}"
+_YOUTUBE = "{http://www.youtube.com/xml/schemas/2015}"
+_SHORTS_PREFIX = "https://www.youtube.com/shorts/"
+
+
+class YouTubeFeed:
+    """The RSS source. Asks YouTube once per call."""
+
+    def __init__(
+        self, timeout_seconds: float, transport: httpx2.AsyncBaseTransport | None = None
+    ) -> None:
+        self._timeout = httpx2.Timeout(timeout_seconds)
+        self._transport = transport
+
+    async def uploads_since(self, youtube_channel_id: str, since: datetime) -> UploadList:
+        uploads = parse_feed(await self._fetch(youtube_channel_id))
+        reaches_back = any(upload.publication.latest_possible < since for upload in uploads)
+        recent = [upload for upload in uploads if upload.publication.latest_possible >= since]
+        return UploadList(recent, complete=reaches_back)
+
+    async def _fetch(self, youtube_channel_id: str) -> bytes:
+        # trust_env=False: no proxy or credentials from the environment.
+        async with httpx2.AsyncClient(
+            transport=self._transport, timeout=self._timeout, trust_env=False
+        ) as client:
+            try:
+                async with client.stream(
+                    "GET", FEED_URL, params={"channel_id": youtube_channel_id}
+                ) as response:
+                    if not response.is_success:
+                        raise SourceUnavailable(f"the feed answered HTTP {response.status_code}")
+                    body = bytearray()
+                    async for chunk in response.aiter_bytes():
+                        body.extend(chunk)
+                        if len(body) > MAX_FEED_BYTES:
+                            raise SourceUnavailable("the feed is larger than a feed can be")
+            except httpx2.RequestError as error:
+                raise SourceUnavailable(
+                    f"the feed could not be read ({type(error).__name__})"
+                ) from error
+        return bytes(body)
+
+
+def parse_feed(document: bytes) -> list[Upload]:
+    """The uploads a feed lists. Entries without a valid video ID or publication time are left out.
+
+    Raises:
+        SourceUnavailable: the document is not a feed this parser will read.
+    """
+    if b"<!DOCTYPE" in document:
+        raise SourceUnavailable("the feed declares a document type, which a feed never does")
+    try:
+        root = ElementTree.fromstring(document)
+    except ElementTree.ParseError:
+        raise SourceUnavailable("the feed is not well-formed XML") from None
+    if root.tag != f"{_ATOM}feed":
+        raise SourceUnavailable("the document is not an Atom feed")
+
+    uploads = []
+    for entry in root.iter(f"{_ATOM}entry"):
+        upload = _upload(entry)
+        if upload is None:
+            logger.warning("feed entry skipped: no video ID or publication time")
+            continue
+        uploads.append(upload)
+    return uploads
+
+
+def _upload(entry: ElementTree.Element) -> Upload | None:
+    video_id = entry.findtext(f"{_YOUTUBE}videoId", "").strip()
+    published_text = entry.findtext(f"{_ATOM}published", "").strip()
+    if not is_video_id(video_id) or not published_text:
+        return None
+    try:
+        published_at = datetime.fromisoformat(published_text)
+    except ValueError:
+        return None
+    if published_at.tzinfo is None:
+        return None  # a time without its zone is not an exact moment
+
+    link = entry.find(f"{_ATOM}link[@rel='alternate']")
+    href = link.get("href", "") if link is not None else ""
+    title = entry.findtext(f"{_ATOM}title", "").strip()
+    return Upload(
+        youtube_video_id=video_id,
+        title=title or None,
+        publication=Publication.exact(published_at),
+        is_short=href.startswith(_SHORTS_PREFIX),
+    )
