@@ -1,23 +1,19 @@
-"""WI-001 C4: the migrations upgrade an empty database to the latest revision and back."""
+"""WI-001 C4: the migrations upgrade an empty database to the latest revision and back.
 
-from pathlib import Path
+Also: the migrated schema has the tables, columns, types, indexes and unique
+and foreign keys the code declares, so that editing one without the other
+fails here (ADR-0004 keeps both in step by hand). Alembic does not compare
+check constraints or server defaults; the feature tests exercise those.
+"""
 
 from alembic import command
-from alembic.config import Config
+from alembic.autogenerate import compare_metadata
+from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from pydantic import SecretStr
 from sqlalchemy import create_engine, text
 
-from n2watch.core.settings import Settings
-
-ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
-
-
-def _alembic_config(database_url: str) -> Config:
-    config = Config(ALEMBIC_INI)
-    config.attributes["settings"] = Settings(database_url=SecretStr(database_url))
-    config.attributes["configure_logger"] = False
-    return config
+from n2watch.all_tables import metadata
+from tests.integration.conftest import alembic_config
 
 
 def _current_revision(database_url: str) -> str | None:
@@ -38,7 +34,7 @@ def _current_revision(database_url: str) -> str | None:
 
 
 def test_migrations_upgrade_an_empty_database_to_head_and_back(empty_database_url: str) -> None:
-    config = _alembic_config(empty_database_url)
+    config = alembic_config(empty_database_url)
     head = ScriptDirectory.from_config(config).get_current_head()
 
     command.upgrade(config, "head")
@@ -46,3 +42,14 @@ def test_migrations_upgrade_an_empty_database_to_head_and_back(empty_database_ur
 
     command.downgrade(config, "base")
     assert _current_revision(empty_database_url) is None
+
+
+def test_the_migrated_schema_matches_the_declared_tables(migrated_database_url: str) -> None:
+    engine = create_engine(migrated_database_url)
+    try:
+        with engine.connect() as connection:
+            differences = compare_metadata(MigrationContext.configure(connection), metadata)
+    finally:
+        engine.dispose()
+
+    assert differences == []

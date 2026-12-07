@@ -10,7 +10,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine
 
-from n2watch.core.database import Base
+from n2watch.all_tables import metadata
 from n2watch.core.settings import Settings, load_settings
 
 # Tests set configure_logger to False: fileConfig would replace the logging
@@ -28,7 +28,7 @@ def run_migrations() -> None:
     engine = create_engine(settings.database_url.get_secret_value())
     try:
         with engine.connect() as connection:
-            context.configure(connection=connection, target_metadata=Base.metadata)
+            context.configure(connection=connection, target_metadata=metadata)
             with context.begin_transaction():
                 context.run_migrations()
     finally:

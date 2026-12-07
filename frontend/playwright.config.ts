@@ -1,11 +1,14 @@
 import { defineConfig } from "@playwright/test";
 
+import { SESSION_FILE } from "./e2e/session";
+
 /**
  * Browser tests and screenshots of the pages, at phone and desktop widths.
  *
  * Run them with `make browser-test` and `make screenshots`: scripts/browser-test.sh
- * starts the frontend image and runs Playwright in its official image, so no
- * browser is installed on the host.
+ * starts a stack of its own with a made-up administrator and runs Playwright
+ * in its official image, so no browser is installed on the host. The "sign in"
+ * project signs in once; the others start signed in, with its session.
  */
 export default defineConfig({
   testDir: "e2e",
@@ -16,9 +19,12 @@ export default defineConfig({
     browserName: "chromium",
   },
   projects: [
+    { name: "sign in", testMatch: /sign-in\.setup\.ts/ },
     {
       name: "phone",
+      dependencies: ["sign in"],
       use: {
+        storageState: SESSION_FILE,
         viewport: { width: 375, height: 812 },
         deviceScaleFactor: 2,
         isMobile: true,
@@ -27,7 +33,11 @@ export default defineConfig({
     },
     {
       name: "desktop",
-      use: { viewport: { width: 1440, height: 900 } },
+      dependencies: ["sign in"],
+      use: {
+        storageState: SESSION_FILE,
+        viewport: { width: 1440, height: 900 },
+      },
     },
   ],
 });

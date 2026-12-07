@@ -26,6 +26,7 @@ Pinned exactly in `backend/pyproject.toml`; the whole tree in `backend/uv.lock`.
 | alembic | 1.20.1 | Migrations, the `migrate` job | MIT | PyPI, 2026-12-07 | Upgrade and downgrade test from empty | |
 | psycopg[binary] | 3.3.9 | PostgreSQL driver, async for the API and sync for Alembic | LGPL-3.0-only | PyPI, 2026-12-07 | As above | The binary extra bundles libpq. LGPL: used unmodified as a library; note for the licence review (OD-25) |
 | structlog | 26.1.0 | Structured logs (`core/logging.py`) | MIT or Apache-2.0 | PyPI, 2026-12-07 (released 2026-06-06) | Logging unit tests and the running stack (WI-002) | Spec §17.8 and §18.1 |
+| pwdlib[argon2] | 0.4.2 | Argon2id password hashes (`accounts/passwords.py`) | MIT | PyPI, 2026-12-08 (released 2026-11-15) | Account tests (WI-006) | Spec §17.2 and §18.1. Brings argon2-cffi 25.1.0 (MIT) and argon2-cffi-bindings 26.2.0, which has abi3 wheels for CPython 3.15 on macOS arm64 and Linux, so the image needs no compiler |
 | pydantic | 2.14.4 | HTTP schemas, settings | MIT | PyPI, 2026-12-07 | As above | Its mypy plugin is enabled |
 | pydantic-settings | 2.16.4 | `core/settings.py` | MIT | PyPI, 2026-12-07 | As above | |
 | httpx2 | 2.18.0 (dev) | Starlette's test client | BSD-3-Clause | PyPI, 2026-12-07 (released 2026-12-04; 2.18.1 was too young) | As above | Spec §18.1 lists httpx. Starlette 1.10 deprecates httpx for its test client in favour of httpx2, so the tests use httpx2. Which client the backend uses for its own outgoing calls is settled when the first one is written |
@@ -67,6 +68,9 @@ Added in WI-004 (page shell). Checked on registry.npmjs.org on 2026-12-07. Compa
 |---|---|---|---|---|---|---|
 | shadcn (CLI) | 4.24.1 (dev) | `pnpm exec shadcn add <component>`, configured by `frontend/components.json` to write to `src/shared/ui` | MIT | npm registry, 2026-12-07 (released 2026-12-04) | As above | Spec §18.1. Style `new-york` with Radix and Lucide; the newer presets bring web fonts the brief rules out. A dev dependency, so its own dependencies are locked |
 | radix-ui | 1.8.2 | Primitives under the shadcn/ui components (menu, slot) | MIT | npm registry, 2026-12-07 (released 2026-12-04; 1.8.3 was too young) | As above | Installed by the shadcn CLI |
+| react-hook-form | 7.93.0 | Forms (OD-28); first used by the Login form | MIT | npm registry, 2026-12-08 (released 2026-12-05) | Login form component tests and browser tests (WI-006) | |
+| zod | 4.6.7 | Form validation schemas (OD-28) | MIT | npm registry, 2026-12-08 (released 2026-10-12) | As above | |
+| @hookform/resolvers | 7.0.12 | Connects zod schemas to react-hook-form | MIT | npm registry, 2026-12-08 (released 2026-12-04) | As above | Its other validator peers are optional and not installed |
 | class-variance-authority | 0.7.1 | Variants in the shadcn/ui components | Apache-2.0 | npm registry, 2026-12-07 (released 2024-11-26) | As above | Installed by the shadcn CLI. No release since 2024 |
 | cn | 0.5.2 | `cn()` class merging in the shadcn/ui components | MIT | npm registry, 2026-12-07 (released 2026-11-02); repository github.com/shadcn-ui/cn, published by shadcn | As above | shadcn 4.24 writes `import { cn } from "cn"` into every component it adds, replacing clsx and tailwind-merge; accepted so that each later `shadcn add` works unchanged. Before 1.0 |
 | lucide-react | 1.88.0 | Icons (OD-28) | ISC | npm registry, 2026-12-07 (released 2026-12-05) | As above | Spec §18.1. Releases almost daily |

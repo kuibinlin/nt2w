@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import ErrorPage from "@/app/error";
+import ErrorPage from "@/app/(signed-in)/error";
 
 // WI-004: the route error page, a failure case built from the shared error state.
 

@@ -7,7 +7,12 @@ import { SiteNavigation } from "@/features/shell/site-navigation";
 // (e2e/shell.spec.ts): Radix menus need layout that jsdom does not have.
 
 let pathname = "/";
-vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => pathname,
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
+}));
+
+const user = { username: "owner", role: "admin" } as const;
 
 function mainNavigation() {
   return within(screen.getByRole("navigation", { name: "Main" }));
@@ -19,7 +24,7 @@ describe("SiteNavigation", () => {
   });
 
   it("offers Feed, Search, Channels and Account, in that order", () => {
-    render(<SiteNavigation />);
+    render(<SiteNavigation user={user} />);
 
     const items = mainNavigation()
       .getAllByRole("listitem")
@@ -38,7 +43,7 @@ describe("SiteNavigation", () => {
   });
 
   it("marks the feed as the current page at /", () => {
-    render(<SiteNavigation />);
+    render(<SiteNavigation user={user} />);
 
     const current = mainNavigation()
       .getAllByRole("link")
@@ -48,7 +53,7 @@ describe("SiteNavigation", () => {
 
   it("marks a section as current on the pages below it", () => {
     pathname = "/channels/UC123";
-    render(<SiteNavigation />);
+    render(<SiteNavigation user={user} />);
 
     expect(
       mainNavigation()
@@ -64,7 +69,7 @@ describe("SiteNavigation", () => {
 
   it("marks the Account menu as the current section on an account page", () => {
     pathname = "/schedule";
-    render(<SiteNavigation />);
+    render(<SiteNavigation user={user} />);
 
     expect(
       mainNavigation()

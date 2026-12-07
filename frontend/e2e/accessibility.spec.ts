@@ -1,6 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+import { SIGNED_OUT } from "./session";
+
 // WI-004 C6: axe finds nothing at WCAG 2.2 A and AA, target size included, on
 // every page the shell has, in both themes, at both widths (one per project).
 
@@ -37,6 +39,24 @@ for (const { name, path } of pages) {
   }
 }
 
+test.describe("signed out", () => {
+  test.use({ storageState: SIGNED_OUT });
+
+  for (const colourScheme of colourSchemes) {
+    test(`the Login page passes axe in ${colourScheme}, also with an error shown`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: colourScheme });
+      await page.goto("/login");
+      await checkWithAxe(page);
+
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await expect(page.getByText("Enter your username.")).toBeVisible();
+      await checkWithAxe(page);
+    });
+  }
+});
+
 for (const colourScheme of colourSchemes) {
   test(`the open account menu passes axe in ${colourScheme}`, async ({
     page,
@@ -45,6 +65,14 @@ for (const colourScheme of colourSchemes) {
     await page.goto("/");
     await page.getByRole("button", { name: "Account" }).click();
     await expect(page.getByRole("menu")).toBeVisible();
+    // Measure the menu as it stays, not half-way through fading in.
+    await page
+      .getByRole("menu")
+      .evaluate((menu) =>
+        Promise.all(
+          menu.getAnimations().map((animation) => animation.finished),
+        ),
+      );
 
     await checkWithAxe(page);
   });
