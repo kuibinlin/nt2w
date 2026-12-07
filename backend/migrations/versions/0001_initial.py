@@ -41,6 +41,10 @@ def upgrade() -> None:
         sa.Column("last_login_at", sa.DateTime(timezone=True), nullable=True),
         # WI-010
         sa.Column("must_change_password", sa.Boolean(), server_default=sa.false(), nullable=False),
+        # WI-021
+        sa.Column("timezone", sa.String(64), nullable=True),
+        sa.Column("lead_in_seconds", sa.Integer(), server_default=sa.text("3"), nullable=False),
+        sa.CheckConstraint("lead_in_seconds BETWEEN 0 AND 30", name="lead_in_seconds_range"),
         sa.CheckConstraint("username = lower(username)", name="username_lower_case"),
         sa.CheckConstraint("role IN ('admin', 'user')", name="user_role"),
         sa.CheckConstraint(

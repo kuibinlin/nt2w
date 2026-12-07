@@ -31,7 +31,7 @@ class Place(BaseModel):
     start_ms: int
     end_ms: int
     playback_url: str
-    """YouTube from the lead-in before `start_ms` (FR-14)."""
+    """YouTube from the user's lead-in before `start_ms` (FR-14)."""
     text: list[Run]
 
 
@@ -64,7 +64,7 @@ class SearchVideo(BaseModel):
     summary_language: str | None
 
     @classmethod
-    def of(cls, video: VideoResult) -> SearchVideo:
+    def of(cls, video: VideoResult, lead_in_seconds: int) -> SearchVideo:
         return cls(
             youtube_video_id=video.youtube_video_id,
             youtube_url=video.youtube_url,
@@ -79,7 +79,10 @@ class SearchVideo(BaseModel):
             language=video.language,
             transcript_ready=video.transcript_ready,
             occurrence_count=video.transcript.occurrence_count,
-            places=[_place(video.youtube_video_id, place) for place in video.transcript.places],
+            places=[
+                _place(video.youtube_video_id, place, lead_in_seconds)
+                for place in video.transcript.places
+            ],
             more_places=video.transcript.more_places,
             summary_excerpt=(
                 _runs(video.summary_excerpt) if video.summary_excerpt is not None else None
@@ -88,12 +91,12 @@ class SearchVideo(BaseModel):
         )
 
 
-def _place(youtube_video_id: str, place: TranscriptPlace) -> Place:
+def _place(youtube_video_id: str, place: TranscriptPlace, lead_in_seconds: int) -> Place:
     return Place(
         segment_index=place.segment_index,
         start_ms=place.start_ms,
         end_ms=place.end_ms,
-        playback_url=playback_url(youtube_video_id, place.start_ms),
+        playback_url=playback_url(youtube_video_id, place.start_ms, lead_in_seconds),
         text=_runs(place.runs),
     )
 

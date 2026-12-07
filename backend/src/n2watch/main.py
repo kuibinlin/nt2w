@@ -24,6 +24,7 @@ from n2watch.library import routes as library_routes
 from n2watch.notifications import routes as notifications_routes
 from n2watch.notifications.credentials import CredentialCipher
 from n2watch.notifications.sending import platform_client
+from n2watch.preferences import routes as preferences_routes
 from n2watch.scheduling import routes as scheduling_routes
 from n2watch.search import routes as search_routes
 
@@ -91,6 +92,7 @@ def create_app(
     app.include_router(notifications_routes.router)
     app.include_router(search_routes.router)
     app.include_router(scheduling_routes.router)
+    app.include_router(preferences_routes.router)
     return app
 
 

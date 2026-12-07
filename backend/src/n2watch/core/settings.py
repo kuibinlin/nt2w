@@ -104,9 +104,9 @@ class Settings(BaseSettings):
     """How long one reply from the model may take."""
 
     default_timezone: ZoneInfo = ZoneInfo("Asia/Singapore")
-    """Every user's time zone until users can choose their own (spec §2; roadmap M4 slice 2).
+    """The time zone of every user who has not chosen their own on the Settings page (spec §2).
 
-    An IANA name. A first sync covers three calendar dates in it (FR-04).
+    An IANA name. Their first syncs, check times and dates are in it (FR-04, FR-05).
     """
 
     # Scheduled and manual synchronisation (FR-05, FR-06, spec §17.4; WI-019).

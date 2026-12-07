@@ -14,12 +14,14 @@ watermarks are rows; the scheduler holds no state of its own.
 
 import uuid
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import structlog
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from n2watch.accounts.preferences import user_timezone
 from n2watch.accounts.tables import User, UserStatus
 from n2watch.channels.sync import start_initial_sync
 from n2watch.channels.tables import Subscription, SyncRequest, SyncRun, SyncTrigger
@@ -64,6 +66,8 @@ async def run_tick(session: AsyncSession, settings: Settings) -> int | None:
             .with_for_update(skip_locked=True)
         )
     )
+    due_users = [schedule.user_id for schedule in due_schedules]
+    timezones = await _timezones(session, settings, due_users)
     for schedule in due_schedules:
         if schedule.is_default:
             # The operator may have changed the default since it was written down.
@@ -72,12 +76,10 @@ async def run_tick(session: AsyncSession, settings: Settings) -> int | None:
         schedule.next_run_at = next_check(
             schedule.check_times,
             schedule.interval_minutes,
-            settings.default_timezone,
+            timezones[schedule.user_id],
             tick_start,
         )
-    subscriptions = await _subscriptions_to_check(
-        session, [schedule.user_id for schedule in due_schedules]
-    )
+    subscriptions = await _subscriptions_to_check(session, due_users)
     first_synced = [
         subscription
         for subscription in subscriptions
@@ -86,8 +88,8 @@ async def run_tick(session: AsyncSession, settings: Settings) -> int | None:
     # A first sync that failed is tried again at each check, as following anew would.
     for subscription in subscriptions:
         if subscription.last_successful_discovery_at is None:
-            await start_initial_sync(session, subscription, settings.default_timezone)
-    await _start_runs(session, settings, first_synced, tick_start)
+            await start_initial_sync(session, subscription, timezones[subscription.user_id])
+    await _start_runs(session, settings, first_synced, timezones, tick_start)
     if due_schedules:
         logger.info(
             "scheduled checks started",
@@ -107,7 +109,7 @@ async def _write_default_schedules(
     """
     users_without_schedule = list(
         await session.scalars(
-            select(User.id)
+            select(User)
             .where(
                 User.status == UserStatus.ACTIVE,
                 select(Subscription.id)
@@ -120,27 +122,36 @@ async def _write_default_schedules(
     )
     if not users_without_schedule:
         return
-    # Everyone has the operator's time zone until users choose one (M4 slice 2).
-    first_check = next_check(
-        settings.schedule_default_times, None, settings.default_timezone, tick_start
-    )
     await session.execute(
         insert(Schedule)
         .values(
             [
                 {
                     "id": uuid.uuid4(),
-                    "user_id": user_id,
+                    "user_id": user.id,
                     "check_times": settings.schedule_default_times,
                     "is_default": True,
-                    "next_run_at": first_check,
+                    "next_run_at": next_check(
+                        settings.schedule_default_times,
+                        None,
+                        user_timezone(user, settings.default_timezone),
+                        tick_start,
+                    ),
                 }
-                for user_id in users_without_schedule
+                for user in users_without_schedule
             ]
         )
         # The user saved one at this very moment: theirs stands.
         .on_conflict_do_nothing(index_elements=[Schedule.user_id])
     )
+
+
+async def _timezones(
+    session: AsyncSession, settings: Settings, user_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, ZoneInfo]:
+    """Each user's time zone, which their check times and lookback are read in."""
+    users = await session.scalars(select(User).where(User.id.in_(user_ids)))
+    return {user.id: user_timezone(user, settings.default_timezone) for user in users}
 
 
 async def _subscriptions_to_check(
@@ -184,6 +195,7 @@ async def _start_runs(
     session: AsyncSession,
     settings: Settings,
     subscriptions: list[Subscription],
+    timezones: dict[uuid.UUID, ZoneInfo],
     tick_start: datetime,
 ) -> None:
     """Write one request per user and one run per subscription, with one discovery job per window.
@@ -191,7 +203,7 @@ async def _start_runs(
     Runs of different users on one channel with the same window share a job,
     so YouTube is asked once for all of them (FR-05: coalesce overlapping
     channel discovery). Checks on time all have the three-date lookback, so
-    they share. A catch-up after an outage has a longer window of its own and
+    users whose local dates begin at the same moment share. A catch-up after an outage has a longer window of its own and
     gets a job of its own: if that long walk fails, it fails only that run,
     never the other users' checks of the channel (FR-02). Each run marks its
     own subscription.
@@ -203,7 +215,7 @@ async def _start_runs(
         window, is_shortened = scheduled_window(
             subscription.last_successful_discovery_at,
             tick_start,
-            settings.default_timezone,
+            timezones[subscription.user_id],
             settings.sync_max_days,
         )
         job_id = jobs.get((subscription.channel_id, window.start))

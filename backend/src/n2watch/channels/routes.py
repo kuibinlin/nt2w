@@ -9,6 +9,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
 
+from n2watch.accounts.preferences import user_timezone
 from n2watch.accounts.sessions import CurrentUser
 from n2watch.channels import service
 from n2watch.channels.links import InvalidChannelLink
@@ -77,7 +78,11 @@ async def follow_channel(
 ) -> SubscriptionResponse:
     try:
         subscription = await service.follow_channel(
-            session, resolver, user.id, body.channel, settings.default_timezone
+            session,
+            resolver,
+            user.id,
+            body.channel,
+            user_timezone(user, settings.default_timezone),
         )
     except InvalidChannelLink as refusal:
         raise ProblemError(
@@ -116,7 +121,11 @@ async def update_subscription(
         raise _not_found()
     try:
         subscription = await service.set_subscription_enabled(
-            session, user.id, parsed_id, change.enabled, settings.default_timezone
+            session,
+            user.id,
+            parsed_id,
+            change.enabled,
+            user_timezone(user, settings.default_timezone),
         )
     except service.SubscriptionNotFound:
         raise _not_found() from None

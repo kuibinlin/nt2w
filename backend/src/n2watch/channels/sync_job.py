@@ -23,11 +23,14 @@ which say nothing about what was missed in between.
 import uuid
 from collections.abc import Sequence
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import structlog
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from n2watch.accounts.preferences import user_timezone
+from n2watch.accounts.tables import User
 from n2watch.channels.tables import (
     Channel,
     Subscription,
@@ -102,10 +105,20 @@ async def run_sync(
         window = SyncWindow(
             start=min(run.window_start for run in runs), end=max(run.window_end for run in runs)
         )
+        # For the fallback lookback. Runs share a job only when they share a
+        # window, so the first run's user's local dates are everyone's.
+        timezone = user_timezone(
+            await session.get_one(User, runs[0].user_id), settings.default_timezone
+        )
 
     try:
         uploads, shortened_to = await _find(
-            settings, sources, youtube_channel_id, window, trigger == SyncTrigger.SCHEDULED
+            settings,
+            sources,
+            youtube_channel_id,
+            window,
+            timezone,
+            is_scheduled=trigger == SyncTrigger.SCHEDULED,
         )
     except TooManyUploads as failure:
         await _record_failure(sessions, lease, run_ids, failure)
@@ -126,14 +139,17 @@ async def _find(
     sources: Sequence[UploadSource],
     youtube_channel_id: str,
     window: SyncWindow,
+    runs_timezone: ZoneInfo,
+    *,
     is_scheduled: bool,
 ) -> tuple[list[Upload], datetime | None]:
     """The uploads in the window, and where it was shortened to, if it was.
 
     A scheduled window that holds more uploads than a source will list (a
     catch-up on a busy channel) is looked at again from the usual three-date
-    lookback only. The run then says it was shortened, so that the gap is
-    shown and a check of the earlier dates can fill it.
+    lookback only, in the local dates of `runs_timezone`. The run then says
+    it was shortened, so that the gap is shown and a check of the earlier
+    dates can fill it.
 
     Raises:
         TooManyUploads: even the shorter window holds too many, or the run
@@ -147,7 +163,7 @@ async def _find(
         return found, None
     except TooManyUploads:
         lookback, _ = scheduled_window(
-            window.end, window.end, settings.default_timezone, settings.sync_max_days
+            window.end, window.end, runs_timezone, settings.sync_max_days
         )
         if not is_scheduled or lookback.start <= window.start:
             raise

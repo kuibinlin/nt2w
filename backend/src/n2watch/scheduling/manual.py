@@ -9,6 +9,7 @@ one that is not theirs is not found, exactly as a missing one.
 
 import uuid
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -60,11 +61,14 @@ async def request_manual_sync(
     session: AsyncSession,
     settings: Settings,
     user_id: uuid.UUID,
+    user_timezone: ZoneInfo,
     from_date: date,
     to_date: date,
     subscription_id: uuid.UUID | None,
 ) -> tuple[uuid.UUID, bool]:
     """Start a check of the dates, for the one subscription named or all the user's enabled ones.
+
+    The dates are local dates in `user_timezone`.
 
     Returns the request's ID, and whether it is new: asking again for the
     same dates and channels while that request is unfinished returns it
@@ -85,8 +89,8 @@ async def request_manual_sync(
         )
         now = await session.scalar(select(func.now()))
         assert now is not None
-        _check_dates(from_date, to_date, now.astimezone(settings.default_timezone).date(), settings)
-        window = dates_window(from_date, to_date, settings.default_timezone, now)
+        _check_dates(from_date, to_date, now.astimezone(user_timezone).date(), settings)
+        window = dates_window(from_date, to_date, user_timezone, now)
         if window.start >= window.end:
             # Asked at the very first instant of today, for today.
             raise DatesRefused("to_date", "Nothing can have been published on that date yet.")

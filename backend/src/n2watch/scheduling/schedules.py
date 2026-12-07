@@ -1,5 +1,8 @@
 """A user's own schedule: reading it, with the operator's default until they save one, and saving it (FR-05).
 
+Check times are read in the user's time zone; when the user changes their
+zone, `follow_new_timezone` moves the next check to match.
+
 The schedule is private: every query names the user, and nothing here reads
 or changes anyone else's.
 """
@@ -7,6 +10,7 @@ or changes anyone else's.
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -33,7 +37,7 @@ class UserSchedule:
 
 
 async def get_schedule(
-    session: AsyncSession, settings: Settings, user_id: uuid.UUID
+    session: AsyncSession, settings: Settings, user_id: uuid.UUID, user_timezone: ZoneInfo
 ) -> UserSchedule:
     async with session.begin():
         schedule = await session.scalar(select(Schedule).where(Schedule.user_id == user_id))
@@ -45,9 +49,7 @@ async def get_schedule(
         check_times=settings.schedule_default_times,
         interval_minutes=None,
         enabled=True,
-        next_run_at=next_check(
-            settings.schedule_default_times, None, settings.default_timezone, now
-        ),
+        next_run_at=next_check(settings.schedule_default_times, None, user_timezone, now),
         is_default=True,
     )
 
@@ -56,6 +58,7 @@ async def save_schedule(
     session: AsyncSession,
     settings: Settings,
     user_id: uuid.UUID,
+    user_timezone: ZoneInfo,
     check_times: list[time],
     interval_minutes: int | None,
     enabled: bool,
@@ -78,7 +81,7 @@ async def save_schedule(
         assert now is not None
         next_run_at = (
             await _next_check_after_save(
-                session, settings, user_id, check_times, interval_minutes, now
+                session, settings, user_id, user_timezone, check_times, interval_minutes, now
             )
             if enabled
             else None
@@ -101,16 +104,40 @@ async def save_schedule(
         return _saved(saved)
 
 
+async def follow_new_timezone(
+    session: AsyncSession, settings: Settings, user_id: uuid.UUID, user_timezone: ZoneInfo
+) -> None:
+    """Move the user's next daily check to the next of their times in their new zone.
+
+    An interval counts from the last check, whatever the zone, and a paused
+    schedule has no next check: both stay as they are. Works in the caller's
+    transaction, after the user's zone was changed in it.
+    """
+    schedule = await session.scalar(
+        select(Schedule).where(Schedule.user_id == user_id).with_for_update()
+    )
+    if schedule is None or not schedule.enabled or schedule.interval_minutes is not None:
+        return
+    now = await session.scalar(select(func.now()))
+    assert now is not None
+    if schedule.next_run_at is None or schedule.next_run_at <= now:
+        return  # due: the scheduler checks now and reads the new zone for the next one
+    schedule.next_run_at = await _next_check_after_save(
+        session, settings, user_id, user_timezone, schedule.check_times, None, now
+    )
+
+
 async def _next_check_after_save(
     session: AsyncSession,
     settings: Settings,
     user_id: uuid.UUID,
+    user_timezone: ZoneInfo,
     check_times: list[time],
     interval_minutes: int | None,
     now: datetime,
 ) -> datetime:
     """The first check after now, but not within the minimum interval of the last scheduled one."""
-    next_run_at = next_check(check_times, interval_minutes, settings.default_timezone, now)
+    next_run_at = next_check(check_times, interval_minutes, user_timezone, now)
     last_check = await session.scalar(
         select(func.max(SyncRequest.created_at)).where(
             SyncRequest.user_id == user_id,
@@ -122,7 +149,7 @@ async def _next_check_after_save(
     earliest = last_check + timedelta(minutes=settings.schedule_min_interval_minutes)
     if next_run_at >= earliest:
         return next_run_at
-    return next_check(check_times, interval_minutes, settings.default_timezone, earliest)
+    return next_check(check_times, interval_minutes, user_timezone, earliest)
 
 
 def _saved(schedule: Schedule) -> UserSchedule:

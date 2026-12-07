@@ -8,9 +8,11 @@ that is someone else's is answered exactly as one that does not exist.
 import math
 from http import HTTPStatus
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query
 
+from n2watch.accounts.preferences import user_timezone
 from n2watch.accounts.sessions import CurrentUser
 from n2watch.core.dependencies import AppSettings, DatabaseSession
 from n2watch.core.ids import parse_resource_id
@@ -40,19 +42,22 @@ router = APIRouter(tags=["schedule and sync requests"])
 async def read_schedule(
     user: CurrentUser, session: DatabaseSession, settings: AppSettings
 ) -> ScheduleResponse:
-    schedule = await schedules.get_schedule(session, settings, user.id)
-    return _schedule_response(schedule, settings)
+    timezone = user_timezone(user, settings.default_timezone)
+    schedule = await schedules.get_schedule(session, settings, user.id, timezone)
+    return _schedule_response(schedule, timezone, settings)
 
 
 @router.put("/schedule")
 async def save_schedule(
     change: ScheduleUpdate, user: CurrentUser, session: DatabaseSession, settings: AppSettings
 ) -> ScheduleResponse:
+    timezone = user_timezone(user, settings.default_timezone)
     try:
         schedule = await schedules.save_schedule(
             session,
             settings,
             user.id,
+            timezone,
             change.check_times,
             change.interval_minutes,
             change.enabled,
@@ -62,7 +67,7 @@ async def save_schedule(
         raise _field_problem(
             "interval_minutes", f"Check at most every {minimum} minutes."
         ) from None
-    return _schedule_response(schedule, settings)
+    return _schedule_response(schedule, timezone, settings)
 
 
 @router.post("/sync-requests", status_code=HTTPStatus.ACCEPTED)
@@ -72,7 +77,13 @@ async def request_sync(
     """Start a check of the dates; answer at once with its ID and status, without waiting on YouTube."""
     try:
         request_id, is_new = await manual.request_manual_sync(
-            session, settings, user.id, body.from_date, body.to_date, body.subscription_id
+            session,
+            settings,
+            user.id,
+            user_timezone(user, settings.default_timezone),
+            body.from_date,
+            body.to_date,
+            body.subscription_id,
         )
     except manual.DatesRefused as refusal:
         raise _field_problem(refusal.field, str(refusal)) from None
@@ -147,10 +158,10 @@ async def read_sync_request(
     return SyncRequestResponse.of(found)
 
 
-def _schedule_response(schedule: schedules.UserSchedule, settings: AppSettings) -> ScheduleResponse:
-    return ScheduleResponse.of(
-        schedule, settings.default_timezone.key, settings.schedule_min_interval_minutes
-    )
+def _schedule_response(
+    schedule: schedules.UserSchedule, timezone: ZoneInfo, settings: AppSettings
+) -> ScheduleResponse:
+    return ScheduleResponse.of(schedule, timezone.key, settings.schedule_min_interval_minutes)
 
 
 def _field_problem(field: str, message: str) -> ProblemError:

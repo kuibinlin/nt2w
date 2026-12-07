@@ -614,12 +614,12 @@ async def test_c10_a_default_the_scheduler_wrote_down_stays_the_default_and_foll
     assert (await schedule_of(sessions, user_id)).is_default
 
     async with sessions() as session:
-        shown = await get_schedule(session, job_settings, user_id)
+        shown = await get_schedule(session, job_settings, user_id, SINGAPORE)
     assert (shown.is_default, shown.check_times) == (True, [time(8), time(12), time(20)])
 
     changed = job_settings.model_copy(update={"schedule_default_times": [time(9, 30)]})
     async with sessions() as session:
-        shown = await get_schedule(session, changed, user_id)
+        shown = await get_schedule(session, changed, user_id, SINGAPORE)
     assert (shown.is_default, shown.check_times) == (True, [time(9, 30)])
     async with sessions.begin() as session:
         await session.execute(
@@ -648,7 +648,7 @@ async def test_c10_saving_again_and_again_does_not_check_sooner_than_the_minimum
 
     async with sessions() as session:
         saved = await save_schedule(
-            session, job_settings, user_id, [soon], interval_minutes=None, enabled=True
+            session, job_settings, user_id, SINGAPORE, [soon], interval_minutes=None, enabled=True
         )
 
     assert saved.next_run_at is not None
@@ -656,3 +656,77 @@ async def test_c10_saving_again_and_again_does_not_check_sooner_than_the_minimum
     assert saved.next_run_at >= last_check.created_at + minimum
     # The next listed time after the minimum: the same time tomorrow.
     assert saved.next_run_at - now > timedelta(hours=23)
+
+
+# WI-021 C5: each user's checks are in their own time zone.
+
+LOS_ANGELES = ZoneInfo("America/Los_Angeles")
+
+
+async def test_wi021_c5_a_default_schedule_is_written_at_the_users_own_local_times(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    channel_id = await add_channel(sessions, CHANNEL)
+    now = await database_now(sessions)
+    in_singapore = await add_user(sessions, "singapore")
+    in_los_angeles = await add_user(sessions, "los-angeles", timezone="America/Los_Angeles")
+    for user_id in (in_singapore, in_los_angeles):
+        await add_subscription(sessions, user_id, channel_id, now - timedelta(hours=1))
+
+    await tick(sessions, job_settings)
+
+    for user_id, zone in ((in_singapore, SINGAPORE), (in_los_angeles, LOS_ANGELES)):
+        schedule = await schedule_of(sessions, user_id)
+        assert schedule.next_run_at == next_check(schedule.check_times, None, zone, now)
+        assert schedule.next_run_at.astimezone(zone).time() in schedule.check_times
+
+
+async def test_wi021_c5_a_due_check_looks_back_over_the_users_own_dates_and_moves_to_their_next_time(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    channel_id = await add_channel(sessions, CHANNEL)
+    now = await database_now(sessions)
+    in_singapore, _ = await a_user_due_now(sessions, "singapore", channel_id, now)
+    in_los_angeles = await add_user(sessions, "los-angeles", timezone="America/Los_Angeles")
+    await add_subscription(sessions, in_los_angeles, channel_id, now)
+    await set_schedule(sessions, in_los_angeles, now - timedelta(minutes=1))
+
+    await tick(sessions, job_settings)
+
+    [singapore_run] = await runs_of(sessions, in_singapore)
+    [los_angeles_run] = await runs_of(sessions, in_los_angeles)
+    for run, zone in ((singapore_run, SINGAPORE), (los_angeles_run, LOS_ANGELES)):
+        lookback = scheduled_window(now, run.started_at, zone, job_settings.sync_max_days)[0]
+        assert run.window_start == lookback.start
+        assert run.window_start.astimezone(zone).time() == time(0)
+        schedule = await schedule_of(sessions, run.user_id)
+        assert schedule.next_run_at is not None
+        assert schedule.next_run_at.astimezone(zone).time() in schedule.check_times
+    # Local midnights 16 hours apart (15 in summer): different windows, so different jobs.
+    assert singapore_run.job_id != los_angeles_run.job_id
+
+
+async def test_wi021_c5_a_catch_up_too_long_to_list_falls_back_to_the_users_own_dates(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    channel_id = await add_channel(sessions, CHANNEL)
+    now = await database_now(sessions)
+    user_id = await add_user(sessions, "los-angeles", timezone="America/Los_Angeles")
+    await add_subscription(sessions, user_id, channel_id, now - timedelta(days=20))
+    await set_schedule(sessions, user_id, now - timedelta(minutes=1))
+    await tick(sessions, job_settings)
+    [run] = await runs_of(sessions, user_id)
+    lookback = scheduled_window(
+        run.started_at, run.started_at, LOS_ANGELES, job_settings.sync_max_days
+    )[0]
+    source = ListsOnlyRecentUploads(listable_since=lookback.start)
+
+    await run_discovery(sessions, job_settings, run.job_id, source)
+
+    assert source.asked == [run.window_start, lookback.start]
+    done = await load(sessions, SyncRun, run.id)
+    assert (done.status, done.window_start, done.window_shortened) == (
+        SyncStatus.SUCCEEDED,
+        lookback.start,
+        True,
+    )

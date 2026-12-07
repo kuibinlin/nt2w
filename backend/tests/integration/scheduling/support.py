@@ -48,8 +48,13 @@ async def database_now(sessions: Sessions) -> datetime:
 
 
 async def add_user(
-    sessions: Sessions, username: str, status: UserStatus = UserStatus.ACTIVE
+    sessions: Sessions,
+    username: str,
+    status: UserStatus = UserStatus.ACTIVE,
+    *,
+    timezone: str | None = None,
 ) -> uuid.UUID:
+    """An account; with no `timezone`, it has the operator's default."""
     async with sessions.begin() as session:
         user = User(
             username=username,
@@ -57,6 +62,7 @@ async def add_user(
             password_hash="not a real hash",
             role=UserRole.USER,
             status=status,
+            timezone=timezone,
         )
         session.add(user)
     return user.id

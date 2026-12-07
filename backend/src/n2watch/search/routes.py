@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
+from n2watch.accounts.preferences import user_timezone
 from n2watch.accounts.sessions import CurrentUser
 from n2watch.core.dependencies import AppSettings, DatabaseSession
 from n2watch.core.pagination import (
@@ -79,7 +80,7 @@ async def search(
             session,
             user.id,
             service.Search(text, channel, published_from, published_to),
-            settings.default_timezone,
+            user_timezone(user, settings.default_timezone),
             limit + 1,
             after,
             settings.search_timeout_ms,
@@ -97,7 +98,9 @@ async def search(
         last = page[-1]
         next_cursor = encode_cursor(ListPosition(last.publication_time, last.id))
     return SearchResults(
-        query=text, videos=[SearchVideo.of(video) for video in page], next_cursor=next_cursor
+        query=text,
+        videos=[SearchVideo.of(video, user.lead_in_seconds) for video in page],
+        next_cursor=next_cursor,
     )
 
 

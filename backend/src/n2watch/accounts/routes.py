@@ -7,6 +7,7 @@ from fastapi import APIRouter, Response
 
 from n2watch.accounts import administration, service
 from n2watch.accounts.dependencies import Passwords, RegistrationAttempts, SignInAttempts
+from n2watch.accounts.preferences import user_timezone
 from n2watch.accounts.schemas import (
     Me,
     PasswordChange,
@@ -81,7 +82,7 @@ async def logout(
 
 
 @router.get("/me")
-async def me(user: SignedInUser, session: DatabaseSession) -> Me:
+async def me(user: SignedInUser, session: DatabaseSession, settings: AppSettings) -> Me:
     waiting_accounts = (
         await administration.count_waiting_accounts(session, user)
         if user.role == UserRole.ADMIN
@@ -94,6 +95,7 @@ async def me(user: SignedInUser, session: DatabaseSession) -> Me:
         role=user.role,
         must_change_password=user.must_change_password,
         waiting_accounts=waiting_accounts,
+        timezone=user_timezone(user, settings.default_timezone).key,
     )
 
 

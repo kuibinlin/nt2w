@@ -102,6 +102,8 @@ root_package = "n2watch"
 # reason: the access rule, the match and the page are one query (spec §17.6).
 # scheduling (WI-019) shares that line: it sits above channels, and starts
 # sync runs of the subscriptions channels keeps.
+# preferences (WI-021) sits above scheduling: a new time zone moves the user's
+# next daily check.
 [[tool.importlinter.contracts]]
 name = "main imports features, features import transcription, accounts and core, core imports none of them"
 type = "layers"
@@ -109,6 +111,7 @@ containers = ["n2watch"]
 layers = [
     "openapi | worker_main | scheduler_main",
     "main | all_tables",
+    "preferences",
     "library | scheduling | search",
     "asr | channels | health | notifications | summaries",
     "discovery",

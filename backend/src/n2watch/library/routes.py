@@ -83,7 +83,7 @@ async def read_transcript(
         transcript = await service.read_video_transcript(session, user.id, youtube_video_id)
     except service.VideoNotFound:
         raise _not_found() from None
-    return TranscriptResponse.of(transcript)
+    return TranscriptResponse.of(transcript, user.lead_in_seconds)
 
 
 def _position(cursor: str | None) -> ListPosition | None:

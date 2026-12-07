@@ -336,6 +336,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/preferences": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Preferences */
+    get: operations["read_preferences_preferences_get"];
+    /** Save Preferences */
+    put: operations["save_preferences_preferences_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/schedule": {
     parameters: {
       query?: never;
@@ -651,6 +669,8 @@ export interface components {
       /** Must Change Password */
       must_change_password: boolean;
       role: components["schemas"]["UserRole"];
+      /** Timezone */
+      timezone: string;
       /** Username */
       username: string;
       /** Waiting Accounts */
@@ -729,6 +749,30 @@ export interface components {
      * @enum {string}
      */
     Platform: "telegram" | "google_chat" | "slack";
+    /** PreferencesResponse */
+    PreferencesResponse: {
+      /** Lead In Seconds */
+      lead_in_seconds: number;
+      /** Max Lead In Seconds */
+      max_lead_in_seconds: number;
+      /** Timezone */
+      timezone: string;
+      /** Timezones */
+      timezones: string[];
+    };
+    /**
+     * PreferencesUpdate
+     * @description The user's settings, all of them: a PUT replaces both.
+     *
+     *     Whose settings they are comes from the session; a field naming a user is
+     *     ignored, like any other field not listed here.
+     */
+    PreferencesUpdate: {
+      /** Lead In Seconds */
+      lead_in_seconds: number;
+      /** Timezone */
+      timezone: string;
+    };
     /** Problem */
     Problem: {
       code: components["schemas"]["ProblemCode"];
@@ -1796,6 +1840,72 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DestinationTestResult"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  read_preferences_preferences_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PreferencesResponse"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  save_preferences_preferences_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PreferencesUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PreferencesResponse"];
         };
       };
       /** @description An error, as RFC 9457 problem details */

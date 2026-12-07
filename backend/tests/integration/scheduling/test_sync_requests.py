@@ -309,7 +309,13 @@ async def test_wi019_c7_two_identical_requests_at_once_make_one(
     async def request_once() -> tuple[uuid.UUID, bool]:
         async with sessions() as session:
             return await manual.request_manual_sync(
-                session, api_settings, first.id, yesterday, yesterday, None
+                session,
+                api_settings,
+                first.id,
+                api_settings.default_timezone,
+                yesterday,
+                yesterday,
+                None,
             )
 
     outcomes = await asyncio.gather(request_once(), request_once())

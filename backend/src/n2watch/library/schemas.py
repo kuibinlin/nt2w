@@ -90,16 +90,18 @@ class SegmentResponse(BaseModel):
     end_ms: int
     text: str
     playback_url: str
-    """YouTube, from this segment's start."""
+    """YouTube, from the user's lead-in before this segment's start (FR-14)."""
 
     @classmethod
-    def of(cls, youtube_video_id: str, segment: TimedSegment) -> SegmentResponse:
+    def of(
+        cls, youtube_video_id: str, segment: TimedSegment, lead_in_seconds: int
+    ) -> SegmentResponse:
         return cls(
             index=segment.index,
             start_ms=segment.start_ms,
             end_ms=segment.end_ms,
             text=segment.text,
-            playback_url=playback_url(youtube_video_id, segment.start_ms),
+            playback_url=playback_url(youtube_video_id, segment.start_ms, lead_in_seconds),
         )
 
 
@@ -113,14 +115,14 @@ class TranscriptResponse(BaseModel):
     """In order; empty until the transcript is complete."""
 
     @classmethod
-    def of(cls, transcript: VideoTranscript) -> TranscriptResponse:
+    def of(cls, transcript: VideoTranscript, lead_in_seconds: int) -> TranscriptResponse:
         return cls(
             youtube_video_id=transcript.youtube_video_id,
             language=transcript.language,
             truncated=transcript.truncated,
             paragraphs=list(transcript.paragraphs),
             segments=[
-                SegmentResponse.of(transcript.youtube_video_id, segment)
+                SegmentResponse.of(transcript.youtube_video_id, segment, lead_in_seconds)
                 for segment in transcript.segments
             ],
         )

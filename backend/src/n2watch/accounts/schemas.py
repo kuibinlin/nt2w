@@ -26,6 +26,8 @@ class Me(BaseModel):
     """Until it is false, every route but /me, the password change and sign-out answers 403."""
     waiting_accounts: int | None
     """For an administrator, how many accounts wait for approval; null for anyone else."""
+    timezone: str
+    """The zone the user's dates and times are shown in (IANA name)."""
 
 
 class PasswordChange(BaseModel):

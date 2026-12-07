@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     LargeBinary,
+    String,
     false,
     func,
     text,
@@ -19,6 +20,10 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from n2watch.core.database import Base
+
+# How much earlier than a moment a playback link starts (FR-13, FR-14), in seconds.
+DEFAULT_LEAD_IN_SECONDS = 3
+MAX_LEAD_IN_SECONDS = 30
 
 
 class UserRole(StrEnum):
@@ -53,6 +58,9 @@ class User(Base):
         # Usernames are stored in lower case, so the plain unique constraint is
         # case-insensitive; emails keep the case they were given.
         CheckConstraint("username = lower(username)", name="username_lower_case"),
+        CheckConstraint(
+            f"lead_in_seconds BETWEEN 0 AND {MAX_LEAD_IN_SECONDS}", name="lead_in_seconds_range"
+        ),
         Index("uq_users_email_lower_case", text("lower(email)"), unique=True),
     )
 
@@ -69,6 +77,10 @@ class User(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     must_change_password: Mapped[bool] = mapped_column(server_default=false())
     """Set when an administrator chose the password; cleared when its owner changes it."""
+    timezone: Mapped[str | None] = mapped_column(String(64))
+    """The user's IANA time zone; None until they choose one, and the operator's default applies."""
+    lead_in_seconds: Mapped[int] = mapped_column(server_default=text(str(DEFAULT_LEAD_IN_SECONDS)))
+    """How many seconds before a moment the user's playback links start."""
 
 
 class UserSession(Base):
