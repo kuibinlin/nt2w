@@ -1,10 +1,13 @@
 """The chunk loop: audio → recognised, aligned chunks → a timed transcript (WI-014; Dongle's transcriber tests)."""
 
+from collections.abc import Callable
+
 import pytest
 
 from n2watch.asr.speech_models import AlignedWord, AlignmentFailed
 from n2watch.asr.transcribe import TranscriptionStopped, transcribe_samples
 from n2watch.transcription.chunking import split_at_quiet_points
+from n2watch.videos.transcripts import Transcript
 from tests.unit.asr.fakes import (
     ALIGNER_MODEL,
     ASR_MODEL,
@@ -18,14 +21,16 @@ CHUNK_MS = 10_000
 SEGMENT_MS = 30_000
 
 
-def run(models: FakeSpeechModels, seconds: float, should_stop: object = None) -> tuple[object, int]:
+def run(
+    models: FakeSpeechModels, seconds: float, should_stop: Callable[[], bool] = lambda: False
+) -> tuple[Transcript, int]:
     once, loader = models_once(models)
     transcript = transcribe_samples(
         silence(seconds),
         once,
         max_chunk_ms=CHUNK_MS,
         max_segment_ms=SEGMENT_MS,
-        should_stop=(lambda: False) if should_stop is None else should_stop,  # type: ignore[arg-type]
+        should_stop=should_stop,
     )
     return transcript, loader.loads
 
@@ -56,7 +61,7 @@ def test_ac10_a_time_past_the_end_of_its_chunk_is_kept_inside_the_chunk() -> Non
     transcript, _ = run(models, 15)
 
     first_chunk = split_at_quiet_points(silence(15), CHUNK_MS)[0]
-    [segment] = transcript.segments  # type: ignore[attr-defined]
+    [segment] = transcript.segments
     assert segment.end_ms == first_chunk.end_ms
 
 
@@ -65,7 +70,7 @@ def test_chunk_texts_are_joined_with_the_english_and_mandarin_rule() -> None:
 
     transcript, _ = run(models, 15)
 
-    assert [s.text for s in transcript.segments] == ["We met in Singapore."]  # type: ignore[attr-defined]
+    assert [s.text for s in transcript.segments] == ["We met in Singapore."]
 
 
 def test_the_videos_language_is_the_one_heard_longest_as_a_code() -> None:
@@ -73,7 +78,7 @@ def test_the_videos_language_is_the_one_heard_longest_as_a_code() -> None:
 
     transcript, _ = run(models, 25)
 
-    assert transcript.language == "zh"  # type: ignore[attr-defined]
+    assert transcript.language == "zh"
 
 
 def test_silent_chunks_are_recognised_but_not_aligned() -> None:
@@ -82,14 +87,14 @@ def test_silent_chunks_are_recognised_but_not_aligned() -> None:
     transcript, _ = run(models, 25)
 
     assert models.aligned == [("Hello.", "English")]
-    assert [s.text for s in transcript.segments] == ["Hello."]  # type: ignore[attr-defined]
+    assert [s.text for s in transcript.segments] == ["Hello."]
 
 
 def test_the_model_names_and_revisions_are_recorded_with_the_transcript() -> None:
     transcript, _ = run(FakeSpeechModels([said("Hello.")]), 5)
 
-    assert transcript.asr_model == ASR_MODEL  # type: ignore[attr-defined]
-    assert transcript.aligner_model == ALIGNER_MODEL  # type: ignore[attr-defined]
+    assert transcript.asr_model == ASR_MODEL
+    assert transcript.aligner_model == ALIGNER_MODEL
 
 
 # --- Truncation (AC-29) ------------------------------------------------------------
@@ -100,13 +105,13 @@ def test_ac29_a_chunk_stopped_at_the_token_limit_marks_the_transcript_truncated(
 
     transcript, _ = run(models, 25)
 
-    assert transcript.truncated  # type: ignore[attr-defined]
+    assert transcript.truncated
 
 
 def test_ac29_a_transcript_with_no_truncated_chunk_is_not_marked() -> None:
     transcript, _ = run(FakeSpeechModels([said("One."), said("Two.")]), 15)
 
-    assert not transcript.truncated  # type: ignore[attr-defined]
+    assert not transcript.truncated
 
 
 # --- Loading the models (C1) -------------------------------------------------------
@@ -125,7 +130,7 @@ def test_c1_models_load_on_first_use_and_are_kept_for_the_next_transcription() -
 def test_c1_empty_audio_gives_an_empty_transcript_without_loading_the_models() -> None:
     transcript, loads = run(FakeSpeechModels([]), 0)
 
-    assert (transcript.segments, transcript.language, loads) == ((), None, 0)  # type: ignore[attr-defined]
+    assert (transcript.segments, transcript.language, loads) == ((), None, 0)
 
 
 # --- Alignment failure (AC-23, AC-30, ADR-0008) ---------------------------------------

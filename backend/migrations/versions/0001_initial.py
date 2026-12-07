@@ -84,7 +84,7 @@ def upgrade() -> None:
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
-        sa.CheckConstraint("stage IN ('noop', 'transcription')", name="ck_processing_jobs_stage"),
+        sa.CheckConstraint("stage IN ('noop', 'process_video')", name="ck_processing_jobs_stage"),
         sa.CheckConstraint(
             "status IN ('queued', 'running', 'retry_wait', 'succeeded', 'failed')",
             name="ck_processing_jobs_status",

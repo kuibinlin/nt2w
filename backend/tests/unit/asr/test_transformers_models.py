@@ -25,12 +25,12 @@ from n2watch.core.settings import JobSettings
 REVISION = "0123456789abcdef0123456789abcdef01234567"
 
 
-def settings(**values: object) -> JobSettings:
-    return JobSettings(
+def settings(**changes: object) -> JobSettings:
+    defaults = JobSettings(
         database_url=SecretStr("postgresql+psycopg://n2watch@postgres/n2watch"),
         redis_url=SecretStr("redis://redis:6379/0"),
-        **values,  # type: ignore[arg-type]
     )
+    return defaults.model_copy(update=changes)
 
 
 @pytest.mark.parametrize(

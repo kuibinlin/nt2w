@@ -22,17 +22,17 @@ from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.asr.speech_models import AlignmentFailed
-from n2watch.asr.stage import TranscriptionInput, transcription_work, youtube_audio
+from n2watch.asr.stage import AudioFor, TranscriptionInput, transcription_work, youtube_audio
 from n2watch.core.settings import JobSettings
 from n2watch.download.failures import DownloadFailed, FailureReason
 from n2watch.download.youtube import Approve, ProgressCallback
-from n2watch.jobs.service import claim_job, enqueue_job, reclaim_expired_leases
+from n2watch.jobs.service import Lease, claim_job, enqueue_job, reclaim_expired_leases
 from n2watch.jobs.tables import JobStage, JobStatus
-from n2watch.jobs.worker import run_job
+from n2watch.jobs.worker import Work, run_job
 from n2watch.videos.tables import Video
 from n2watch.videos.transcripts import read_transcript, store_transcript
 from tests.integration.jobs.harness import age_lease, load_job, make_due, wait_until
-from tests.unit.asr.fakes import FakeSpeechModels, models_once, said
+from tests.unit.asr.fakes import CountingLoader, FakeSpeechModels, models_once, said
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="FFmpeg is not installed")
 
@@ -69,7 +69,7 @@ def wav(tmp_path: Path) -> Path:
 
 async def add_video(sessions: Sessions) -> uuid.UUID:
     async with sessions.begin() as session:
-        video_id = await session.scalar(
+        video_id: uuid.UUID | None = await session.scalar(
             insert(Video).values(youtube_video_id=YOUTUBE_ID).returning(Video.id)
         )
     assert video_id is not None
@@ -78,7 +78,7 @@ async def add_video(sessions: Sessions) -> uuid.UUID:
 
 async def enqueue_transcription(sessions: Sessions, video_id: uuid.UUID) -> uuid.UUID:
     async with sessions.begin() as session:
-        job_id = await enqueue_job(session, JobStage.TRANSCRIPTION, f"transcription:{video_id}")
+        job_id = await enqueue_job(session, JobStage.PROCESS_VIDEO, f"process_video:{video_id}")
     assert job_id is not None
     return job_id
 
@@ -89,7 +89,7 @@ async def stored_segments(sessions: Sessions, video_id: uuid.UUID) -> int:
     return 0 if transcript is None else len(transcript.segments)
 
 
-def given_file(path: Path):  # type: ignore[no-untyped-def]
+def given_file(path: Path) -> AudioFor:
     """An audio provider that hands every job the same file, instead of downloading."""
 
     @contextmanager
@@ -99,22 +99,23 @@ def given_file(path: Path):  # type: ignore[no-untyped-def]
     return audio_for
 
 
-def three_sentences(**changes: object) -> FakeSpeechModels:
-    return FakeSpeechModels([said("One."), said("Two."), said("Three.")], **changes)  # type: ignore[arg-type]
+def three_sentences(
+    hold: threading.Event | None = None, align_error: Exception | None = None
+) -> FakeSpeechModels:
+    return FakeSpeechModels(
+        [said("One."), said("Two."), said("Three.")], hold=hold, align_error=align_error
+    )
 
 
 def work_for(
-    settings: JobSettings,
-    models: FakeSpeechModels,
-    video_id: uuid.UUID,
-    audio_for: object,
-):  # type: ignore[no-untyped-def]
+    settings: JobSettings, models: FakeSpeechModels, video_id: uuid.UUID, audio_for: AudioFor
+) -> tuple[Work, CountingLoader]:
     once, loader = models_once(models)
 
-    async def find_input(lease: object) -> TranscriptionInput:
+    async def find_input(lease: Lease) -> TranscriptionInput:
         return TranscriptionInput(video_id, YOUTUBE_ID)
 
-    work = transcription_work(settings, once, find_input, audio_for, store_transcript)  # type: ignore[arg-type]
+    work = transcription_work(settings, once, find_input, audio_for, store_transcript)
     return work, loader
 
 
@@ -259,7 +260,7 @@ async def test_c3_a_video_that_needs_no_transcription_completes_without_loading_
     job_id = await enqueue_transcription(sessions, video_id)
     once, loader = models_once(three_sentences())
 
-    async def nothing_to_do(lease: object) -> None:
+    async def nothing_to_do(lease: Lease) -> None:
         return None
 
     def must_not_download(
@@ -267,7 +268,7 @@ async def test_c3_a_video_that_needs_no_transcription_completes_without_loading_
     ) -> AbstractContextManager[Path]:
         raise AssertionError("downloaded a video that needed nothing")
 
-    work = transcription_work(settings, once, nothing_to_do, must_not_download, store_transcript)  # type: ignore[arg-type]
+    work = transcription_work(settings, once, nothing_to_do, must_not_download, store_transcript)
     await run_job(sessions, settings, job_id, work)
 
     assert (await load_job(sessions, job_id)).status == JobStatus.SUCCEEDED

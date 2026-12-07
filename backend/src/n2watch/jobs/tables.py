@@ -13,7 +13,7 @@ from n2watch.core.database import Base
 class JobStage(StrEnum):
     NOOP = "noop"
     """Does nothing: proves the queue (WI-008)."""
-    TRANSCRIPTION = "transcription"
+    PROCESS_VIDEO = "process_video"
     """Downloads a video's audio and transcribes it (WI-014; OD-35: one job does both)."""
 
 
