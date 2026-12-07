@@ -202,6 +202,12 @@ def upgrade() -> None:
         sa.Column("duration_seconds", sa.Integer(), nullable=True),
         sa.Column("language", sa.String(), nullable=True),
         sa.Column("full_transcript", sa.String(), nullable=True),
+        sa.Column(
+            "searchable_transcript",
+            sa.String(),
+            sa.Computed("lower(normalize(full_transcript, NFC))", persisted=True),
+            nullable=True,
+        ),
         sa.Column("transcript_status", sa.String(16), nullable=False),
         sa.Column("transcript_truncated", sa.Boolean(), nullable=False),
         sa.Column("asr_model", sa.String(), nullable=True),
@@ -270,6 +276,12 @@ def upgrade() -> None:
         sa.Column("language", sa.String(16), nullable=False),
         sa.Column("configuration_key", sa.String(), nullable=False),
         sa.Column("summary_text", sa.String(), nullable=False),
+        sa.Column(
+            "searchable_text",
+            sa.String(),
+            sa.Computed("lower(normalize(summary_text, NFC))", persisted=True),
+            nullable=False,
+        ),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
@@ -343,15 +355,14 @@ def upgrade() -> None:
     op.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
     op.execute(
         "CREATE INDEX ix_videos_search_transcript ON videos "
-        "USING gin (lower(normalize(full_transcript, NFC)) gin_trgm_ops)"
+        "USING gin (searchable_transcript gin_trgm_ops)"
     )
     op.execute(
-        "CREATE INDEX ix_videos_search_title ON videos "
-        "USING gin (lower(normalize(title, NFC)) gin_trgm_ops)"
+        "CREATE INDEX ix_videos_search_title ON videos USING gin (lower(title) gin_trgm_ops)"
     )
     op.execute(
         "CREATE INDEX ix_summaries_search_summary ON summaries "
-        "USING gin (lower(normalize(summary_text, NFC)) gin_trgm_ops)"
+        "USING gin (searchable_text gin_trgm_ops)"
     )
     op.execute(
         "CREATE INDEX ix_videos_publication_order ON videos "

@@ -8,22 +8,22 @@ them.
 
 A video matches when its transcript, its title or one of its summaries
 contains the search (OD-20). The comparison is a substring test on the
-normalised text (`expressions.searchable`), with `%`, `_` and `\\` escaped, so
-the search is never a pattern (AC-15).
+normalised text (`expressions.searchable`, or the columns the database derives
+with it), with `%`, `_` and `\\` escaped, so the search is never a pattern
+(AC-15).
 """
 
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
 from psycopg.errors import QueryCanceled
 from sqlalchemy import (
     ColumnElement,
     Select,
-    SQLColumnExpression,
     and_,
     func,
     literal,
@@ -150,8 +150,7 @@ async def find_videos(
                     _matching_videos(user_id, search, user_timezone, pattern, limit, after)
                 )
             ).all()
-            ids_by_transcript = [video.id for video in videos if video.transcript_matches]
-            segments = await _segments(session, ids_by_transcript)
+            segments = await _segments(session, [v.id for v in videos if v.has_transcript])
             summaries = await _summaries(session, [video.id for video in videos], pattern)
     except OperationalError as error:
         if isinstance(error.orig, QueryCanceled):
@@ -183,8 +182,8 @@ async def find_videos(
                 transcript=transcript_matches(
                     segments.get(video.id, []), compared_query, MAX_PLACES_PER_VIDEO
                 ),
-                summary_excerpt=excerpt(summary[1], compared_query) if summary else None,
-                summary_language=summary[0] if summary else None,
+                summary_excerpt=excerpt(summary.text, compared_query) if summary else None,
+                summary_language=summary.language if summary else None,
             )
         )
     return results
@@ -208,15 +207,14 @@ def _matching_videos(
     limit: int,
     after: ListPosition | None,
 ) -> Select[*tuple[Any, ...]]:
-    def contains(text: SQLColumnExpression[Any]) -> ColumnElement[bool]:
-        return searchable(text).like(pattern, escape=LIKE_ESCAPE)
-
-    # Three index scans, one per text, rather than one OR across two tables,
-    # which PostgreSQL could not answer from the indexes.
+    # One trigram index scan per text, rather than one OR across two tables,
+    # which PostgreSQL could not answer from the indexes. The transcript and the
+    # summary are compared in their stored normalised form, so that a candidate's
+    # long text is not normalised again for every search.
     matching_ids = union(
-        select(Video.id).where(contains(Video.full_transcript)),
-        select(Video.id).where(contains(Video.title)),
-        select(Summary.video_id).where(contains(Summary.summary_text)),
+        select(Video.id).where(Video.searchable_transcript.like(pattern, escape=LIKE_ESCAPE)),
+        select(Video.id).where(searchable(Video.title).like(pattern, escape=LIKE_ESCAPE)),
+        select(Summary.video_id).where(Summary.searchable_text.like(pattern, escape=LIKE_ESCAPE)),
     )
     ordered_by = publication_time()
     statement = (
@@ -233,10 +231,7 @@ def _matching_videos(
             ordered_by.label("publication_time"),
             Channel.name.label("channel_name"),
             Channel.youtube_channel_id,
-            and_(
-                Video.transcript_status == TranscriptStatus.COMPLETE,
-                contains(Video.full_transcript),
-            ).label("transcript_matches"),
+            (Video.transcript_status == TranscriptStatus.COMPLETE).label("has_transcript"),
         )
         .join(Channel, Channel.id == Video.channel_id)
         .where(Video.id.in_(matching_ids))
@@ -297,9 +292,14 @@ async def _segments(
     return segments
 
 
+class _MatchingSummary(NamedTuple):
+    language: str
+    text: ComparableText
+
+
 async def _summaries(
     session: AsyncSession, video_ids: list[uuid.UUID], pattern: str
-) -> dict[uuid.UUID, tuple[str, ComparableText]]:
+) -> dict[uuid.UUID, _MatchingSummary]:
     """For each video, the language and text of its newest summary that contains the search."""
     if not video_ids:
         return {}
@@ -308,15 +308,17 @@ async def _summaries(
             Summary.video_id,
             Summary.language,
             shown(Summary.summary_text).label("shown"),
-            searchable(Summary.summary_text).label("compared"),
+            Summary.searchable_text.label("compared"),
         )
         .where(
             Summary.video_id.in_(video_ids),
-            searchable(Summary.summary_text).like(pattern, escape=LIKE_ESCAPE),
+            Summary.searchable_text.like(pattern, escape=LIKE_ESCAPE),
         )
         .order_by(Summary.video_id, Summary.created_at.desc(), Summary.id)
     )
-    summaries: dict[uuid.UUID, tuple[str, ComparableText]] = {}
+    summaries: dict[uuid.UUID, _MatchingSummary] = {}
     for row in rows:
-        summaries.setdefault(row.video_id, (row.language, ComparableText(row.shown, row.compared)))
+        summaries.setdefault(
+            row.video_id, _MatchingSummary(row.language, ComparableText(row.shown, row.compared))
+        )
     return summaries
