@@ -79,40 +79,34 @@ ignore_missing_imports = true
 [tool.importlinter]
 root_package = "n2watch"
 
-# One direction of imports (ADR-0003): main → features → transcription → accounts → core.
+# One direction of imports (ADR-0003): entry points → features → transcription → accounts → core.
 # Every module directly under n2watch must be listed (exhaustive), so a new
 # feature cannot skip the check. Features go on the "health" line, separated by
 # " | ", which also forbids them from importing each other; when a feature must
 # call another feature's service.py, add an ignore for exactly that import.
+# The pipeline composes the features into job stages and runs the workers
+# (WI-017); like main for the API, it may import every feature.
+# Features that others build on sit in a layer of their own below them, as in
+# WI-015: download (the download stage), jobs (the queue) and videos (shared
+# content), which the pipeline stages and their features build on.
 # transcription is pure text-and-time logic that features build on (transcript
 # storage, the transcription worker, search); its purity test keeps it free of
 # the database, the web and the queue (WI-013).
 # accounts has a layer of its own because every feature takes its CurrentUser.
 [[tool.importlinter.contracts]]
-name = "main imports features, features import transcription, accounts and core, core imports none of them"
+name = "entry points import features, features import transcription, accounts and core, core imports none of them"
 type = "layers"
 containers = ["n2watch"]
 layers = [
     "openapi | all_tables",
-    "main",
-    "asr | channels | download | health | jobs | summaries | videos",
+    "main | pipeline",
+    "asr | channels | health | summaries",
+    "download | jobs | videos",
     "transcription",
     "accounts",
     "core",
 ]
 exhaustive = true
-# The transcription job (asr) downloads its audio and saves its transcript with
-# its job's success (OD-35, ADR-0008), so it calls the download stage, the
-# queue's worker and transcript storage; none of them has a service.py.
-ignore_imports = [
-    "n2watch.asr.stage -> n2watch.download.failures",
-    "n2watch.asr.stage -> n2watch.download.stage",
-    "n2watch.asr.stage -> n2watch.download.youtube",
-    "n2watch.asr.stage -> n2watch.jobs.service",
-    "n2watch.asr.stage -> n2watch.jobs.worker",
-    "n2watch.asr.stage -> n2watch.videos.transcripts",
-    "n2watch.asr.transcribe -> n2watch.videos.transcripts",
-]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

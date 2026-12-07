@@ -1,4 +1,4 @@
-"""The transcription job: download a video's audio, transcribe it, and save the transcript with the job's success.
+"""The `process_video` job: download a video's audio, transcribe it, and store the transcript with the job's success.
 
 One job does both, in one worker process, so no audio passes between jobs or
 containers (OD-35, ADR-0008): the audio lives in the job's folder while the
@@ -9,30 +9,38 @@ heartbeat keeps its lease on the event loop (spec §19.9). When the job is
 cancelled, because its lease was lost or its worker is stopping, the thread is
 told to stop and does so before its next model call.
 
-What the job is for, and how its transcript is saved, are passed in: the
-pipeline's chaining (M3 slice 7) supplies them, and the tests use their own.
+The transcript is stored in the transaction that completes the job, together
+with the video's `summarise_video` job, so a transcript never lacks its
+summary's job (spec §17.3). A video whose transcript is complete already is not
+downloaded again; only its summary job is queued (FR-08).
 """
 
 import asyncio
 import threading
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.asr.speech_models import AlignmentFailed, SpeechModelsOnce, TranscriptionStopped
 from n2watch.asr.transcribe import transcribe
 from n2watch.core.settings import JobSettings
-from n2watch.download.failures import DownloadFailed
+from n2watch.download.failures import DownloadFailed, FailureReason
 from n2watch.download.stage import downloaded_audio
 from n2watch.download.youtube import AudioSource
-from n2watch.jobs.service import Lease, PermanentJobError
+from n2watch.jobs.service import JobPostponed, Lease, PermanentJobError, enqueue_job
+from n2watch.jobs.tables import JobStage
 from n2watch.jobs.worker import SaveResult, Work
 from n2watch.transcription.reconciliation import AlignmentError
-from n2watch.videos.transcripts import Transcript, VideoNotFound
+from n2watch.videos.transcripts import (
+    Transcript,
+    VideoNotFound,
+    read_video,
+    store_first_transcript,
+)
 
 
 @dataclass(frozen=True)
@@ -43,9 +51,6 @@ class TranscriptionInput:
     youtube_video_id: str
 
 
-FindInput = Callable[[Lease], Awaitable[TranscriptionInput | None]]
-"""The job's video, or None when it needs no transcription (it has a complete transcript already)."""
-
 AudioFor = Callable[
     [TranscriptionInput, uuid.UUID, Callable[[], bool]], AbstractContextManager[Path]
 ]
@@ -53,9 +58,6 @@ AudioFor = Callable[
 
 Blocking. It gives up with `TranscriptionStopped` when the third argument, `should_stop`, says so.
 """
-
-SaveTranscript = Callable[[AsyncSession, uuid.UUID, Transcript], Awaitable[None]]
-"""Store the video's transcript, in the caller's transaction (`videos.transcripts.store_transcript`)."""
 
 
 def youtube_audio(settings: JobSettings, source: AudioSource) -> AudioFor:
@@ -77,24 +79,39 @@ def youtube_audio(settings: JobSettings, source: AudioSource) -> AudioFor:
     return audio_for
 
 
+async def queue_summary(session: AsyncSession, video_id: uuid.UUID) -> None:
+    """Queue the video's summary job, in the caller's transaction; nothing if one is active already."""
+    await enqueue_job(
+        session, JobStage.SUMMARISE_VIDEO, f"summarise_video:{video_id}", video_id=video_id
+    )
+
+
 def transcription_work(
+    sessions: async_sessionmaker[AsyncSession],
     settings: JobSettings,
     models: SpeechModelsOnce,
-    find_input: FindInput,
     audio_for: AudioFor,
-    save: SaveTranscript,
 ) -> Work:
-    """The work of a transcription job, for the queue's worker (`jobs.worker.run_job`).
+    """The work of a `process_video` job, for the queue's worker (`jobs.worker.run_job`).
 
-    A video that needs no transcription is a no-op, so a repeated message costs
-    nothing (spec §19.9). A failure that would recur (an alignment the aligner
-    refuses, a video YouTube refuses) fails the job at once; any other is retried.
+    A failure that would recur (an alignment the aligner refuses, a video
+    YouTube refuses) fails the job at once; a video that is not available yet
+    (a live stream) or a bot check postpones it; any other failure is retried.
     """
 
     async def transcribe_job(lease: Lease) -> SaveResult | None:
-        job_input = await find_input(lease)
+        job_input = await _find_input(sessions, lease)
         if job_input is None:
-            return None
+            # The transcript is complete already: a repeated job costs nothing
+            # but makes sure the summary follows (spec §19.9, FR-08).
+            video_id = lease.video_id
+            assert video_id is not None  # _find_input refuses a job without one
+
+            async def queue_summary_only(session: AsyncSession) -> None:
+                await queue_summary(session, video_id)
+
+            return queue_summary_only
+
         stop = threading.Event()
         try:
             transcript = await asyncio.to_thread(
@@ -103,9 +120,12 @@ def transcription_work(
         except AlignmentFailed as error:
             raise PermanentJobError(f"alignment failed: {error}") from error
         except DownloadFailed as error:
-            # A video that will be available later (a live stream) should wait
-            # without spending attempts; the queue has no such outcome yet (M3 slice 7).
-            if error.retryable or error.available_later:
+            # A stream not yet recorded, or YouTube taking this server for a bot
+            # (a block lasts up to an hour), is no fault of the video: wait,
+            # without spending attempts on quick retries (ADR-0013).
+            if error.available_later or error.reason == FailureReason.BLOCKED_AS_BOT:
+                raise JobPostponed(f"download postponed: {error}") from error
+            if error.retryable:
                 raise
             raise PermanentJobError(f"download refused: {error}") from error
         finally:
@@ -113,16 +133,36 @@ def transcription_work(
             # at its next check instead of finishing work nobody will save.
             stop.set()
 
-        async def save_transcript(session: AsyncSession) -> None:
+        async def store_and_queue_summary(session: AsyncSession) -> None:
             try:
-                await save(session, job_input.video_id, transcript)
+                await store_first_transcript(session, job_input.video_id, transcript)
             # Neither would change on a retry, which would only download and transcribe again.
             except (VideoNotFound, AlignmentError) as error:
                 raise PermanentJobError(f"transcript not stored: {error!r}") from error
+            await queue_summary(session, job_input.video_id)
 
-        return save_transcript
+        return store_and_queue_summary
 
     return transcribe_job
+
+
+async def _find_input(
+    sessions: async_sessionmaker[AsyncSession], lease: Lease
+) -> TranscriptionInput | None:
+    """The job's video, or None when its transcript is complete already.
+
+    Raises:
+        PermanentJobError: the job names no video, or its video does not exist.
+    """
+    if lease.video_id is None:
+        raise PermanentJobError("a process_video job must name its video")
+    async with sessions() as session:
+        video = await read_video(session, lease.video_id)
+    if video is None:
+        raise PermanentJobError(f"video {lease.video_id} does not exist")
+    if video.transcript_complete:
+        return None
+    return TranscriptionInput(lease.video_id, video.youtube_video_id)
 
 
 def _download_and_transcribe(

@@ -1,9 +1,10 @@
-"""The transcription stage run as a job, with real PostgreSQL, FFmpeg and fake models (WI-014).
+"""The `process_video` job, with real PostgreSQL, FFmpeg and fake models (WI-014, WI-017).
 
 The work downloads (through a fake source) or is handed a WAV file, decodes it
 with FFmpeg, and recognises it with models that can be held mid-inference, so
 that a test can look at the lease, take the job away or stop the worker while
-a thread is busy.
+a thread is busy. Its result is the transcript and the video's summary job,
+committed with the job's success (WI-017).
 """
 
 import asyncio
@@ -18,19 +19,26 @@ from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
 import pytest
-from sqlalchemy import insert
+from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.asr.speech_models import AlignmentFailed
-from n2watch.asr.stage import AudioFor, TranscriptionInput, transcription_work, youtube_audio
 from n2watch.core.settings import JobSettings
 from n2watch.download.failures import DownloadFailed, FailureReason
 from n2watch.download.youtube import Approve, ProgressCallback
-from n2watch.jobs.service import Lease, claim_job, enqueue_job, reclaim_expired_leases
-from n2watch.jobs.tables import JobStage, JobStatus
+from n2watch.jobs.service import claim_job, enqueue_job, reclaim_expired_leases
+from n2watch.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
 from n2watch.jobs.worker import Work, run_job
+from n2watch.pipeline.transcription_stage import (
+    AudioFor,
+    TranscriptionInput,
+    transcription_work,
+    youtube_audio,
+)
+from n2watch.transcription.reconciliation import TimedToken
+from n2watch.transcription.segments import Segment
 from n2watch.videos.tables import Video
-from n2watch.videos.transcripts import read_transcript, store_transcript
+from n2watch.videos.transcripts import Transcript, read_transcript, store_transcript
 from tests.integration.jobs.harness import age_lease, load_job, make_due, wait_until
 from tests.unit.asr.fakes import CountingLoader, FakeSpeechModels, models_once, said
 
@@ -78,9 +86,27 @@ async def add_video(sessions: Sessions) -> uuid.UUID:
 
 async def enqueue_transcription(sessions: Sessions, video_id: uuid.UUID) -> uuid.UUID:
     async with sessions.begin() as session:
-        job_id = await enqueue_job(session, JobStage.PROCESS_VIDEO, f"process_video:{video_id}")
+        job_id = await enqueue_job(
+            session, JobStage.PROCESS_VIDEO, f"process_video:{video_id}", video_id=video_id
+        )
     assert job_id is not None
     return job_id
+
+
+async def summary_jobs(sessions: Sessions, video_id: uuid.UUID) -> list[ProcessingJob]:
+    """The video's summary jobs, each checked to have its outbox event."""
+    async with sessions() as session:
+        jobs = list(
+            await session.scalars(
+                select(ProcessingJob).where(
+                    ProcessingJob.stage == JobStage.SUMMARISE_VIDEO,
+                    ProcessingJob.video_id == video_id,
+                )
+            )
+        )
+        for job in jobs:
+            assert await session.get(OutboxEvent, job.id) is not None
+    return jobs
 
 
 async def stored_segments(sessions: Sessions, video_id: uuid.UUID) -> int:
@@ -101,6 +127,21 @@ def given_file(path: Path) -> AudioFor:
     return audio_for
 
 
+def must_not_download(
+    job_input: TranscriptionInput, job_id: uuid.UUID, should_stop: Callable[[], bool]
+) -> AbstractContextManager[Path]:
+    raise AssertionError("downloaded a video that needed nothing")
+
+
+ONE_SEGMENT = Transcript(
+    language="en",
+    segments=(Segment("Hello.", 0, 500, tokens=(TimedToken("Hello", 0, 500),)),),
+    truncated=False,
+    asr_model="test-asr-model",
+    aligner_model="test-aligner-model",
+)
+
+
 def three_sentences(
     hold: threading.Event | None = None, align_error: Exception | None = None
 ) -> FakeSpeechModels:
@@ -110,15 +151,10 @@ def three_sentences(
 
 
 def work_for(
-    settings: JobSettings, models: FakeSpeechModels, video_id: uuid.UUID, audio_for: AudioFor
+    sessions: Sessions, settings: JobSettings, models: FakeSpeechModels, audio_for: AudioFor
 ) -> tuple[Work, CountingLoader]:
     once, loader = models_once(models)
-
-    async def find_input(lease: Lease) -> TranscriptionInput:
-        return TranscriptionInput(video_id, YOUTUBE_ID)
-
-    work = transcription_work(settings, once, find_input, audio_for, store_transcript)
-    return work, loader
+    return transcription_work(sessions, settings, once, audio_for), loader
 
 
 async def test_c3_a_downloaded_video_is_transcribed_and_saved_with_the_jobs_success(
@@ -137,7 +173,7 @@ async def test_c3_a_downloaded_video_is_transcribed_and_saved_with_the_jobs_succ
     video_id = await add_video(sessions)
     job_id = await enqueue_transcription(sessions, video_id)
     models = three_sentences()
-    work, loader = work_for(settings, models, video_id, youtube_audio(settings, FakeYouTube()))
+    work, loader = work_for(sessions, settings, models, youtube_audio(settings, FakeYouTube()))
 
     await run_job(sessions, settings, job_id, work)
 
@@ -151,6 +187,12 @@ async def test_c3_a_downloaded_video_is_transcribed_and_saved_with_the_jobs_succ
     assert len(models.recognised_seconds) == 3 and loader.loads == 1
     # The job's folder, with the audio, is gone (FR-07).
     assert list((tmp_path / "jobs").iterdir()) == []
+    # The summary follows: its job was committed with the transcript (WI-017 C1).
+    [summary_job] = await summary_jobs(sessions, video_id)
+    assert (summary_job.status, summary_job.job_key) == (
+        JobStatus.QUEUED,
+        f"summarise_video:{video_id}",
+    )
 
 
 async def test_gate_the_lease_is_extended_while_inference_blocks_a_thread(
@@ -160,7 +202,7 @@ async def test_gate_the_lease_is_extended_while_inference_blocks_a_thread(
     job_id = await enqueue_transcription(sessions, video_id)
     hold = threading.Event()
     models = three_sentences(hold=hold)
-    work, _ = work_for(settings, models, video_id, given_file(wav))
+    work, _ = work_for(sessions, settings, models, given_file(wav))
 
     worker = asyncio.create_task(run_job(sessions, settings, job_id, work))
     try:
@@ -190,7 +232,7 @@ async def test_c2_a_job_taken_away_mid_inference_stops_at_the_next_model_call_an
     job_id = await enqueue_transcription(sessions, video_id)
     hold = threading.Event()
     models = three_sentences(hold=hold)
-    work, _ = work_for(settings, models, video_id, given_file(wav))
+    work, _ = work_for(sessions, settings, models, given_file(wav))
 
     worker = asyncio.create_task(run_job(sessions, settings, job_id, work))
     try:
@@ -210,6 +252,7 @@ async def test_c2_a_job_taken_away_mid_inference_stops_at_the_next_model_call_an
     assert len(models.recognised_seconds) == 1
     assert models.aligned == []
     assert await stored_segments(sessions, video_id) == 0
+    assert await summary_jobs(sessions, video_id) == []
 
 
 async def test_ac31_a_stopping_worker_stops_inference_and_gives_the_job_back(
@@ -219,7 +262,7 @@ async def test_ac31_a_stopping_worker_stops_inference_and_gives_the_job_back(
     job_id = await enqueue_transcription(sessions, video_id)
     hold = threading.Event()
     models = three_sentences(hold=hold)
-    work, _ = work_for(settings, models, video_id, given_file(wav))
+    work, _ = work_for(sessions, settings, models, given_file(wav))
     stop = asyncio.Event()
 
     worker = asyncio.create_task(run_job(sessions, settings, job_id, work, stop))
@@ -269,7 +312,7 @@ async def test_ac31_a_stopping_worker_stops_the_download_and_removes_its_folder(
     video_id = await add_video(sessions)
     job_id = await enqueue_transcription(sessions, video_id)
     youtube = SlowYouTube()
-    work, loader = work_for(settings, three_sentences(), video_id, youtube_audio(settings, youtube))
+    work, loader = work_for(sessions, settings, three_sentences(), youtube_audio(settings, youtube))
     stop = asyncio.Event()
 
     worker = asyncio.create_task(run_job(sessions, settings, job_id, work, stop))
@@ -289,21 +332,45 @@ async def _is_empty(folder: Path) -> bool:
     return not any(folder.iterdir())
 
 
+async def test_a_job_whose_video_does_not_exist_fails_at_once_without_downloading(
+    sessions: Sessions, settings: JobSettings
+) -> None:
+    job_id = await enqueue_transcription(sessions, uuid.uuid4())  # no such video
+    work, loader = work_for(sessions, settings, three_sentences(), must_not_download)
+
+    await run_job(sessions, settings, job_id, work)
+
+    job = await load_job(sessions, job_id)
+    assert (job.status, job.attempts) == (JobStatus.FAILED, 1)
+    assert job.last_error is not None and job.last_error.endswith("does not exist")
+    assert loader.loads == 0
+
+
 async def test_a_transcript_that_cannot_be_stored_fails_the_job_at_once(
     sessions: Sessions, settings: JobSettings, wav: Path
 ) -> None:
     """Storing would fail the same way again, so a retry would only transcribe again."""
-    job_id = await enqueue_transcription(sessions, uuid.uuid4())
-    models = three_sentences()
-    work, _ = work_for(settings, models, uuid.uuid4(), given_file(wav))  # no such video
+    video_id = await add_video(sessions)
+    job_id = await enqueue_transcription(sessions, video_id)
+    hold = threading.Event()
+    models = three_sentences(hold=hold)
+    work, _ = work_for(sessions, settings, models, given_file(wav))
 
-    await run_job(sessions, settings, job_id, work)
+    worker = asyncio.create_task(run_job(sessions, settings, job_id, work))
+    try:
+        await asyncio.to_thread(models.recognising.wait, 10)
+        async with sessions.begin() as session:  # the video goes while it is transcribed
+            await session.execute(delete(Video).where(Video.id == video_id))
+    finally:
+        hold.set()
+    await asyncio.wait_for(worker, timeout=20)
 
     job = await load_job(sessions, job_id)
     assert (job.status, job.attempts) == (JobStatus.FAILED, 1)
     assert job.last_error is not None and job.last_error.startswith(
         "PermanentJobError: transcript not stored: VideoNotFound"
     )
+    assert await summary_jobs(sessions, video_id) == []
 
 
 async def test_ac23_an_alignment_failure_fails_the_job_at_once_and_saves_nothing(
@@ -312,7 +379,7 @@ async def test_ac23_an_alignment_failure_fails_the_job_at_once_and_saves_nothing
     video_id = await add_video(sessions)
     job_id = await enqueue_transcription(sessions, video_id)
     models = three_sentences(align_error=AlignmentFailed("the aligner cannot time 'Klingon'"))
-    work, _ = work_for(settings, models, video_id, given_file(wav))
+    work, _ = work_for(sessions, settings, models, given_file(wav))
 
     await run_job(sessions, settings, job_id, work)
 
@@ -324,37 +391,42 @@ async def test_ac23_an_alignment_failure_fails_the_job_at_once_and_saves_nothing
     assert await stored_segments(sessions, video_id) == 0
 
 
-async def test_c3_a_video_that_needs_no_transcription_completes_without_loading_models(
-    sessions: Sessions, settings: JobSettings, wav: Path
+async def test_c1_a_video_with_a_complete_transcript_is_not_downloaded_and_its_summary_is_queued(
+    sessions: Sessions, settings: JobSettings
 ) -> None:
+    """AC-07 for this stage: a repeated job costs no download and no model (spec §19.9, FR-08)."""
     video_id = await add_video(sessions)
+    async with sessions.begin() as session:
+        await store_transcript(session, video_id, ONE_SEGMENT)
     job_id = await enqueue_transcription(sessions, video_id)
-    once, loader = models_once(three_sentences())
+    work, loader = work_for(sessions, settings, three_sentences(), must_not_download)
 
-    async def nothing_to_do(lease: Lease) -> None:
-        return None
-
-    def must_not_download(
-        job_input: TranscriptionInput, job_id: uuid.UUID, should_stop: Callable[[], bool]
-    ) -> AbstractContextManager[Path]:
-        raise AssertionError("downloaded a video that needed nothing")
-
-    work = transcription_work(settings, once, nothing_to_do, must_not_download, store_transcript)
     await run_job(sessions, settings, job_id, work)
 
     assert (await load_job(sessions, job_id)).status == JobStatus.SUCCEEDED
     assert loader.loads == 0
+    async with sessions() as session:
+        assert await read_transcript(session, video_id) == ONE_SEGMENT
+    assert len(await summary_jobs(sessions, video_id)) == 1
 
 
 @pytest.mark.parametrize(
-    ("reason", "status"),
+    ("reason", "status", "attempts"),
     [
-        (FailureReason.PRIVATE, JobStatus.FAILED),
-        (FailureReason.BLOCKED_AS_BOT, JobStatus.RETRY_WAIT),
+        (FailureReason.PRIVATE, JobStatus.FAILED, 1),
+        (FailureReason.DOWNLOAD_FAILED, JobStatus.RETRY_WAIT, 1),
+        # Postponed (ADR-0013): waiting, with the attempt not counted.
+        (FailureReason.LIVE, JobStatus.RETRY_WAIT, 0),
+        (FailureReason.UPCOMING, JobStatus.RETRY_WAIT, 0),
+        (FailureReason.BLOCKED_AS_BOT, JobStatus.RETRY_WAIT, 0),
     ],
 )
-async def test_a_refused_download_fails_at_once_and_a_transient_one_is_retried(
-    sessions: Sessions, settings: JobSettings, reason: FailureReason, status: JobStatus
+async def test_c3_a_refused_download_fails_at_once_a_transient_one_is_retried_and_a_live_one_waits(
+    sessions: Sessions,
+    settings: JobSettings,
+    reason: FailureReason,
+    status: JobStatus,
+    attempts: int,
 ) -> None:
     video_id = await add_video(sessions)
     job_id = await enqueue_transcription(sessions, video_id)
@@ -364,9 +436,10 @@ async def test_a_refused_download_fails_at_once_and_a_transient_one_is_retried(
     ) -> AbstractContextManager[Path]:
         raise DownloadFailed(reason)
 
-    work, loader = work_for(settings, three_sentences(), video_id, refused)
+    work, loader = work_for(sessions, settings, three_sentences(), refused)
     await run_job(sessions, settings, job_id, work)
 
     job = await load_job(sessions, job_id)
-    assert (job.status, job.attempts) == (status, 1)
+    assert (job.status, job.attempts) == (status, attempts)
     assert loader.loads == 0
+    assert await summary_jobs(sessions, video_id) == []

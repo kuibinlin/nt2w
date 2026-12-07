@@ -7,6 +7,7 @@ never load them. Recognition and alignment need the weights and are checked on
 real audio in M3 slice 7; the choices around them are plain functions, tested here.
 """
 
+import importlib.util
 from collections.abc import Sequence
 from typing import Any
 
@@ -31,6 +32,9 @@ TRANSFORMERS_CHECKPOINTS = {
     "Qwen/Qwen3-ASR-1.7B": "Qwen/Qwen3-ASR-1.7B-hf",
     ALIGNER_MODEL: "Qwen/Qwen3-ForcedAligner-0.6B-hf",
 }
+
+# The libraries only the asr/ environment installs (spec §18.2).
+MODEL_LIBRARIES = ("numpy", "torch", "transformers")
 
 # New tokens a chunk may produce: generous for fast speech, and a stop for a
 # model that has started repeating itself (spec §19.4; mlx-qwen3-asr's budget).
@@ -60,6 +64,11 @@ def transformers_speech_models(settings: JobSettings) -> SpeechModelsOnce:
             device=settings.transcription_device,
         ),
     )
+
+
+def missing_model_libraries() -> list[str]:
+    """The model libraries this environment lacks, found without importing them (they are heavy)."""
+    return [name for name in MODEL_LIBRARIES if importlib.util.find_spec(name) is None]
 
 
 def _not_pinned(variable: str) -> TranscriptionError:
