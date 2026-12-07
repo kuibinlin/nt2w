@@ -4,7 +4,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { CopyIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { contentLang, formatTimestamp } from "@/features/library/formatting";
+import { contentLang, formatTimestamp } from "@/shared/lib/formatting";
 import type { Transcript } from "@/features/library/library-api";
 import { Button } from "@/shared/ui/button";
 import { ErrorState } from "@/shared/ui/error-state";

@@ -5,13 +5,12 @@ import { ListVideoIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
+import { fetchVideosPage, videosKey } from "@/features/library/library-api";
+import { NoChannelsYet, VideoList } from "@/features/library/video-list";
 import {
   fetchFollowedChannels,
-  fetchVideosPage,
   followedChannelsKey,
-  videosKey,
-} from "@/features/library/library-api";
-import { NoChannelsYet, VideoList } from "@/features/library/video-list";
+} from "@/shared/api/followed-channels";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
 

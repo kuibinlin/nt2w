@@ -4,13 +4,12 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { CircleCheckIcon, InboxIcon } from "lucide-react";
 import Link from "next/link";
 
+import { feedKey, fetchFeedPage } from "@/features/library/library-api";
+import { NoChannelsYet, VideoList } from "@/features/library/video-list";
 import {
-  feedKey,
-  fetchFeedPage,
   fetchFollowedChannels,
   followedChannelsKey,
-} from "@/features/library/library-api";
-import { NoChannelsYet, VideoList } from "@/features/library/video-list";
+} from "@/shared/api/followed-channels";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
 

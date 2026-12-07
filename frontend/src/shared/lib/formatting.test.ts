@@ -5,8 +5,7 @@ import {
   formatDuration,
   formatTimestamp,
   publishedLabel,
-} from "@/features/library/formatting";
-import type { Video } from "@/features/library/library-api";
+} from "@/shared/lib/formatting";
 
 // WI-018 C6: times, dates and languages as the pages write them.
 
@@ -42,8 +41,10 @@ describe("contentLang", () => {
 
 describe("publishedLabel", () => {
   const now = new Date("2026-12-08T12:00:00Z");
-  const published = (published_at: string | null, publication_date: string) =>
-    ({ published_at, publication_date }) as Video;
+  const published = (
+    published_at: string | null,
+    publication_date: string,
+  ) => ({ published_at, publication_date });
 
   it("says how long ago, then the date", () => {
     expect(publishedLabel(published("2026-12-08T11:30:00Z", ""), now)).toBe(

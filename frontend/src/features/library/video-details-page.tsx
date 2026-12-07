@@ -10,7 +10,7 @@ import {
   contentLang,
   formatDuration,
   publishedLabel,
-} from "@/features/library/formatting";
+} from "@/shared/lib/formatting";
 import {
   channelName,
   fetchTranscript,

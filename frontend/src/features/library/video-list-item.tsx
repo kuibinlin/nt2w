@@ -1,7 +1,7 @@
 import { ExternalLinkIcon } from "lucide-react";
 import Link from "next/link";
 
-import { contentLang, publishedLabel } from "@/features/library/formatting";
+import { contentLang, publishedLabel } from "@/shared/lib/formatting";
 import { channelName, type Video } from "@/features/library/library-api";
 import { ProcessingLabel } from "@/features/library/processing-state";
 import { summaryPreview } from "@/features/library/summary-text";

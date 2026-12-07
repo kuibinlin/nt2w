@@ -1,7 +1,6 @@
-// How times, dates and languages of videos are written on the pages.
+// How times, dates and languages of videos are written on the pages (the
+// library's and search's).
 // Dates are in the browser's time zone until users choose theirs (M4 slice 2).
-
-import type { Video } from "@/features/library/library-api";
 
 /**
  * The `lang` of a summary or transcript in this language (`en` or `zh`), or
@@ -51,7 +50,10 @@ const DAY_MS = 24 * HOUR_MS;
  * "yesterday", "4 days ago", then the date. A video YouTube gave only a date
  * for shows that date, since its time is not known (ADR-0011).
  */
-export function publishedLabel(video: Video, now: Date): string {
+export function publishedLabel(
+  video: { published_at: string | null; publication_date: string },
+  now: Date,
+): string {
   if (video.published_at === null) {
     return calendarDateFormat.format(new Date(video.publication_date));
   }

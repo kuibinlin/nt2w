@@ -7,7 +7,6 @@ export type Transcript = components["schemas"]["TranscriptResponse"];
 export type Segment = components["schemas"]["SegmentResponse"];
 export type ProcessingState = components["schemas"]["ProcessingState"];
 type VideoList = components["schemas"]["VideoList"];
-type SubscriptionList = components["schemas"]["SubscriptionList"];
 
 /** Videos shown a page at a time on the Feed and Videos pages. */
 const PAGE_SIZE = 20;
@@ -25,8 +24,6 @@ export function videoKey(videoId: string) {
 export function transcriptKey(videoId: string) {
   return ["video", videoId, "transcript"] as const;
 }
-
-export const followedChannelsKey = ["subscriptions", "for filter"] as const;
 
 function pageQuery(cursor: string | null, channel: string | null = null) {
   const query = new URLSearchParams({ limit: String(PAGE_SIZE) });
@@ -55,29 +52,6 @@ export function fetchTranscript(videoId: string) {
     "GET",
     `/videos/${encodeURIComponent(videoId)}/transcript`,
   );
-}
-
-/**
- * The channels the user follows and has not paused, for the Videos page's
- * filter and to tell an empty library from one with nothing new: every page
- * of the subscriptions, read in turn.
- */
-export async function fetchFollowedChannels() {
-  const subscriptions: SubscriptionList["items"] = [];
-  let cursor: string | null = null;
-  do {
-    const query = new URLSearchParams({ limit: "100" });
-    if (cursor) query.set("cursor", cursor);
-    const page: SubscriptionList = await apiRequest<SubscriptionList>(
-      "GET",
-      `/subscriptions?${query.toString()}`,
-    );
-    subscriptions.push(...page.items);
-    cursor = page.next_cursor;
-  } while (cursor);
-  return subscriptions
-    .filter((subscription) => subscription.enabled)
-    .map((subscription) => subscription.channel);
 }
 
 /** Whether the video's transcript is stored, so that it can be read. */
