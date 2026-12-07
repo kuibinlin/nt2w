@@ -103,7 +103,7 @@ name = "main imports features, features import transcription, accounts and core,
 type = "layers"
 containers = ["n2watch"]
 layers = [
-    "openapi | worker_main",
+    "openapi | worker_main | scheduler_main",
     "main | all_tables",
     "scheduling",
     "asr | channels | health | notifications | summaries",

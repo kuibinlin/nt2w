@@ -7,6 +7,7 @@ code is given a Settings object.
 
 import base64
 import tempfile
+from datetime import time
 from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -33,6 +34,9 @@ DATABASE_DRIVER = "postgresql+psycopg"
 # The API container may use 512 MiB (compose.yaml); password hashes running at
 # once may take this much of it.
 PASSWORD_HASH_MEMORY_BUDGET_KIB = 384 * 1024
+
+# The most check times a day one schedule may list.
+MAX_CHECK_TIMES = 24
 
 # A model revision is pinned to a git commit on Hugging Face, never a branch or tag.
 COMMIT_ID_PATTERN = r"^[0-9a-f]{40}$"
@@ -105,6 +109,22 @@ class Settings(BaseSettings):
     An IANA name. A first sync covers three calendar dates in it (FR-04).
     """
 
+    # Scheduled and manual synchronisation (FR-05, FR-06, spec §17.4; WI-019).
+    schedule_default_times: list[time] = [time(8), time(12), time(20)]
+    """Everyone's check times until they choose their own, in their time zone; a JSON list such as ["08:00","20:00"]."""
+
+    schedule_min_interval_minutes: int = Field(default=5, ge=1, le=1440)
+    """The shortest interval a user may choose between automatic checks."""
+
+    scheduler_tick_seconds: int = Field(default=60, ge=5, le=3600)
+    """How often the scheduler looks for due schedules."""
+
+    sync_max_days: int = Field(default=31, ge=3, le=366)
+    """The most local dates one run covers: a manual range, and how far a scheduled check catches up after downtime."""
+
+    manual_syncs_per_hour: int = Field(default=10, ge=1, le=1000)
+    """Checks one user may ask for by hand in an hour."""
+
     # Notification destinations (FR-15, spec §17.7, WI-016).
     notification_key: SecretStr | None = None
     """Encrypts destinations' tokens and webhook URLs in the database. Without it none can be saved or used.
@@ -133,6 +153,17 @@ class Settings(BaseSettings):
         if len(key) != 32:
             raise ValueError("is not a key: 32 random bytes in URL-safe base64")
         return value
+
+    @field_validator("schedule_default_times")
+    @classmethod
+    def _one_to_24_distinct_times(cls, value: list[time]) -> list[time]:
+        if not 1 <= len(set(value)) == len(value) <= MAX_CHECK_TIMES:
+            raise ValueError(f"must list 1 to {MAX_CHECK_TIMES} different times")
+        if any(
+            check_time.second or check_time.microsecond or check_time.tzinfo for check_time in value
+        ):
+            raise ValueError("must be local times in whole minutes, such as 08:00")
+        return sorted(value)
 
     @field_validator("database_url")
     @classmethod
