@@ -82,17 +82,17 @@ Failure cases to test: wrong user · bad or hostile input (wildcards, HTML, very
 
 ## Done checklist
 
-- [ ] Every criterion has a passing test (or a dated manual check), recorded in `docs/traceability.md` for `AC-` criteria
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] A second user cannot see or change what was added
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] Pages were looked at: screenshots at phone and desktop widths
-- [ ] Dependencies added are pinned and recorded; nothing unlisted was added without asking
-- [ ] No secret, credential or transcript text in logs, fixtures or commits
-- [ ] A schema change is in the migration and builds from empty (`0001_initial`, ADR-0004)
-- [ ] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done; findings handled
-- [ ] What was not verified is stated
+- [x] Every criterion has a passing test (or a dated manual check), recorded in `docs/traceability.md` for `AC-` criteria
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] A second user cannot see or change what was added
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [x] Pages were looked at: screenshots at phone and desktop widths
+- [x] Dependencies added are pinned and recorded; nothing unlisted was added without asking
+- [x] No secret, credential or transcript text in logs, fixtures or commits
+- [x] A schema change is in the migration and builds from empty (`0001_initial`, ADR-0004)
+- [x] Specification, ADRs, open decisions and code agree
+- [x] Independent review done; findings handled
+- [x] What was not verified is stated
 
 ## Evidence
 
@@ -126,6 +126,11 @@ Before the stored normalised columns, `the` took 5,116 ms (normalising every can
 
 ### Checks
 
+Run on 2026-12-08 at commit 037cfa6, after the last code change (m1-integration at e3641cd merged):
+
+- `make check`: exit 0. `211 files already formatted`; `All checks passed!`; `Contracts: 1 kept, 0 broken.`; `Success: no issues found in 211 source files`; `1200 passed in 108.36s`; frontend `Tests  180 passed (180)`; API types up to date.
+- `make browser-test`: exit 0, `146 passed (17.7s)`, `5 skipped` (phone-only or desktop-only tests in the other project).
+- `make screenshots`: exit 0, `53 passed (13.5s)`.
 
 ## Follow-ups
 
