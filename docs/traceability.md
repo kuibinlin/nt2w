@@ -36,12 +36,12 @@ Milestones (section 14 of the spec): **M1** Foundation · **M2** Monitoring · *
 | AC-22 | Destination or subscription disabled while a job is queued → no send | FR-16 | M5 | |
 | AC-23 | Alignment unavailable → no fabricated timestamp; visible failure or marked degraded result | FR-09 | M3 | |
 | AC-24 | Test message per destination; secrets never exposed | FR-15 | M5 | |
-| AC-25 | Symbols inside or between words do not fail alignment; text unchanged | FR-09 | M3 | |
-| AC-26 | Chunks within the limit, cover the audio exactly, timestamps inside their chunk | FR-09 | M3 | |
+| AC-25 | Symbols inside or between words do not fail alignment; text unchanged | FR-09 | M3 | `backend/tests/unit/transcription/test_segments.py`: `test_ac25_symbols_inside_or_between_words_keep_the_text_exactly`, `test_ac25_symbols_between_tokens_are_kept_as_text`; `test_reconciliation.py`: `test_ac25_a_symbol_inside_a_token_splits_it_and_shares_its_time`, `test_ac25_time_shared_around_a_symbol_is_whole_milliseconds_inside_the_token` (WI-005: pure logic; real audio in M3 slice 7) |
+| AC-26 | Chunks within the limit, cover the audio exactly, timestamps inside their chunk | FR-09 | M3 | `backend/tests/unit/transcription/test_chunking.py`: `test_ac26_chunks_are_no_longer_than_the_limit_and_cover_the_audio_exactly`, the other `test_ac26_…` cut tests, `test_ac26_a_timestamp_outside_its_chunk_is_kept_inside_it`, `test_ac26_every_timestamp_lies_inside_its_chunk_after_rounding` (WI-005: synthetic audio; the chunk loop in M3 slice 4) |
 | AC-27 | Chunk boundary: English words not glued; no space between Han characters | FR-09, FR-12 | M3 | |
 | AC-28 | English decimals and abbreviations: sentence-like segments, none over the maximum | FR-09 | M3 | |
 | AC-29 | Model stops at its token limit → transcript marked truncated | FR-09 | M3 | |
-| AC-30 | Tokens do not match the text → alignment error; nothing wrong is saved | FR-09 | M3 | |
+| AC-30 | Tokens do not match the text → alignment error; nothing wrong is saved | FR-09 | M3 | `backend/tests/unit/transcription/test_reconciliation.py`: `test_ac30_tokens_that_do_not_match_the_text_raise_alignment_error`; `test_segments.py`: `test_c1_timings_out_of_order_raise_alignment_error` (WI-005: the error is raised; recording it and saving nothing are M3 slices 4 and 5) |
 | AC-31 | SIGTERM during transcription → job requeued without using an attempt | FR-07, FR-08 | M3 | |
 | AC-32 | Notification links to the video's N2Watch page when the instance address is configured, else YouTube only | FR-16 | M5 | |
 | AC-33 | Key journeys complete at phone and desktop widths; no horizontal scroll at 320 px | §12 Interface | M6 (each journey from the milestone that builds it) | |
