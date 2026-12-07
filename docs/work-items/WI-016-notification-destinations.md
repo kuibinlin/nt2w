@@ -1,6 +1,6 @@
 # WI-016: A user adds their own Telegram, Google Chat and Slack destinations and sends each a test message
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M5 (roadmap M5, slice 1)
 - **Requirements:** FR-15 (supported destinations, test message, secrets stored securely, provider hosts only), FR-01 (each user manages their own destinations; credentials encrypted and redacted), FR-02 (destinations are private)
 - **Spec sections:** §3, §9 (FR-15), §10 (notification_destinations), §11 (Notifications page, destination routes), §12 (security, maintainability), §13 (AC-24), §17.7, §17.8, §18.1 (cryptography)
@@ -69,22 +69,86 @@ Risky work item (secrets, SSRF, user data): the cross-user tests (C1) and the ho
 
 ## Progress
 
-2026-12-08: started.
+2026-12-08: started. ADR-0012 and OD-21; `cryptography` 51.0.1 pinned. Failure tests first (C1, C3), then credentials, notifiers, sending, table, service and routes; the Notifications page; browser tests and screenshots. Merged m1-integration twice (WI-010, then WI-014). Done-check: three reviews, findings handled below. In review.
+
+## Decisions taken
+
+All under the owner's delegation; the owner to confirm.
+
+- OD-21 → ADR-0012: native adapters on httpx2, not Apprise (spec §2, §9, §16, §17.7, §18, §20 edited).
+- The table is `notification_destinations`, with a name, a masked hint and a creation time (spec §10 edited to match).
+- `N2WATCH_NOTIFICATION_KEY` is optional in settings (without it, adding and testing answer 503 `notifications_not_configured`), but compose requires it and `make install` creates it. Only the API service receives it.
+- Defaults: a platform has 10 seconds to answer; 10 test messages per user per hour, counted in memory and before the ID is read, in the same sliding-window limit as sign-in.
+- PATCH changes the name and on/off only; credentials are changed by removing and adding again.
+- A test may be sent to a destination that is off. A refused test is `200` with `sent: false` and the platform's words, sanitised (control characters removed, every form of the secret hidden, 200 characters at most), followed by what to do.
+- The hint shows the last four characters of the token or webhook secret, and the Telegram chat ID or Google Chat space ID.
+- The page puts the form first and the list under it, as Channels does.
 
 ## Done checklist
 
-- [ ] Every criterion has a passing test, recorded in `docs/traceability.md` for AC-24
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] A second user cannot see, test or change what was added
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] Pages were looked at: screenshots at phone and desktop widths
-- [ ] Dependencies added are pinned and recorded
-- [ ] No secret, credential or transcript text in logs, fixtures or commits
-- [ ] The schema change is in `0001_initial` and builds from empty
-- [ ] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done (`change-reviewer`, `security-reviewer`, `ux-reviewer`); findings handled
-- [ ] What was not verified is stated
+- [x] Every criterion has a passing test, recorded in `docs/traceability.md` for AC-24
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] A second user cannot see, test or change what was added
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [x] Pages were looked at: screenshots at phone and desktop widths
+- [x] Dependencies added are pinned and recorded
+- [x] No secret, credential or transcript text in logs, fixtures or commits
+- [x] The schema change is in `0001_initial` and builds from empty
+- [x] Specification, ADRs, open decisions and code agree
+- [x] Independent review done (`change-reviewer`, `security-reviewer`, `ux-reviewer`); findings handled
+- [x] What was not verified is stated
 
 ## Evidence
 
+**Checks, run after the last change (2026-12-08, after merging m1-integration at `34ba5e1`):**
+
+- `make check`: exit 0. "All checks passed!" (Ruff); "Contracts: 1 kept, 0 broken."; "Success: no issues found in 148 source files" (mypy); backend "904 passed in 62.46s"; Vitest "Test Files 12 passed (12)", "Tests 99 passed (99)".
+- `make browser-test`: exit 0. "90 passed", "3 skipped" (the skips are the shell's width-specific tests in the other project).
+- `make screenshots`: exit 0. "37 passed".
+
+**Criteria and their tests:**
+
+| Criterion | Tests |
+|---|---|
+| AC-24 | `backend/tests/integration/test_notification_destinations.py`: `test_ac24_*` (each platform); `backend/tests/unit/notifications/test_sending.py`: `test_ac24_*` |
+| C1 | `test_notification_destinations.py`: `test_c1_*` (list, PATCH, DELETE, test, each answering exactly like a missing ID; nothing changed or sent) |
+| C2 | `test_ac24_c2_a_saved_destination_returns_a_hint_and_never_its_secret` (reads the row), `test_c2_without_a_key_destinations_cannot_be_saved_or_tested`, `test_c2_under_another_key_a_test_is_refused_without_sending_and_the_operator_is_told`; `tests/unit/notifications/test_credentials_and_limits.py`: `test_c2_*` |
+| C3 | `tests/unit/notifications/test_destination_fields.py` (hostile tables); `test_c3_*` through the API |
+| C4 | `test_sending.py`: `test_c4_*` (changed host refused before any request; redirect not followed; no proxy mounted from `HTTPS_PROXY`/`ALL_PROXY`) |
+| C5 | `test_sending.py`: `test_c5_*` (status table, `Retry-After`, unreachable, slow and undecodable answers, the platform's words with advice) |
+| C6 | `test_credentials_and_limits.py`: `test_c6_*` (fake clock); `tests/unit/test_sliding_window.py`; integration `test_c6_*` (two users) |
+| C7 | `test_notification_destinations.py`: `test_c7_*` |
+| C8 | `test_notification_destinations.py`: `test_c8_*` (signed out, cross-site, forced password change); `frontend/e2e/notifications.spec.ts` signed-out test |
+| C9 | `frontend/src/features/notifications/notifications-page.test.tsx` (13 tests) |
+| C10 | `frontend/e2e/notifications.spec.ts`; `accessibility.spec.ts` (Notifications page, light and dark); `shell.spec.ts` (`/notifications` at 320 px) |
+
+**Mutation check:** removing the user filter from `service._destination` and `list_destinations` made all six C1 tests fail; restored.
+
+**Screenshots looked at** (`frontend/screenshots/notifications-{phone,desktop}-{light,dark}-{empty,added,list,tested-and-removing,refused}.png`): before the review fixes the desktop row cut off a long name and the message after adding was off screen on a phone (UX-015, UX-019). After: the form comes first, the message sits under Add with the new row just below (`notifications-phone-light-added.png`), names are shown in full, and the refusal ends with what to do. Dark mode reads cleanly.
+
+**Reviews:**
+
+- `security-reviewer`: one low finding. The key was in the environment of every backend container, including the worker that handles downloaded media. Fixed: only the `api` service receives it. Missing tests it named (API under a wrong key) added.
+- `change-reviewer`: ready after small fixes. Fixed: the duplicated limiter (now `core/sliding_window.SlidingWindowLimit`, used by sign-in, account requests and test messages); the wrong-key path tested at the API, with a warning that names only the destination ID and a message that points at the key; the proxy test now checks that no proxy transport is mounted; the "platform's words" test checks the words and `[hidden]`; spec §10 updated; `math.ceil`; a misleading comment; `httpx2.DecodingError` caught (any `RequestError`); `split_platform_url` raises the field refusal itself. Not changed: the Zod enum in the form repeats the three platform names that `platforms.ts` lists (small; the API refuses anything else).
+- `ux-reviewer`: minor issue on the key task. Recorded as UX-015 to UX-022: UX-015 (sev 3), UX-016, UX-019 and UX-020 fixed here; UX-017, UX-018, UX-021 and UX-022 open.
+
+**Commit note:** `9253756` (the §10 spec edit) also carries the staged move of `login_attempts.py` to `core/sliding_window.py` and the removal of `notifications/limits.py`, which belong to `789cb29`; the tree at `9253756` alone does not import. History was not rewritten.
+
+**Not verified:**
+
+- No real platform was contacted: the platforms' answers, their error bodies and how they quote secrets back are from documentation and fakes. A provider quoting only part of a secret would not have it hidden.
+- Apprise's internals were not read; ADR-0012 rests on its dependency list (`uv pip compile`).
+- Telegram's `parameters.retry_after` in the JSON body is not read; only the `Retry-After` header is.
+- DNS rebinding is not checked at resolve time; the hosts are fixed constants and TLS verifies them.
+- A screen reader was not used; axe passes, and announcements are `role="status"` and `role="alert"`.
+- The browser journey answers the test request inside the browser, so the real test route is exercised by the integration tests only.
+
 ## Follow-ups
+
+- Key rotation procedure (spec §17.7): M6 slice 3.
+- A cap on destinations per user, and the test-message limit, under OD-24.
+- Read Telegram's `retry_after` from the body when deliveries retry (M5 slice 2).
+- Deliveries need the key in whichever service sends them (M5 slice 2); compose gives it to the API only today.
+- A browser test with a second user (M1 slice 6).
+- Message length, format and splitting for real summaries (M5 slice 3), with a review of what a hostile transcript can do to the message.
+- Open UX findings UX-017, UX-018, UX-021, UX-022.
