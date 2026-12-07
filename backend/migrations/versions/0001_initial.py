@@ -203,9 +203,27 @@ def upgrade() -> None:
         sa.CheckConstraint("end_ms >= start_ms", name="end_not_before_start"),
         sa.CheckConstraint("jsonb_typeof(tokens) = 'array'", name="tokens_a_list"),
     )
+    # summaries (WI-012)
+    op.create_table(
+        "summaries",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column(
+            "video_id", sa.Uuid(), sa.ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column("language", sa.String(16), nullable=False),
+        sa.Column("configuration_key", sa.String(), nullable=False),
+        sa.Column("summary_text", sa.String(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.UniqueConstraint("video_id", "language", "configuration_key"),
+        sa.CheckConstraint("language IN ('en', 'zh')", name="language"),
+        sa.CheckConstraint("summary_text <> ''", name="summary_text_not_empty"),
+    )
 
 
 def downgrade() -> None:
+    op.drop_table("summaries")
     op.drop_table("transcript_segments")
     op.drop_table("videos")
     op.drop_table("subscriptions")

@@ -9,6 +9,7 @@ from typing import Literal
 
 from pydantic import (
     Field,
+    HttpUrl,
     SecretStr,
     ValidationError,
     ValidationInfo,
@@ -67,6 +68,21 @@ class Settings(BaseSettings):
 
     channel_lookup_timeout_seconds: int = Field(default=15, ge=1, le=120)
     """How long to wait on YouTube for each step of finding a channel from its handle."""
+
+    # The summary model (FR-11, ADR-0006): a local Ollama through its
+    # OpenAI-compatible API. No model is chosen until it is measured (OD-12).
+    summary_base_url: HttpUrl = HttpUrl("http://ollama:11434/v1")
+    summary_model: str | None = Field(default=None, min_length=1)
+    """The model's name on the server, quantisation included (an Ollama tag). Summaries wait until it is set."""
+
+    summary_context_tokens: int = Field(default=8192, ge=8192, le=1_048_576)
+    """The context the server gives the model; prompts are sized to fit it.
+
+    Below 8192, notes on a long transcript might not fit two to a prompt to be combined.
+    """
+
+    summary_timeout_seconds: int = Field(default=600, ge=10, le=7200)
+    """How long one reply from the model may take."""
 
     @field_validator("database_url")
     @classmethod
