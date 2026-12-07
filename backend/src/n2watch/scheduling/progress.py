@@ -125,7 +125,7 @@ async def _with_runs(
         .order_by(Channel.name, Channel.youtube_channel_id)
     )
     runs_by_request: dict[uuid.UUID, list[RunProgress]] = defaultdict(list)
-    for run, channel, job_status in rows.tuples():
+    for run, channel, job_status in rows:
         runs_by_request[run.request_id].append(
             RunProgress(run, channel, run_progress(run.status, JobStatus(job_status)))
         )

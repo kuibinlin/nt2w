@@ -316,6 +316,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/schedule": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Schedule */
+    get: operations["read_schedule_schedule_get"];
+    /** Save Schedule */
+    put: operations["save_schedule_schedule_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/subscriptions": {
     parameters: {
       query?: never;
@@ -352,10 +370,74 @@ export interface paths {
     patch: operations["update_subscription_subscriptions__subscription_id__patch"];
     trace?: never;
   };
+  "/sync-requests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Sync Requests
+     * @description The user's checks, newest first: first syncs, scheduled checks and checks asked for.
+     */
+    get: operations["list_sync_requests_sync_requests_get"];
+    put?: never;
+    /**
+     * Request Sync
+     * @description Start a check of the dates; answer at once with its ID and status, without waiting on YouTube.
+     */
+    post: operations["request_sync_sync_requests_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sync-requests/{request_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Sync Request */
+    get: operations["read_sync_request_sync_requests__request_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** AcceptedSyncRequest */
+    AcceptedSyncRequest: {
+      /** Already Requested */
+      already_requested: boolean;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** From Date */
+      from_date: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Runs */
+      runs: components["schemas"]["SyncRunResponse"][];
+      status: components["schemas"]["Progress"];
+      /** To Date */
+      to_date: string | null;
+      trigger: components["schemas"]["SyncTrigger"];
+    };
     /** Account */
     Account: {
       /**
@@ -513,6 +595,21 @@ export interface components {
        */
       channel: string;
     };
+    /** NewSyncRequest */
+    NewSyncRequest: {
+      /**
+       * From Date
+       * Format: date
+       */
+      from_date: string;
+      /** Subscription Id */
+      subscription_id?: string | null;
+      /**
+       * To Date
+       * Format: date
+       */
+      to_date: string;
+    };
     /** PasswordChange */
     PasswordChange: {
       /** Current Password */
@@ -568,9 +665,17 @@ export interface components {
       | "already_subscribed"
       | "notifications_not_configured"
       | "too_many_tests"
+      | "subscription_paused"
+      | "no_channels_to_check"
+      | "too_many_syncs"
       | "bad_request"
       | "validation_failed"
       | "internal_error";
+    /**
+     * Progress
+     * @enum {string}
+     */
+    Progress: "pending" | "running" | "succeeded" | "failed" | "cancelled";
     /**
      * Registration
      * @description Whether people may ask for an account.
@@ -591,6 +696,38 @@ export interface components {
     /** RoleChange */
     RoleChange: {
       role: components["schemas"]["UserRole"];
+    };
+    /** ScheduleResponse */
+    ScheduleResponse: {
+      /** Check Times */
+      check_times: string[];
+      /** Enabled */
+      enabled: boolean;
+      /** Interval Minutes */
+      interval_minutes: number | null;
+      /** Is Default */
+      is_default: boolean;
+      /** Min Interval Minutes */
+      min_interval_minutes: number;
+      /** Next Check At */
+      next_check_at: string | null;
+      /** Timezone */
+      timezone: string;
+    };
+    /**
+     * ScheduleUpdate
+     * @description Either check times or an interval: give one, and leave the other empty.
+     */
+    ScheduleUpdate: {
+      /**
+       * Check Times
+       * @default []
+       */
+      check_times: string[];
+      /** Enabled */
+      enabled: boolean;
+      /** Interval Minutes */
+      interval_minutes?: number | null;
     };
     /** SignInRequest */
     SignInRequest: {
@@ -629,6 +766,60 @@ export interface components {
       /** Enabled */
       enabled: boolean;
     };
+    /** SyncRequestList */
+    SyncRequestList: {
+      /** Items */
+      items: components["schemas"]["SyncRequestResponse"][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
+    /** SyncRequestResponse */
+    SyncRequestResponse: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** From Date */
+      from_date: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Runs */
+      runs: components["schemas"]["SyncRunResponse"][];
+      status: components["schemas"]["Progress"];
+      /** To Date */
+      to_date: string | null;
+      trigger: components["schemas"]["SyncTrigger"];
+    };
+    /** SyncRunResponse */
+    SyncRunResponse: {
+      channel: components["schemas"]["ChannelResponse"];
+      /** Completed At */
+      completed_at: string | null;
+      /** Discovered Count */
+      discovered_count: number | null;
+      status: components["schemas"]["Progress"];
+      /**
+       * Window End
+       * Format: date-time
+       */
+      window_end: string;
+      /** Window Shortened */
+      window_shortened: boolean;
+      /**
+       * Window Start
+       * Format: date-time
+       */
+      window_start: string;
+    };
+    /**
+     * SyncTrigger
+     * @enum {string}
+     */
+    SyncTrigger: "initial" | "scheduled" | "manual";
     /** TemporaryPassword */
     TemporaryPassword: {
       /** Temporary Password */
@@ -1316,6 +1507,72 @@ export interface operations {
       };
     };
   };
+  read_schedule_schedule_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ScheduleResponse"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  save_schedule_schedule_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ScheduleUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ScheduleResponse"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   list_subscriptions_subscriptions_get: {
     parameters: {
       query?: {
@@ -1440,6 +1697,108 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SubscriptionResponse"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  list_sync_requests_sync_requests_get: {
+    parameters: {
+      query?: {
+        cursor?: string | null;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SyncRequestList"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  request_sync_sync_requests_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewSyncRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AcceptedSyncRequest"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  read_sync_request_sync_requests__request_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        request_id: string;
+      };
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SyncRequestResponse"];
         };
       };
       /** @description An error, as RFC 9457 problem details */

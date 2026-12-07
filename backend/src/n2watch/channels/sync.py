@@ -6,6 +6,7 @@ the same transaction as the subscription. `sync_job.py` is the job's work.
 Scheduled and manual runs are started by the scheduling feature.
 """
 
+import uuid
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
@@ -32,13 +33,13 @@ async def start_initial_sync(
     assert run_start is not None
     window = initial_sync_window(run_start, user_timezone)
     request = SyncRequest(
+        id=uuid.uuid4(),
         user_id=subscription.user_id,
         trigger_type=SyncTrigger.INITIAL,
         created_at=run_start,
         subscription_id=subscription.id,
     )
     session.add(request)
-    await session.flush()  # gives the request its ID, which the run refers to
     session.add(
         SyncRun(
             request_id=request.id,
