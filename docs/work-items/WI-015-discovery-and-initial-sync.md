@@ -1,0 +1,70 @@
+# WI-015: Following a channel discovers its uploads of the last three local calendar dates, once, and queues each new video for processing
+
+- **Status:** In progress
+- **Milestone:** M2 (slices 3 and 4)
+- **Requirements:** FR-02, FR-04, FR-06 (discovery sources, Shorts and livestreams, date precision), FR-07, FR-08
+- **Spec sections:** §4, §5, §10, §13, §17.3, §17.4, §19.8
+- **Depends on:** WI-008 (queue), WI-009 (channels and subscriptions), WI-011 (video ID check, yt-dlp error wording), WI-013 (`videos` table) · decisions OD-09 (Confirmed here under delegation), OD-10 (ADR-0011, accepted under delegation)
+
+## Outcome
+
+When a user follows a channel, a discovery job finds the channel's uploads published from local midnight two days before up to the moment they followed it, in their time zone; each new eligible video gets one canonical row and one processing job, however many users and runs find it; and the Channels page shows the first sync as finished once discovery has succeeded for that subscription.
+
+## In scope
+
+- The rest of §10's `videos` columns beside WI-013's: `channel_id`, `title`, `youtube_url`, `published_at`, `publication_date`, `publication_precision`, `duration_seconds`; the upsert by `youtube_video_id` (one statement, constraint-backed).
+- `subscriptions.last_successful_discovery_at` (§10, §17.4: the watermark per subscription) and the `sync_history` table (§10): one row per run, with who, which channel, trigger, window, status, counts and last error.
+- A feature package `n2watch/discovery`: one seam `UploadSource` with two adapters, the RSS feed (recent uploads, exact times; parsed with the standard library) and yt-dlp (the channel's Videos and Live tabs, and Shorts when switched on, newest first, with each video's details); the eligibility rule (window, Shorts, upcoming and live); the date-window rules of FR-04 and ADR-0011.
+- Initial synchronisation (FR-04) in `channels`: following a channel writes the run and its discovery job in the same transaction; the job discovers, saves the videos, queues processing and marks the subscription's first sync and watermark in one fenced transaction; a run for a removed or paused subscription is cancelled; resuming a subscription whose first sync never finished starts it again (the retry FR-04 asks for).
+- Job stages `discovery` and `process_video` (payload: the job's `video_id`, a new `processing_jobs` column, §10). At most one `process_video` job per video, ever, by a partial unique index (FR-08). No `process_video` handler: WI-014 and M3 slice 7 supply it.
+- The worker runs each job with the work of its stage, and leaves a job of a stage it has no work for queued; its entry point moves to `n2watch.worker_main`, which lists the stages' work.
+- Settings: the default time zone for users (users have no time zone column until M4 slice 2), whether Shorts are included, the discovery timeout and the history walk's limit.
+
+## Out of scope
+
+- The scheduler, watermark catch-up and coalescing of channel windows: M2 slice 5. Manual date and range syncs, run status pages: M2 slice 6.
+- A per-user time zone: M4 slice 2 (Settings page). Until then everyone has the operator's default.
+- The `process_video` handler and stage chaining: WI-014, M3 slice 7.
+- Showing a failed first sync on the Channels page: the run's status is recorded; showing runs is M2 slice 6.
+- Running the adapters against YouTube (not allowed here).
+
+## Criteria and test plan
+
+| Criterion | Statement | Test level | What the test does |
+|---|---|---|---|
+| AC-02 | First sync starting 7 Dec 2026 20:46 SGT covers 5 Dec 00:00 SGT up to run start; older and future videos are excluded | unit + integration | `test_windows.py`: the window is 2026-12-04T16:00Z to 2026-12-07T12:46Z; edges inclusive/exclusive. `test_initial_sync.py`: a run with that window saves only the videos inside it |
+| AC-03 | A subscription added later gets its own three-date initial sync | integration | `test_initial_sync.py`: a second user following the same channel later gets a run with its own window and its own completion |
+| AC-06 | Two simultaneous runs discovering one video make one video row and one processing job | integration | `test_discovery_saving.py`: two transactions saving the same uploads at once; one row, one `process_video` job |
+| C1 | RSS feed parsed safely: IDs checked, Shorts marked, exact times; a document type declaration, malformed XML or an oversized feed is refused | unit | `test_feed.py` |
+| C2 | yt-dlp history: tabs walked newest first, stopping before the window; upcoming and live skipped without a lookup; a missing tab is empty; a video YouTube refuses is skipped; a bot check or rate limit fails the run | unit | `test_history.py` with yt-dlp's class replaced |
+| C3 | Eligibility: Shorts excluded unless configured; upcoming and live excluded; date-only rule of ADR-0011 at both edges | unit | `test_windows.py`, `test_eligibility.py` |
+| C4 | RSS first; yt-dlp only when the feed does not reach back to the window's start | unit | `test_finding.py` |
+| C5 | A rediscovered video is not queued again, even after its job finished; a date-only answer never replaces an exact time | integration | `test_discovery_saving.py` |
+| C6 | Following writes run and job in one transaction; the job marks only its own subscription; a second user's run does not change the first's state | integration | `test_initial_sync.py` |
+| C7 | A crash after discovery but before saving saves nothing and the retry completes; a duplicate delivery after success is a no-op; a lost lease saves nothing | integration | `test_initial_sync.py` |
+| C8 | Source failure: the run stays pending and the job retries; on the last attempt the run is failed with its error; the watermark does not move | integration | `test_initial_sync.py` |
+| C9 | A paused or removed subscription's run is cancelled; resuming an unsynced subscription starts a new initial sync, once | integration | `test_initial_sync.py` |
+| C10 | The worker runs each stage's work and leaves a stage it cannot run queued and unclaimed | integration | `test_worker.py` |
+
+Failure cases: duplicate (two runs, rediscovery, duplicate delivery) · crash (before and after the saving commit, lost lease) · wrong user (another user's run) · hostile input (XML with a DTD, IDs that are not IDs, oversized feed).
+
+## Approach
+
+Discovery is split where the network is: finding uploads asks YouTube with no transaction open; saving them is one transaction that first checks the job's lease (`hold_lease`), so a worker that lost its job writes nothing. The saving upserts each video (the row lock serialises two runs finding the same video) and enqueues `process_video` with `ON CONFLICT DO NOTHING`; the unique index on `video_id` for that stage makes "never twice" a constraint, not a check. The window is computed when the run is created and stored on it, so a retry covers the same window. The watermark is the window's end, never moved backwards.
+
+The import layers change: `discovery` sits between the features that use it (`channels`) and the shared pieces it builds on (`download` for the video ID check and yt-dlp's error wording, `jobs`, `videos`), instead of an ignore per import.
+
+## Steps
+
+1. Work item, ADR-0011, registers.
+2. Schema: videos columns, sync history, watermark, job video and stages; test helpers.
+3. Jobs: `video_id` on enqueue, one `process_video` job per video, `hold_lease`, work per stage, `worker_main`.
+4. Discovery: windows, feed, history, finding and saving, with tests.
+5. Initial sync in channels, with tests; settings.
+6. Done-check.
+
+## Progress
+
+## Evidence
+
+## Follow-ups
