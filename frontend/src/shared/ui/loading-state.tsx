@@ -9,9 +9,10 @@ export function LoadingState({ label }: { label: string }) {
   return (
     <div
       role="status"
-      className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm"
+      className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"
     >
-      {/* Decorative here: the label beside it is announced instead. */}
+      {/* Spinner is a status labelled "Loading" by default; here it is decorative,
+          so its role and label are switched off and the label beside it is announced. */}
       <Spinner role="presentation" aria-label={undefined} aria-hidden="true" />
       <span>{label}</span>
     </div>

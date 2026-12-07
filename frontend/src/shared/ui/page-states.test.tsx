@@ -26,7 +26,9 @@ describe("EmptyState", () => {
       />,
     );
 
-    expect(screen.getByText("Nothing to read yet")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Nothing to read yet" }),
+    ).toBeTruthy();
     expect(
       screen.getByText("Summaries of new videos will appear here."),
     ).toBeTruthy();

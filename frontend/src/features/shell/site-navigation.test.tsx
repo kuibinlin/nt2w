@@ -61,4 +61,19 @@ describe("SiteNavigation", () => {
         .getAttribute("aria-current"),
     ).toBeNull();
   });
+
+  it("marks the Account menu as the current section on an account page", () => {
+    pathname = "/schedule";
+    render(<SiteNavigation />);
+
+    expect(
+      mainNavigation()
+        .getByRole("button", { name: "Account" })
+        .getAttribute("aria-current"),
+    ).toBe("true");
+    const currentLinks = mainNavigation()
+      .getAllByRole("link")
+      .filter((link) => link.hasAttribute("aria-current"));
+    expect(currentLinks).toEqual([]);
+  });
 });

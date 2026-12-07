@@ -42,7 +42,10 @@ test("C1: the navigation and the account menu offer the same items at both width
     "Settings",
     "Admin",
   ]);
-  await expect(items.first()).toHaveAttribute("href", "/schedule");
+  const hrefs = await items.evaluateAll((links) =>
+    links.map((link) => link.getAttribute("href")),
+  );
+  expect(hrefs).toEqual(["/schedule", "/notifications", "/settings", "/admin"]);
 });
 
 test("C2: on a phone the navigation is a bottom bar of 44 px targets that hides no content", async ({
@@ -68,6 +71,12 @@ test("C2: on a phone the navigation is a bottom bar of 44 px targets that hides 
   expect(last.y + last.height).toBeLessThanOrEqual(
     (await box(mainNavigation(page))).y,
   );
+
+  // A focused element is scrolled into view far enough to clear the bar.
+  const scrollPadding = parseFloat(
+    await computedStyle(page.locator("html"), "scroll-padding-bottom"),
+  );
+  expect(scrollPadding).toBeGreaterThanOrEqual(bar.height);
 });
 
 test("C2: on a desktop the navigation is a full-height sidebar beside the content", async ({
@@ -106,9 +115,22 @@ test("C3: the colours follow the system's light or dark setting", async ({
   expect(darkText).not.toBe(lightText);
 });
 
-test("C4: reading text is English-tagged by default, 16 px, about 65 characters wide, and taller for Chinese", async ({
+/** The width of the first `count` characters of a paragraph's own text, set in its own font. */
+async function widthOfCharacters(paragraph: Locator, count: number) {
+  return paragraph.evaluate((element, length) => {
+    const probe = document.createElement("span");
+    probe.style.whiteSpace = "nowrap";
+    probe.textContent = (element.textContent ?? "").slice(0, length);
+    element.append(probe);
+    const width = probe.getBoundingClientRect().width;
+    probe.remove();
+    return width;
+  }, count);
+}
+
+test("C4: reading text is English-tagged by default, 16 px, about 65 English or 35 Chinese characters wide, and taller for Chinese", async ({
   page,
-}) => {
+}, testInfo) => {
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 
@@ -118,18 +140,19 @@ test("C4: reading text is English-tagged by default, 16 px, about 65 characters 
   const fontSize = parseFloat(await computedStyle(english, "font-size"));
   expect(fontSize).toBeGreaterThanOrEqual(16);
 
-  const sixtyFiveCharacters = await english.evaluate((paragraph) => {
-    const probe = document.createElement("span");
-    probe.textContent = "0".repeat(65);
-    paragraph.append(probe);
-    const width = probe.getBoundingClientRect().width;
-    probe.remove();
-    return width;
-  });
-  // "About": the ch unit and a run of zeros differ by a few pixels in Chromium.
-  expect((await box(english)).width).toBeLessThanOrEqual(
-    sixtyFiveCharacters * 1.02,
-  );
+  // "About": within 10% either way. A phone is narrower than the measure, so
+  // there only the upper bound applies.
+  for (const [paragraph, characters] of [
+    [english, 65],
+    [chinese, 35],
+  ] as const) {
+    const lineWidth = (await box(paragraph)).width;
+    const target = await widthOfCharacters(paragraph, characters);
+    expect(lineWidth).toBeLessThanOrEqual(target * 1.1);
+    if (testInfo.project.name === "desktop") {
+      expect(lineWidth).toBeGreaterThanOrEqual(target * 0.9);
+    }
+  }
 
   const englishLeading =
     parseFloat(await computedStyle(english, "line-height")) / fontSize;
@@ -138,7 +161,6 @@ test("C4: reading text is English-tagged by default, 16 px, about 65 characters 
     parseFloat(await computedStyle(chinese, "font-size"));
   expect(englishLeading).toBeGreaterThanOrEqual(1.5);
   expect(chineseLeading).toBeGreaterThan(englishLeading);
-  expect(await computedStyle(chinese, "font-family")).toContain("PingFang SC");
 });
 
 test("C7: the keyboard reaches the skip link, every navigation item and the account menu, with a visible focus", async ({

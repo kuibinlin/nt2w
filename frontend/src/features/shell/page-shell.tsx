@@ -11,17 +11,17 @@ export function PageShell({ children }: { children: ReactNode }) {
     <>
       <a
         href="#content"
-        className="focus:bg-background sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:px-4 focus:py-3 focus:text-sm focus:font-medium focus:shadow-md"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-3 focus:text-sm focus:font-medium focus:shadow-md"
       >
         Skip to content
       </a>
       <div className="md:flex">
         <SiteNavigation />
-        {/* On a phone, the bottom padding keeps the end of the page clear of the navigation bar (3.5 rem). */}
+        {/* On a phone, the bottom padding keeps the end of the page clear of the navigation bar. */}
         <main
           id="content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-2xl min-w-0 px-4 pt-6 pb-[calc(3.5rem+env(safe-area-inset-bottom)+2rem)] md:px-8 md:py-12"
+          className="mx-auto w-full max-w-2xl min-w-0 px-4 pt-6 pb-[calc(var(--navigation-bar-height)+env(safe-area-inset-bottom)+2rem)] md:px-8 md:py-12"
         >
           {children}
         </main>

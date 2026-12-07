@@ -20,7 +20,11 @@ interface EmptyStateProps {
   action: ReactNode;
 }
 
-/** Shown when a view has nothing to show: what will appear, and how to fill it. */
+/**
+ * Shown when a view has nothing to show: what will appear, and how to fill it.
+ * No frame: hierarchy comes from type (design brief, principle 6). The title is
+ * a second-level heading, so that it can be found by heading under the page's h1.
+ */
 export function EmptyState({
   icon,
   title,
@@ -28,12 +32,14 @@ export function EmptyState({
   action,
 }: EmptyStateProps) {
   return (
-    <Empty className="border">
+    <Empty className="px-0 md:px-0">
       <EmptyHeader>
         <EmptyMedia variant="icon" aria-hidden="true">
           {icon}
         </EmptyMedia>
-        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyTitle className="font-semibold">
+          <h2>{title}</h2>
+        </EmptyTitle>
         <EmptyDescription>{description}</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>{action}</EmptyContent>

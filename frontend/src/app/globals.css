@@ -54,6 +54,9 @@
     "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC",
     "Source Han Sans TC";
   --font-emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+
+  /* The phone's bottom navigation bar, above the safe area. */
+  --navigation-bar-height: 4rem;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -112,15 +115,24 @@
 }
 
 /*
- * Long-form reading: summaries and transcripts. 16 px, about 65 Latin or 35
- * Chinese characters to a line (a Chinese character is about two "ch" wide),
- * and a taller line for Chinese.
+ * Long-form reading: summaries and transcripts, one block (a paragraph) per
+ * child. 16 px, and a line of about 65 Latin or 35 Chinese characters: each
+ * block gets the measure of its own language, since a page can mix both. An
+ * English character averages about 0.43 em (so 28 em is about 65); a Chinese
+ * one is 1 em. Chinese also gets a taller line.
  */
 @utility text-reading {
-  max-width: 65ch;
   font-size: 1rem;
   line-height: 1.65;
   overflow-wrap: anywhere;
+
+  & > * {
+    max-width: 28em;
+  }
+
+  & > :lang(zh) {
+    max-width: 35em;
+  }
 
   &:lang(zh),
   & :lang(zh) {
@@ -133,9 +145,11 @@
     @apply border-border;
   }
 
-  /* On a phone, an element scrolled into view by focus stops above the navigation bar (3.5 rem). */
+  /* On a phone, an element scrolled into view by focus stops above the navigation bar. */
   html {
-    scroll-padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(
+      var(--navigation-bar-height) + env(safe-area-inset-bottom)
+    );
 
     @variant md {
       scroll-padding-bottom: 0;
@@ -155,7 +169,7 @@
   }
 
   mark {
-    @apply bg-highlight text-highlight-foreground rounded-sm px-0.5;
+    @apply rounded-sm bg-highlight px-0.5 text-highlight-foreground;
     box-decoration-break: clone;
   }
 }
@@ -171,6 +185,7 @@
   outline-offset: 2px;
 }
 
+/* Inside a menu item, because the menu clips anything drawn outside its items. */
 [role="menuitem"]:focus-visible {
   outline-offset: -2px;
 }

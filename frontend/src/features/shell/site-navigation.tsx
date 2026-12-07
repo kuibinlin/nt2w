@@ -22,13 +22,6 @@ import {
   DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
 
-/**
- * The main navigation (design brief, "Where it is used"): Feed, Search and
- * Channels, then an Account menu. One list, styled by width: a bar at the
- * bottom of a phone, a sidebar on a desktop, with the same items in the same
- * order under the same names.
- */
-
 interface Destination {
   href: string;
   label: string;
@@ -49,9 +42,10 @@ const accountDestinations: Destination[] = [
   { href: "/admin", label: "Admin", icon: ShieldCheckIcon },
 ];
 
-// 56 px tall on a phone (a touch target of at least 44 px); a row on a desktop.
+// On a phone each item fills its cell of the bar (55 px, a touch target of at
+// least 44 px); on a desktop it is a row.
 const itemClassName =
-  "flex h-14 w-full flex-col items-center justify-center gap-1 rounded-md text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground md:h-10 md:flex-row md:justify-start md:gap-3 md:px-3 md:text-sm [&_svg]:size-5 md:[&_svg]:size-4";
+  "flex h-full w-full flex-col items-center justify-center gap-1 rounded-md text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground md:h-10 md:flex-row md:justify-start md:gap-3 md:px-3 md:text-sm [&_svg]:size-5 md:[&_svg]:size-4";
 const currentItemClassName = "bg-accent font-semibold text-foreground";
 
 function isCurrent(href: string, pathname: string) {
@@ -60,18 +54,25 @@ function isCurrent(href: string, pathname: string) {
     : pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/**
+ * The main navigation (design brief, "Where it is used"): Feed, Search and
+ * Channels, then an Account menu. One list, styled by width: a bar at the
+ * bottom of a phone, a sidebar on a desktop, with the same items in the same
+ * order under the same names. The bar is exactly --navigation-bar-height tall
+ * above the safe area, which the page's padding and scroll padding allow for.
+ */
 export function SiteNavigation() {
   const pathname = usePathname();
 
   return (
     <nav
       aria-label="Main"
-      className="bg-background fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:bottom-auto md:flex md:h-dvh md:w-56 md:shrink-0 md:flex-col md:border-t-0 md:border-r md:p-3"
+      className="fixed inset-x-0 bottom-0 z-40 bg-background pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:bottom-auto md:flex md:h-dvh md:w-56 md:shrink-0 md:flex-col md:border-r md:p-3"
     >
       <p className="hidden px-3 pt-3 pb-6 text-base font-semibold tracking-tight md:block">
         N2Watch
       </p>
-      <ul className="grid grid-cols-4 gap-1 px-1 py-1 md:flex md:flex-1 md:flex-col md:p-0">
+      <ul className="grid h-(--navigation-bar-height) grid-cols-4 gap-1 border-t p-1 md:flex md:h-auto md:flex-1 md:flex-col md:border-t-0 md:p-0">
         {primaryDestinations.map(({ href, label, icon: Icon }) => {
           const current = isCurrent(href, pathname);
           return (
@@ -103,10 +104,17 @@ function AccountMenu({ pathname }: { pathname: string }) {
 
   // Not modal: a modal menu hides the rest of the page from screen readers
   // (aria-hidden) while it stays focusable, which axe rightly reports.
+  // On an account page the trigger is marked current ("true": it is the
+  // section, not the page), since the items that say so are hidden when closed.
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
-        className={cn(itemClassName, onAccountPage && currentItemClassName)}
+        aria-current={onAccountPage ? "true" : undefined}
+        className={cn(
+          itemClassName,
+          "data-[state=open]:bg-accent data-[state=open]:text-foreground",
+          onAccountPage && currentItemClassName,
+        )}
       >
         <CircleUserIcon aria-hidden="true" />
         Account
