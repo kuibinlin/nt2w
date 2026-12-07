@@ -1,6 +1,6 @@
 # WI-020: A user finds where a word or phrase was said in the videos they follow, and opens YouTube at that moment
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M4 (slices 3, 4, 5 and 6)
 - **Requirements:** FR-12 (literal matching), FR-13 (results and navigation), FR-14 (the playback link), FR-02 (only what the user may see)
 - **Spec sections:** §8, §10, §11 (Search page, `GET /api/search`), §13 (AC-12 to AC-15, AC-18), §15 (no semantic search), §17.6
@@ -12,7 +12,7 @@ A signed-in user types a word or phrase on the Search page, in English or Chines
 
 ## In scope
 
-- **Literal matching (M4 slice 3):** trim the query; refuse an empty one; NFC and lower case applied to query and text by one SQL expression; `%`, `_` and `\` escaped, so that the query is only ever a substring (AC-12, AC-13, AC-15).
+- **Literal matching (M4 slice 3):** trim the query; refuse an empty one, one over 200 characters and one holding a NUL; NFC and lower case applied to query and text by one SQL expression; `%`, `_` and `\` escaped, so that the query is only ever a substring (AC-12, AC-13, AC-15).
 - **Cross-segment matching (M4 slice 4):** occurrences are found in the joined transcript, rebuilt with WI-007's joining rule from the segments, and mapped back to the segments they touch; the link targets the first of them (AC-14).
 - **Results (M4 slice 5):** `GET /api/search`: videos grouped, newest publication first with a deterministic tie-breaker, cursor pages; per video, title, channel, publication, YouTube link, the number of matches, and the matching places in time order with highlighted text as runs of plain text; title and summary matches at video level (OD-20); filters by followed channel and by publication date range. The **Search page** (brief task T2), its states, at phone and desktop widths. The access rule of WI-018 inside the query, counts included (AC-18).
 - **Performance (M4 slice 6):** `pg_trgm` and trigram GIN indexes on the normalised transcript, title and summary; a statement timeout as the bound on short queries; query plans on a synthetic corpus, recorded below.
@@ -50,7 +50,7 @@ Failure cases to test: wrong user · bad or hostile input (wildcards, HTML, very
 
 - Key task T2: type the phrase, submit, one action on a result opens the video at the moment, three seconds early; going back returns to the same results at the same place.
 - States: loading · empty (no query yet; no results) · error (refused query, timed out, failed) · success · long text · Chinese text · many matches in one video.
-- Open findings this touches: none open for Search (none exist yet).
+- Open findings this touches: none open for Search before this work item. Its review added UX-058 to UX-066; UX-064 stays open.
 
 ## Approach
 
@@ -77,6 +77,8 @@ Failure cases to test: wrong user · bad or hostile input (wildcards, HTML, very
 ## Progress
 
 2026-12-08: backend built without the access rule: normalisation and escaping, cross-segment matching, the route with filters, cursor pages and the time limit, trigram indexes with stored normalised transcript and summary columns, the plan test and the measurement script. A first measurement (no access rule yet) showed that normalising each candidate's 15,000-character transcript in every search cost 5 to 6 s for frequent words; storing the normalised text as generated columns brought the same searches to 116 to 181 ms (final figures below, after the access rule). Waiting for WI-018 (the access rule) before AC-18 and the Search page. WI-018 also adds `videos/playback.py` (without the lead-in) and a `library` import layer on which search belongs: reconcile both at the merge.
+
+2026-12-08, later: m1-integration merged twice (WI-018, then WI-019). The access rule is in all three search queries; one `playback_url` with the 3 s lead-in serves search and the library; search sits on the `library | scheduling | search` layer. Plans measured again with the access rule (Evidence). The Search page built, with component tests, browser tests on SQL-seeded data (no worker runs in the browser-test stack) and screenshots. Security, change and UX reviews done and handled (below). In review.
 
 ## Done checklist
 
@@ -112,7 +114,24 @@ Reading the segments of the page's videos took 6 to 24 ms (600 to 3,150 segments
 
 Before the stored normalised columns, `the` took 5,116 ms (normalising every candidate's 15,000-character transcript per search); after them, 116 ms without the access rule. An index on the order of results was in the plans tried and never used, so it was dropped. Short searches scan, as expected, and stay well inside the 5 s statement timeout at this size; a library ten times larger would scan roughly ten times longer, which is what the timeout is for. `test_query_plans.py` keeps the indexes usable for searches of three characters or more.
 
+### Screenshots
+
+`make screenshots` writes `frontend/screenshots/search-{phone,desktop}-{light,dark}-{start,results,results-more,results-end,nothing-found,timed-out}.png` (not committed). Looked at after the last change to the page: the results with a 143-match video, a Chinese title match, an hour-long transcript, a video not yet transcribed and a summary-only match; nothing found with filters on; the timeout. The first look found UX-066, fixed before the review.
+
+### Reviews and what was done
+
+- **Security** (no finding above low). Low: extreme dates (`0001-01-01`, `9999-12-31`), a NUL in `q` or `channel`, gave a 500; now refused with 422 at the route, with tests. Low: many parallel short searches by one user can hold the API's connection pool for up to the timeout each; left for the open rate-limit decision (spec §16), see Follow-ups.
+- **Change.** Search assumed a libc UTF-8 locale without checking it: the migration now refuses a database whose `lower()` is ASCII-only or changes lengths, with a test on a C-locale database. The setting said "one search" where the timeout applies per statement: reworded in the setting and `.env.example`. `_Place.shown` and the `shown` local renamed; the module docstring's file name corrected; `_join_like` replaced by `join_with_offsets` on the compared texts. A route test for the 503 `search_timed_out`. An end-to-end test named AC-13 without testing it renamed. AC-16 to AC-18 traced. A stale `t=154s` in a library test stub corrected. The difference between the filter's timezone (the instance's) and the dates shown (the browser's) is recorded below, for M4 slice 2.
+- **UX** (UX-058 to UX-065): all fixed but UX-064 (the expanded places and the scroll position are not kept across back), which stays open at severity 2.
+
 ### Checks
 
 
 ## Follow-ups
+
+- **M4 slice 2 (Settings):** the user's own lead-in and timezone. Until then the date filter uses the instance's timezone while the page formats dates in the browser's, so near midnight a date shown and a date filtered can differ by one day.
+- **Rate limits (spec §16, open):** a cap on concurrent searches per user, or a small pool of their own, so that one user's short searches cannot hold the API's connections (security review, low).
+- **Search budget:** the statement timeout applies per statement; a search runs up to three. A whole-search budget would need the remainder set before each statement.
+- **Short searches** scan; measured at 123 to 185 ms on 10,000 videos. A frequent word also scans the summaries (49.5 ms for `the`). Re-measure at production scale in M6 slice 5; the timeout is the bound meanwhile.
+- **UX-064:** keep a result's expanded places and the scroll position across back.
+- **Announcing the count:** the status line is inserted already filled, which some screen readers do not announce; check by hand with VoiceOver.
