@@ -23,4 +23,10 @@ class Base(DeclarativeBase):
 
 def create_database_engine(settings: Settings) -> AsyncEngine:
     """Create the process's one engine. It connects lazily, on first use."""
-    return create_async_engine(settings.database_url.get_secret_value(), pool_pre_ping=True)
+    return create_async_engine(
+        settings.database_url.get_secret_value(),
+        pool_pre_ping=True,
+        # Keep bound values (an email, a password hash) out of error messages,
+        # which end up in logs.
+        hide_parameters=True,
+    )

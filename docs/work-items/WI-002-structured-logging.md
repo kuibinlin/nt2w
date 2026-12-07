@@ -79,8 +79,24 @@ structlog's standard-library integration: `structlog.stdlib.ProcessorFormatter` 
 - C5: `test_one_access_line_per_request_without_the_query_string`; `test_uvicorn_access_lines_are_not_written`.
 - C6: `tests/unit/test_settings.py::test_invalid_log_setting_names_the_variable`.
 - C7, by hand: `make up`, then requests through `http://127.0.0.1:3000/api/health`. The first attempt showed uvicorn's own access lines next to ours, with `?q=private` in them: `--no-access-log` had been undone by `configure_logging`. Fixed as described under Approach. After the fix the API's log holds JSON lines only, one `request` line per request with `request_id`, path `/health`, status and duration, and no query string. A request sent with `X-Request-ID: wi002-check` came back with that header and that ID in its line.
-- While testing C5, the test client's own `httpx2` logger wrote the full URL with its query string at INFO. That led to holding HTTP client loggers at WARNING.
+- While testing C5, the test client's own `httpx2` logger wrote the full URL with its query string at INFO. At first HTTP client loggers were held at WARNING in production code; the review pointed out that no production HTTP client exists yet, so that went, and the test now checks the access line itself.
+
+### Independent review
+
+`change-reviewer`, with a security eye on redaction and request IDs: "ready after small fixes". Each finding checked against the code:
+
+- **Exception text is not redacted** (real): SQLAlchemy errors print bound values. The engine now has `hide_parameters=True`; the module docstring says that redaction covers keys and `SecretStr`, not free text.
+- **A 500 from an unhandled exception had no `X-Request-ID`** (real): fixed by WI-003's handler of last resort, which answers through the middleware; asserted in `tests/unit/test_problems.py`.
+- **HTTP-client loggers quietened with no production client** (fair): removed, as above.
+- **Three sensitive key words untested** (real): `test_values_under_sensitive_keys_are_redacted` now covers each.
+- **`token_count` and `transcript_id` are hidden too** (trade-off): kept, since hiding too much is the safer error; the comment says how to name such fields.
+- **`N2WATCH_LOG_LEVEL` did not reach uvicorn's loggers** (real): their level is now NOTSET; `test_the_configured_level_applies_to_uvicorn`.
+- **The fixture restored only part of the logging state** (real): it now restores every logger it changes.
+- **The unreachable address was both a constant and two literals** (real): one constant.
+- Noted, not changed: console format prints strings raw (development only); a client may choose its own request ID (as the work item asks; it cannot forge a line).
+
+After the fixes: Ruff clean, mypy "no issues found in 23 source files", pytest 45 passed (with WI-003's tests on the same branch).
 
 ## Follow-ups
 
-- Uvicorn's "Exception in ASGI application" trace is written outside the request's context, so it has no `request_id`. Revisit if unhandled errors become hard to match with requests; the API conventions slice adds a handler of last resort that could log inside the context.
+- Done in WI-003: unhandled exceptions are logged inside the request's context by the handler of last resort, with the request ID.

@@ -3,6 +3,7 @@
 import logging
 from datetime import datetime, timedelta
 
+import pytest
 import structlog
 from pydantic import SecretStr
 
@@ -31,35 +32,49 @@ def test_standard_library_records_get_the_same_shape(captured_logs: CapturedLogs
     assert line["logger"] == "uvicorn.error"
 
 
-def test_sensitive_values_are_redacted_at_any_depth(captured_logs: CapturedLogs) -> None:
+@pytest.mark.parametrize(
+    "key",
+    [
+        "password",
+        "session_token",
+        "client_secret",
+        "Authorization",
+        "cookie",
+        "webhook_url",
+        "email",
+        "database_url",
+        "transcript_text",
+    ],
+)
+def test_values_under_sensitive_keys_are_redacted(captured_logs: CapturedLogs, key: str) -> None:
+    structlog.stdlib.get_logger("n2watch.example").info("attempt", **{key: "sensitive-value"})
+
+    assert "sensitive-value" not in captured_logs.text()
+    assert captured_logs.lines()[0][key] == "[redacted]"
+
+
+def test_redaction_reaches_nested_values_and_secret_strings(captured_logs: CapturedLogs) -> None:
     structlog.stdlib.get_logger("n2watch.example").info(
         "attempt",
-        password="pw-value",
-        session_token="token-value",
-        Authorization="authorization-value",
         destination={"webhook_url": "webhook-value", "platform": "slack"},
         recipients=[{"email": "email-value"}],
-        transcript_text="transcript-value",
         database=SecretStr("secret-value"),
     )
 
-    output = captured_logs.text()
-    for value in ("pw-value", "token-value", "authorization-value", "webhook-value"):
-        assert value not in output
-    for value in ("email-value", "transcript-value", "secret-value"):
-        assert value not in output
+    for value in ("webhook-value", "email-value", "secret-value"):
+        assert value not in captured_logs.text()
     [line] = captured_logs.lines()
     assert line["destination"] == {"webhook_url": "[redacted]", "platform": "slack"}
-
-
-def test_http_clients_do_not_log_request_urls(captured_logs: CapturedLogs) -> None:
-    logging.getLogger("httpx").info("HTTP Request: POST https://hooks.example/T0/secret-path")
-
-    assert captured_logs.text() == ""
 
 
 def test_uvicorn_access_lines_are_not_written(captured_logs: CapturedLogs) -> None:
     """WI-002 C5: they include the query string; the application writes its own line."""
     logging.getLogger("uvicorn.access").info('127.0.0.1 - "GET /health?q=private HTTP/1.1" 200')
+
+    assert captured_logs.text() == ""
+
+
+def test_the_configured_level_applies_to_uvicorn(captured_logs: CapturedLogs) -> None:
+    logging.getLogger("uvicorn.error").debug("below INFO")
 
     assert captured_logs.text() == ""

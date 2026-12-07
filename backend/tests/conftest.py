@@ -30,18 +30,28 @@ class CapturedLogs:
         return [json.loads(line) for line in self.text().splitlines()]
 
 
+# The loggers configure_logging changes, restored after each test.
+_CONFIGURED_LOGGERS = ("", "uvicorn", "uvicorn.error", "uvicorn.access")
+
+
 @pytest.fixture
 def captured_logs() -> Iterator[CapturedLogs]:
     """Configure logging as the API does, in JSON, into memory; restore it afterwards."""
-    root = logging.getLogger()
-    saved_handlers, saved_level = root.handlers[:], root.level
-    access = logging.getLogger("uvicorn.access")
-    saved_access_disabled = access.disabled
+    saved = {
+        name: (logger.handlers[:], logger.level, logger.propagate, logger.disabled)
+        for name, logger in ((name, logging.getLogger(name)) for name in _CONFIGURED_LOGGERS)
+    }
     logs = CapturedLogs()
     configure_logging(
         Settings(database_url=SecretStr(UNREACHABLE_DATABASE_URL), log_format="json"), logs.stream
     )
     yield logs
     structlog.reset_defaults()
-    root.handlers, root.level = saved_handlers, saved_level
-    access.disabled = saved_access_disabled
+    for name, (handlers, level, propagate, disabled) in saved.items():
+        logger = logging.getLogger(name)
+        logger.handlers, logger.level, logger.propagate, logger.disabled = (
+            handlers,
+            level,
+            propagate,
+            disabled,
+        )

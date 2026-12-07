@@ -52,4 +52,4 @@ def test_one_access_line_per_request_without_the_query_string(captured_logs: Cap
     assert access["request_id"] == "given-id"
     assert (access["method"], access["path"], access["status"]) == ("GET", "/health", 503)
     assert isinstance(access["duration_ms"], int)
-    assert "private-search-text" not in captured_logs.text()
+    assert "private-search-text" not in str(access)

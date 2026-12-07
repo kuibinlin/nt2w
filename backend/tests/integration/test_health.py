@@ -9,6 +9,7 @@ from pydantic import SecretStr
 from n2watch.core.settings import Settings
 from n2watch.health.routes import DATABASE_CHECK_TIMEOUT_SECONDS
 from n2watch.main import create_app
+from tests.conftest import UNREACHABLE_DATABASE_URL
 
 
 def _get_health(database_url: str) -> tuple[int, object, float]:
@@ -27,8 +28,7 @@ def test_health_is_ok_when_the_database_answers(empty_database_url: str) -> None
 
 
 def test_health_is_unavailable_when_the_database_refuses_connections() -> None:
-    # Port 1 on this machine has nothing listening: the connection is refused at once.
-    status_code, body, _ = _get_health("postgresql+psycopg://n2watch@127.0.0.1:1/n2watch")
+    status_code, body, _ = _get_health(UNREACHABLE_DATABASE_URL)
 
     assert status_code == 503
     assert body == {"status": "unavailable", "database": "unavailable"}

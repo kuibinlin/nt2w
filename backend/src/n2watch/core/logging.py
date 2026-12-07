@@ -3,6 +3,9 @@
 Our own code logs through structlog (`structlog.stdlib.get_logger(__name__)`);
 uvicorn and SQLAlchemy log through the standard library. Both go through the
 same processors, so every line has the same shape and the same redaction.
+
+Redaction works on keys and SecretStr values, not on free text: pass sensitive
+data as a named field, never inside the event message or an exception's text.
 """
 
 import logging
@@ -19,6 +22,8 @@ from n2watch.core.settings import Settings
 REDACTED = "[redacted]"
 
 # A value is removed when its key contains any of these, in any letter case.
+# This errs towards hiding: `token_count` and `transcript_id` are hidden too, so
+# name such fields without these words (`aligned_unit_count`, `video_id`).
 SENSITIVE_KEY_PARTS = (
     "password",
     "token",
@@ -88,16 +93,13 @@ def configure_logging(settings: Settings, stream: TextIO = sys.stderr) -> None:
     root.handlers = [handler]
     root.setLevel(settings.log_level)
 
-    # HTTP clients log every request's full URL at INFO, and a URL can carry a
-    # token (a webhook address) or search text. Only their warnings are kept.
-    for name in ("httpx", "httpcore", "httpx2", "httpcore2"):
-        logging.getLogger(name).setLevel(logging.WARNING)
-
-    # Uvicorn gives its loggers handlers of their own; send them to ours instead.
+    # Uvicorn gives its loggers handlers and levels of their own; send their
+    # records to ours, at the configured level.
     for name in ("uvicorn", "uvicorn.error"):
         uvicorn_logger = logging.getLogger(name)
         uvicorn_logger.handlers = []
         uvicorn_logger.propagate = True
+        uvicorn_logger.setLevel(logging.NOTSET)
     # Uvicorn's access line includes the query string, which can carry search
     # text; the application writes its own (core/request_context.py).
     logging.getLogger("uvicorn.access").disabled = True
