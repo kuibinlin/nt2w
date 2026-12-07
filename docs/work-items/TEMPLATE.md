@@ -55,7 +55,7 @@ Updated at the end of each session: what is done, what is next, anything surpris
 - [ ] Pages were looked at: screenshots at phone and desktop widths, before and after where something visible changed
 - [ ] Dependencies added are pinned and recorded; nothing unlisted was added without asking
 - [ ] No secret, credential or transcript text in logs, fixtures or commits
-- [ ] A schema change has a migration, run on a database that holds data
+- [ ] A schema change is in the migration and builds from empty (while ADR-0004 holds: in `0001_initial`; afterwards a new revision, run on a database that holds data)
 - [ ] Specification, ADRs, open decisions and code agree
 - [ ] Independent review done; findings handled
 - [ ] What was not verified is stated
