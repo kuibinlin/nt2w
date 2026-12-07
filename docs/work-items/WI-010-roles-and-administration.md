@@ -66,6 +66,19 @@ Account administration lives in `accounts` (`accounts/administration.py` for the
 
 Risky work item: failure tests first; `security-reviewer` as well as `change-reviewer`.
 
+### Refined while building (2026-12-08)
+
+- **Every administrative change locks the users table**, not only suspension and demotion: one rule that is plainly right, and administrative changes are rare. Reading accounts goes on; a sign-in's update waits the few milliseconds.
+- **A rejected account can be approved after all.** The specification lists the states but not the moves; reversing a rejection is safer than leaving a name and email taken for ever. Nothing leads back to pending.
+- **A role change to the role the account already has changes nothing and records nothing.**
+- **The password change asks for the current password** (the temporary one, when forced), and its guesses count against the per-username sign-in limit, so that a stolen session cannot be used to guess the password. A new password equal to the current one is refused.
+- **The password change, and the audit, also record `password_changed`** (actor and target the same person): a security event the specification's "redacted administrative/security events" covers.
+- **`/me` gains `must_change_password` and `waiting_accounts`** (null for anyone not an administrator), so that the shell can redirect and show the count without a second request.
+- **The account list is not paginated**, against ADR-0002's "list endpoints paginate by cursor": an installation has tens of accounts, the waiting ones must all be seen at once, and the cursor helper is being built in `core` by WI-009 in parallel. Follow-up below.
+- **The Admin page reads its data in a server component** with the person's cookie (as the signed-in layout already does) and refreshes with `router.refresh()` after each change; TanStack Query (OD-28) arrives with WI-009, in parallel. Follow-up below.
+- **The Change password page sits outside the page shell**, like the Login page: while the change is forced the navigation would lead nowhere, and the page offers "Sign out instead".
+- **The registration limit reuses the sign-in limiter** (`LoginAttempts`) with a single key for every request.
+
 ## Steps
 
 1. Tables, setting and failure tests.
@@ -76,6 +89,8 @@ Risky work item: failure tests first; `security-reviewer` as well as `change-rev
 ## Progress
 
 2026-12-08: drafted.
+
+2026-12-08: steps 1 to 4 built. Failure tests (C1 to C8) written and seen failing before the code; then the service, routes, pages, browser tests and screenshots. m1-integration (WI-008, WI-012, WI-013) merged in twice; conflicts in the migration, settings and compose resolved by keeping both sides.
 
 ## Done checklist
 
