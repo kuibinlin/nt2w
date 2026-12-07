@@ -1,6 +1,6 @@
 # WI-014: A video's audio is downloaded and becomes a timed transcript in one job under its lease, with the models loaded once, the lease kept during inference and a stopped worker costing no attempt
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M3 (slice 4)
 - **Requirements:** FR-07, FR-08, FR-09
 - **Spec sections:** §5, §6, §12 (Maintainability: one seam per speech backend), §13, §16, §17.3, §17.5, §18.2, §18.4, §19.3 to §19.6, §19.9 to §19.13
@@ -31,7 +31,7 @@ The transcription stage exists and can be run by a worker: in a `process_video` 
 
 - Chaining storage and the summary after the transcription, finding the job's video (the job's video reference is added with discovery, WI-015), and the transcription worker's process entry and Compose service: M3 slice 7. The video lookup and the saving are passed in; this item proves them with test doubles and with WI-013's `store_transcript`, and the download with WI-011's `downloaded_audio` over a fake YouTube.
 - A video that will be available later (a live stream) waiting without spending attempts: the queue has no such outcome yet; such a download failure is retried like a transient one (M3 slice 7).
-- Removing the audio when the job ends: `downloaded_audio` (WI-011) removes the attempt's folder however its block ends; this item runs the transcription inside the block. After SIGTERM the block ends when the inference thread reaches its next stop check.
+- Removing the audio when the job ends: `downloaded_audio` (WI-011) removes the attempt's folder however its block ends; this item runs the transcription inside the block. After SIGTERM the block ends when the thread reaches its next stop check (the next download progress report, the end of decoding, the wait for the models or the next model call). After SIGKILL the folder is left to WI-011's sweep.
 - Running the real models: no weights are downloaded and no ML package is installed (owner's constraint for this slice). The adapter is written and its pure parts are tested; recognition and alignment on real audio are M3 slice 7 (AC-09, AC-10 on real audio, benchmark).
 - A CUDA image (OD-18) and the host (OD-01); the transcription image itself.
 - A text-only degraded transcript (rejected in ADR-0008); progress reporting (no progress column; admin jobs page, M6 slice 2); MLX (not in the spec's stack).
@@ -47,12 +47,12 @@ The transcription stage exists and can be run by a worker: in a `process_video` 
 | AC-30 (part) | Recording the alignment error | integration | As AC-23: `last_error` holds the position-only message |
 | AC-31 (part) | SIGTERM during a job: the job returns to the queue without using an attempt, and another worker completes it | integration | `test_worker_stop.py`: a child-process worker blocked in a thread gets SIGTERM; it exits; the job is `queued`, attempts 0, its outbox event re-armed; a second worker finishes it with attempts 1 |
 | Gate: long-running lease renewal (§17.8, §18.3) | The lease is extended while inference blocks a thread | integration | `test_transcription_stage.py`: fake models that block in `recognise` for several heartbeats; the lease expiry moves forward meanwhile |
-| C1 | Models load on the first job that needs them and are kept; two threads asking at once load once; empty audio loads none | unit | `test_transcribe.py`, `test_speech_models_cache.py` |
-| C2 | A lost lease or a cancelled job stops the inference at the next chunk, and nothing is saved | unit + integration | `test_transcribe.py`: the stop check before each chunk; `test_transcription_stage.py`: the lease is taken by another worker during chunk 1; chunk 2 is never recognised; nothing saved |
+| C1 | Models load on the first job that needs them and are kept; two threads asking at once load once; empty audio loads none | unit | `test_transcribe.py`, `test_speech_models_once.py` |
+| C2 | A lost lease or a cancelled job stops the work at its next check (download progress, after decoding, waiting for the models, each model call), and nothing is saved | unit + integration | `test_transcribe.py`: the stop check before each model call; `test_speech_models_once.py`: a stopped transcription neither loads nor waits for the models; `test_transcription_stage.py`: the lease is taken by another worker during chunk 1, chunk 2 is never recognised and nothing is saved; a stop mid-download ends the download and removes its folder |
 | C3 | The stage's result is saved in the transaction that completes the job, and only while the lease holds; a job whose input says there is nothing to do completes without loading models | integration | `test_transcription_stage.py`: with `store_transcript`, the segments and the job's success appear together; a stale lease saves nothing; `None` input completes with no model load |
-| C4 | One transcription at a time per process, and the job concurrency limit holds across receiver restarts; shutdown waits for jobs started by an earlier receiver | unit + integration | `test_transcription_stage.py` (two jobs, one model at a time); `test_worker.py` (slots shared by registrations, wait until idle) |
-| C5 | A failure that would recur fails the job at once; the release after SIGTERM is fenced | integration | `test_job_lifecycle.py`: `PermanentJobError` → `failed` after one attempt; a stale lease cannot release |
-| C6 | Decoding: any audio file becomes 16 kHz mono float32; an unreadable file, a missing FFmpeg and a timeout raise a transcription error naming no more than FFmpeg's last line | unit | `test_audio.py` (real FFmpeg where present, else skipped) |
+| C4 | One transcription at a time per process, and the job concurrency limit holds across receiver restarts; shutdown waits for jobs started by an earlier receiver | unit + integration | `test_speech_models_once.py` (threads take turns with the models); `test_worker_jobs.py` (slots shared by registrations, wait until idle); `test_worker.py` (a job from the stream holds a slot until it ends) |
+| C5 | A failure that would recur fails the job at once (a refused download, an alignment failure, a transcript that cannot be stored); the release after SIGTERM is fenced; a stopping worker claims no new job | integration | `test_job_lifecycle.py`: `PermanentJobError` → `failed` after one attempt; a stale lease cannot release; `test_transcription_stage.py`: refused download, unstorable transcript; `test_worker.py`: no claim after stop |
+| C6 | Decoding: any audio file becomes 16 kHz mono float32; an unreadable file, a missing FFmpeg and a timeout raise a transcription error carrying no more than FFmpeg's last line, without the path | unit | `test_audio.py` (real FFmpeg where present, else skipped; a fake FFmpeg for the path) |
 | C7 | Settings: model size is one of the two Qwen3-ASR sizes, revisions are 40-hex commit IDs, chunk and segment lengths are bounded; the adapter refuses to load without a pinned revision, naming the variable | unit | `test_transcription_settings.py`, `test_transformers_models.py` |
 | C8 | Nothing heavy is imported until the first job: importing the stage loads no torch, transformers or numpy; with torch missing, loading raises a transcription error | unit | `test_transformers_models.py` |
 
@@ -89,19 +89,48 @@ Ported from Dongle at commit `677bf600c384a80807bd0f58f6280b08ff56d186`: `pipeli
 
 ## Progress
 
-2026-12-08: started.
+2026-12-08: started. Steps 1 to 6 done; m1-integration (WI-009 to WI-013) merged in before the done check. In review.
 
 ## Done checklist
 
-- [ ] Every criterion has a passing test (or a dated manual check), recorded in `docs/traceability.md` for `AC-` criteria
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] Dependencies added are pinned and recorded; nothing unlisted was added without asking
-- [ ] No secret, credential or transcript text in logs, fixtures or commits
-- [ ] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done; findings handled
-- [ ] What was not verified is stated
+- [x] Every criterion has a passing test (or a dated manual check), recorded in `docs/traceability.md` for `AC-` criteria
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [x] Dependencies added are pinned and recorded; nothing unlisted was added without asking
+- [x] No secret, credential or transcript text in logs, fixtures or commits
+- [x] Specification, ADRs, open decisions and code agree
+- [x] Independent review done; findings handled
+- [x] What was not verified is stated
 
 ## Evidence
 
+**Checks** (`make check`, 2026-12-08, after the merge of m1-integration and the last code change, exit 0): `131 files already formatted`; Ruff `All checks passed!`; import-linter `Contracts: 1 kept, 0 broken.`; mypy `Success: no issues found in 131 source files`; pytest `746 passed in 53.97s`; Vitest `Tests  86 passed (86)`; API types up to date.
+
+**Tests that fail when the behaviour breaks.** Each mutation below was applied, the named tests run, and the code restored:
+
+- release without the attempt decrement; the stop ignored in `run_job`; no stop check in the chunk loop; no `stop.set()` on cancellation; truncation forced false; no `AlignmentFailed` mapping; inference outside a thread; no permanent branch in `fail_job`; no save: each failed at least one test.
+- the job slot not held: missed at first, so `test_wi014_c4_a_job_from_the_stream_holds_a_slot_of_the_process_until_it_ends` was added, which fails under it.
+- after the reviews: no stop check in the download progress callback; no early return before claiming; unstorable transcripts not permanent; the path left in FFmpeg's message; no stop check before loading or while waiting for the models: each failed one test.
+
+**yt-dlp and a progress-hook exception.** Checked on 2026-12-08 against a local HTTP server on 127.0.0.1 (nothing left the machine): an exception raised in a progress hook reached the caller unchanged (`Stop propagated unchanged after ['downloading']`), which is what the stop during download relies on.
+
+**Reviews.**
+
+- change-reviewer, "ready after small fixes". Handled: stop is now checked during the download, after decoding and while waiting for the models; a stage test stops mid-download through `youtube_audio` and checks the job's folder is removed; FR-09, §17.5, §19.5 and §19.11 now agree (own commit); the C1 and C4 test names corrected; the stage's imports of other features noted in ADR-0008 as named exceptions to ADR-0003 for M3 slice 7 to fold into the pipeline; FFmpeg's message no longer carries the path, with a test; `run_job`'s failure path made one helper instead of a shared variable. Declined: decoding the downloaded WAV with `wave` instead of FFmpeg, since §19.3 specifies FFmpeg and `transcribe` takes any audio file.
+- security-reviewer, "no security findings", two low points. Handled: the aligner's refusal names the language only when it is one N2Watch knows, and never the processor's message, with a test (`test_ac23_an_aligner_refusal_names_no_transcript_text`). Left: other exception types from the model libraries are not rewritten; catching them all would also hide faults such as running out of memory, and whether any quotes the text is to be seen with the real models (M3 slice 7).
+- reliability-reviewer, findings. Handled: a transcript that cannot be stored (`VideoNotFound`, `AlignmentError`) fails the job at once; stop is checked during the download, after decoding and while waiting for the models; a stopping worker claims no new job. Left for M3 slice 7, which wires the worker (recorded in ADR-0008 and below): one transcription job per worker process instead of the queue's shared limit of ten; possibly a dedicated thread pool; refusing to start without model revisions or the `asr/` packages.
+
+**Not verified.**
+
+- The real models: no weights were downloaded and no ML package installed (owner's constraint for this slice). The transformers calls in `transformers_models.py` follow Dongle's adapter, but were never run against transformers 5.26; recognition and alignment on real audio, AC-09, AC-10 on real speech and the English rules of §19.7 wait for M3 slice 7.
+- The `asr/` environment was locked from package metadata, never installed; model revisions are not pinned (no lookup on the model hub was allowed); no image or Compose service exists; CUDA was not considered (OD-18 open).
+- SIGTERM with a thread still running past Docker's grace period (the folder then waits for the sweep); PostgreSQL unavailable at release or save; broker loss during a transcription job.
+
 ## Follow-ups
+
+- M3 slice 7: run `process_video` jobs one at a time per transcription worker (a typed setting, default 1), not under `MAX_CONCURRENT_JOBS = 10`; consider a dedicated thread pool for blocking work; refuse to start without pinned revisions and the `asr/` packages.
+- M3 slice 7: postpone a download that will be available later (a live stream) without spending an attempt; today it is retried like a transient failure.
+- WI-015 and M3 slice 7: the job's video reference (payload `{"video_id": ...}` or a column) and `find_input`, which must return None when the video already has a complete transcript (store only while incomplete; replacing only on an explicit reprocess, WI-013).
+- M3 slice 7: move the stage's cross-feature imports into the pipeline that chains stages, or behind each feature's `service.py` (ADR-0008).
+- CI: `uv lock --check` for `asr/`; pin the two model revisions after looking them up (`/dependency`).
+- Owner: confirm ADR-0008 (OD-14, the OD-03 default, OD-35).

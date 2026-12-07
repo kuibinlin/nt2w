@@ -59,7 +59,7 @@ Goal: a discovered video becomes an aligned transcript and a summary, once.
 | 1 | Port the pure pipeline from Dongle | Chunking at quiet points, text and token reconciliation, sentence grouping, with their tests, in integer milliseconds. Needs no model (spec §19.3, §19.6, §19.12; AC-25, AC-26, AC-30) | | In review (WI-005) |
 | 2 | English and mixed-language rules | Chunk joining, full-stop rule, maximum segment length, per-chunk language (spec §19.7; AC-27, AC-28) | OD-17 | In review (WI-007) |
 | 3 | Download stage | Checks before download, error classes, job folder, clean-up (spec §19.8) | OD-15 (ADR-0007) | In review (WI-011) |
-| 4 | Transcription worker | Models loaded once, heartbeat during inference, SIGTERM release, truncation flag, alignment failure handling (FR-09; AC-10, AC-23, AC-29, AC-31) | OD-01, OD-03, OD-14, OD-18 | In progress (WI-014) |
+| 4 | Transcription worker | Models loaded once, heartbeat during inference, SIGTERM release, truncation flag, alignment failure handling (FR-09; AC-10, AC-23, AC-29, AC-31) | OD-01, OD-03, OD-14, OD-18 | In review (WI-014) |
 | 5 | Transcript storage | Canonical segments, derived full text, atomic replacement (FR-10; AC-11) | OD-16 | In review (WI-013) |
 | 6 | Summary stage | Local model through the OpenAI-compatible API, chunk and consolidate, variant key, transcript treated as untrusted text (FR-11; AC-08) | OD-12, OD-13 | In review (WI-012) |
 | 7 | Pipeline end to end | Stage chaining through the queue, idempotent repeats (AC-07), evaluation on real English and Mandarin videos (AC-09), first benchmark | OD-01 | Not started |
