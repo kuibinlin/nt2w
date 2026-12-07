@@ -21,6 +21,7 @@ from n2watch.core.database import create_database_engine
 from n2watch.core.settings import JobSettings
 from n2watch.jobs.broker import create_broker
 from n2watch.jobs.service import Lease
+from n2watch.jobs.tables import JobStage
 from n2watch.jobs.worker import Work, do_nothing, receive_jobs, register_job_task
 
 
@@ -50,7 +51,8 @@ async def main(database_url: str, redis_url: str, stream: str, moment: str) -> N
         broker.add_middlewares(WaitForeverBeforeAcknowledging())
     else:
         raise SystemExit(f"unknown moment: {moment}")
-    register_job_task(broker, async_sessionmaker(engine, expire_on_commit=False), settings, work)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    register_job_task(broker, sessions, settings, {JobStage.NOOP: work})
     await receive_jobs(broker, asyncio.Event())
 
 

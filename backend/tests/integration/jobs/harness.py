@@ -129,7 +129,7 @@ async def running_worker(
 ) -> AsyncIterator[None]:
     """Run a worker in this process, with its own consumer name, until the block ends."""
     broker = create_broker(settings, stream)
-    register_job_task(broker, sessions, settings, work)
+    register_job_task(broker, sessions, settings, {JobStage.NOOP: work})
     stop = asyncio.Event()
     receiving = asyncio.create_task(receive_jobs(broker, stop))
     try:

@@ -120,7 +120,7 @@ async def add_discovered_video(
     channel_id = await connection.scalar(
         select(Channel.id).where(Channel.youtube_channel_id == TEST_CHANNEL_YOUTUBE_ID)
     )
-    inserted = await connection.scalar(
+    inserted: uuid.UUID | None = await connection.scalar(
         insert(Video)
         .values(
             id=video_id or uuid.uuid4(),

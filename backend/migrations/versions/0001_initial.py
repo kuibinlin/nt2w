@@ -206,16 +206,10 @@ def upgrade() -> None:
     )
     op.create_index("ix_videos_channel_id", "videos", ["channel_id"])
     # A pipeline job names its video (WI-015); there is one processing job per video, ever (FR-08).
+    # No foreign key: see jobs/tables.py.
     op.add_column(
         "processing_jobs",
-        sa.Column(
-            "video_id",
-            sa.Uuid(),
-            sa.ForeignKey(
-                "videos.id", name="fk_processing_jobs_video_id_videos", ondelete="CASCADE"
-            ),
-            nullable=True,
-        ),
+        sa.Column("video_id", sa.Uuid(), nullable=True),
     )
     op.create_index(
         "uq_processing_jobs_process_video_once",

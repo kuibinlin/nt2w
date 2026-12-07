@@ -33,8 +33,7 @@ class JobStatus(StrEnum):
 
 WAITING_STATUSES = (JobStatus.QUEUED, JobStatus.RETRY_WAIT)
 
-# Literal SQL, not bound parameters: PostgreSQL matches `INSERT … ON CONFLICT`
-# to a partial unique index only when the conditions are written the same way.
+# Literal SQL, not bound parameters, written as the migration writes it.
 ACTIVE_JOB_CONDITION = text("status IN ('queued', 'running', 'retry_wait')")
 
 
@@ -51,8 +50,12 @@ class ProcessingJob(Base):
     job_key: Mapped[str] = mapped_column(Text)
     """What the job is for; only one job per key may be active (queued, running or waiting)."""
     stage: Mapped[str] = mapped_column(Text)
-    video_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("videos.id", ondelete="CASCADE"))
-    """The video a pipeline stage works on; empty for jobs that are not about one video."""
+    video_id: Mapped[uuid.UUID | None]
+    """The video a pipeline stage works on; empty for jobs that are not about one video.
+
+    No foreign key: the jobs package stands on its own, and the dispatcher
+    loads no other feature's tables.
+    """
     status: Mapped[str] = mapped_column(Text, default=JobStatus.QUEUED)
     attempts: Mapped[int] = mapped_column(default=0)
     """Claims so far; a lease that expired counts as one."""

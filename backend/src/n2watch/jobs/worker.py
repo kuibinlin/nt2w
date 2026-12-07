@@ -1,24 +1,27 @@
 """The worker: receives job messages from Redis through Taskiq and runs each job under a lease.
 
-Run as `python -m n2watch.jobs.worker` (compose service `worker`). For each
-message it claims the job in PostgreSQL, does the work while a heartbeat keeps
+Run as `python -m n2watch.worker_main` (compose service `worker`), which says
+what work each job stage does. For each message it looks up the job's stage,
+claims the job in PostgreSQL, does the work while a heartbeat keeps
 the lease, and commits the outcome only while the lease is still its own.
 Taskiq acknowledges the message after that commit, so a worker that dies
 before it leaves the message pending. A message for a job that is finished,
 running elsewhere or not yet due is acknowledged and dropped: the job's row,
 not the message, says when it must run again, and the dispatcher sends a new
-message then.
+message then. So is a message for a job of a stage this worker has no work
+for: the job stays queued, unclaimed, and its message is sent again later.
 """
 
 import asyncio
 import uuid
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Mapping
 from contextlib import suppress
 from typing import Any
 
 import structlog
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from taskiq import AsyncBroker
@@ -39,6 +42,7 @@ from n2watch.jobs.service import (
     extend_lease,
     fail_job,
 )
+from n2watch.jobs.tables import ProcessingJob
 
 Work = Callable[[Lease], Coroutine[Any, Any, None]]
 """What a job does. Blocking work must run in a thread (`asyncio.to_thread`),
@@ -47,6 +51,12 @@ so that it cannot stop the heartbeat, which runs on the event loop (spec §19.9)
 When the lease is lost the work is cancelled, which stops it at its next await.
 A thread is not stopped by that: it runs on, and fencing keeps its writes out.
 Stages that block for long need a cooperative stop of their own."""
+
+WorkByStage = Mapping[str, Work]
+"""The work of each job stage a worker runs."""
+
+MakeWork = Callable[[async_sessionmaker[AsyncSession], JobSettings], WorkByStage]
+"""Builds a worker process's work for each stage, from its database sessions and settings."""
 
 # Jobs one worker process runs at the same time. A no-op job needs no tuning;
 # the pipeline stages get a setting each (spec §17.3).
@@ -129,16 +139,32 @@ async def _keep_lease(
             return
 
 
+async def run_job_of_its_stage(
+    sessions: async_sessionmaker[AsyncSession],
+    settings: JobSettings,
+    job_id: uuid.UUID,
+    work_by_stage: WorkByStage,
+) -> None:
+    """Run the job with its stage's work; leave it untouched if this worker has none for the stage."""
+    async with sessions() as session:
+        stage = await session.scalar(select(ProcessingJob.stage).where(ProcessingJob.id == job_id))
+    work = work_by_stage.get(stage) if stage is not None else None
+    if work is None:
+        logger.info("job left for a worker that runs its stage", job_id=str(job_id), stage=stage)
+        return
+    await run_job(sessions, settings, job_id, work)
+
+
 def register_job_task(
     broker: AsyncBroker,
     sessions: async_sessionmaker[AsyncSession],
     settings: JobSettings,
-    work: Work = do_nothing,
+    work_by_stage: WorkByStage,
 ) -> None:
-    """Give the broker the task that every job message names (tests pass work of their own)."""
+    """Give the broker the task that every job message names."""
 
     async def run_job_message(job_id: str) -> None:
-        await run_job(sessions, settings, uuid.UUID(job_id), work)
+        await run_job_of_its_stage(sessions, settings, uuid.UUID(job_id), work_by_stage)
 
     broker.register_task(run_job_message, task_name=RUN_JOB_TASK)
 
@@ -182,11 +208,11 @@ async def _report_alive(broker: RedisStreamBroker, stop: asyncio.Event) -> None:
             await asyncio.wait_for(stop.wait(), ALIVE_EVERY_SECONDS)
 
 
-async def _serve(settings: JobSettings) -> None:
+async def _serve(settings: JobSettings, make_work: MakeWork) -> None:
     engine = create_database_engine(settings)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     broker = create_broker(settings)
-    register_job_task(broker, sessions, settings)
+    register_job_task(broker, sessions, settings, make_work(sessions, settings))
     stop = stop_on_signals()
     logger.info("worker started")
     try:
@@ -197,11 +223,8 @@ async def _serve(settings: JobSettings) -> None:
         logger.info("worker stopped")
 
 
-def main() -> None:
+def main(make_work: MakeWork) -> None:
+    """Run a worker process until SIGTERM, with the work `make_work` gives for each stage."""
     settings = load_job_settings()
     configure_logging(settings)
-    asyncio.run(_serve(settings))
-
-
-if __name__ == "__main__":
-    main()
+    asyncio.run(_serve(settings, make_work))

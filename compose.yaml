@@ -135,11 +135,12 @@ services:
     <<: *jobs
     command: ["python", "-m", "n2watch.jobs.dispatcher"]
 
-  # Runs jobs from the stream (backend/src/n2watch/jobs/worker.py). The
+  # Runs jobs from the stream (backend/src/n2watch/jobs/worker.py), with the
+  # work of each stage listed in backend/src/n2watch/worker_main.py. The
   # pipeline stages get a worker each in M3.
   worker:
     <<: *jobs
-    command: ["python", "-m", "n2watch.jobs.worker"]
+    command: ["python", "-m", "n2watch.worker_main"]
 
   frontend:
     build: ./frontend

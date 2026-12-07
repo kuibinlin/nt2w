@@ -23,7 +23,6 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from n2watch.core.settings import JobSettings
 from n2watch.jobs.tables import (
-    ACTIVE_JOB_CONDITION,
     WAITING_STATUSES,
     JobStage,
     JobStatus,
@@ -56,16 +55,27 @@ class LeaseLost(Exception):
         super().__init__(f"job {lease.job_id} is no longer held by attempt {lease.attempt}")
 
 
-async def enqueue_job(session: AsyncSession, stage: JobStage, job_key: str) -> uuid.UUID | None:
+async def enqueue_job(
+    session: AsyncSession, stage: JobStage, job_key: str, *, video_id: uuid.UUID | None = None
+) -> uuid.UUID | None:
     """Add a job and its outbox event to the caller's transaction.
 
-    Returns the new job's ID, or None when the key already has an active job,
-    in which case nothing is added: that job will do the work.
+    Returns the new job's ID, or None when a unique index refuses it, in which
+    case nothing is added: the key already has an active job, which will do the
+    work, or the video already has its one `process_video` job (FR-08).
     """
     job_id: uuid.UUID | None = await session.scalar(
         insert(ProcessingJob)
-        .values(id=uuid.uuid4(), job_key=job_key, stage=stage, status=JobStatus.QUEUED)
-        .on_conflict_do_nothing(index_elements=["job_key"], index_where=ACTIVE_JOB_CONDITION)
+        .values(
+            id=uuid.uuid4(),
+            job_key=job_key,
+            stage=stage,
+            status=JobStatus.QUEUED,
+            video_id=video_id,
+        )
+        # No conflict target: either unique index (one active job per key, one
+        # processing job per video) means the job is already there.
+        .on_conflict_do_nothing()
         .returning(ProcessingJob.id)
     )
     if job_id is None:
@@ -118,6 +128,19 @@ async def extend_lease(session: AsyncSession, lease: Lease, settings: JobSetting
         .returning(ProcessingJob.id)
     )
     return extended.one_or_none() is not None
+
+
+async def hold_lease(session: AsyncSession, lease: Lease) -> None:
+    """Check that the lease still holds, and keep the job's row locked until the transaction ends.
+
+    Work that writes its result itself calls this first in the transaction
+    that writes it, so that a worker which lost its job saves nothing, and the
+    dispatcher cannot reclaim the job while the result is being written.
+
+    Raises:
+        LeaseLost: the job is no longer this lease's; the transaction must not commit.
+    """
+    await _lock_held_job(session, lease)
 
 
 async def complete_job(session: AsyncSession, lease: Lease) -> None:

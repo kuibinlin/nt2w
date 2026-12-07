@@ -73,11 +73,16 @@ ignore_missing_imports = true
 [tool.importlinter]
 root_package = "n2watch"
 
-# One direction of imports (ADR-0003): main → features → transcription → accounts → core.
+# One direction of imports (ADR-0003): entry points → features → transcription → accounts → core.
 # Every module directly under n2watch must be listed (exhaustive), so a new
 # feature cannot skip the check. Features go on the "health" line, separated by
 # " | ", which also forbids them from importing each other; when a feature must
 # call another feature's service.py, add an ignore for exactly that import.
+# Features that others build on sit in layers of their own below it (WI-015):
+# discovery, used by channels for synchronisation; below it download (the
+# video ID check and yt-dlp's error wording), jobs (the queue) and videos
+# (shared content), which discovery and the pipeline stages build on.
+# worker_main lists each job stage's work, so it may import every feature.
 # transcription is pure text-and-time logic that features build on (transcript
 # storage, the transcription worker, search); its purity test keeps it free of
 # the database, the web and the queue (WI-013).
@@ -87,9 +92,11 @@ name = "main imports features, features import transcription, accounts and core,
 type = "layers"
 containers = ["n2watch"]
 layers = [
-    "openapi | all_tables",
-    "main",
-    "channels | download | health | jobs | summaries | videos",
+    "openapi | worker_main",
+    "main | all_tables",
+    "channels | health | summaries",
+    "discovery",
+    "download | jobs | videos",
     "transcription",
     "accounts",
     "core",
