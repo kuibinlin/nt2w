@@ -23,14 +23,28 @@ def join_texts(texts: Iterable[str]) -> str:
     so that an English full stop before Mandarin is still followed by whitespace
     and ends its segment.
     """
+    joined, _ = join_with_offsets(texts)
+    return joined
+
+
+def join_with_offsets(texts: Iterable[str]) -> tuple[str, list[int]]:
+    """`join_texts`, and where each text starts in the joined text, in code points.
+
+    Search uses the offsets to tell which segments a match in the joined text
+    touches (FR-12). An empty text starts where the text before it ends.
+    """
     pieces: list[str] = []
+    length = 0
+    starts: list[int] = []
     for text in texts:
-        if not text:
-            continue
-        if pieces and _needs_space(pieces[-1][-1], text[0]):
+        if text and pieces and _needs_space(pieces[-1][-1], text[0]):
             pieces.append(" ")
-        pieces.append(text)
-    return "".join(pieces)
+            length += 1
+        starts.append(length)
+        if text:
+            pieces.append(text)
+            length += len(text)
+    return "".join(pieces), starts
 
 
 def _needs_space(before: str, after: str) -> bool:

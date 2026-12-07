@@ -1,0 +1,134 @@
+"""A small library of channels, videos, transcripts and summaries to search, on a migrated database of the test's own.
+
+The text is synthetic. Segments are ten seconds apart, the first at 0 ms.
+"""
+
+import itertools
+import uuid
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
+
+import pytest
+from pydantic import SecretStr
+from sqlalchemy import insert
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+
+from n2watch.channels.tables import Channel
+from n2watch.core.database import create_database_engine
+from n2watch.core.pagination import ListPosition
+from n2watch.core.settings import Settings
+from n2watch.search.service import Search, VideoResult, find_videos, search_text
+from n2watch.summaries.tables import Summary
+from n2watch.transcription.segments import Segment
+from n2watch.videos.tables import PublicationPrecision, Video
+from n2watch.videos.transcripts import Transcript, store_transcript
+
+SEGMENT_MS = 10_000
+TIMEZONE = ZoneInfo("Asia/Singapore")
+_video_numbers = itertools.count()
+
+
+@dataclass
+class Library:
+    engine: AsyncEngine
+    user_id: uuid.UUID
+
+    async def add_channel(self, name: str = "A channel") -> uuid.UUID:
+        youtube_channel_id = "UC" + uuid.uuid4().hex[:22]
+        async with self.engine.begin() as connection:
+            channel_id: uuid.UUID | None = await connection.scalar(
+                insert(Channel)
+                .values(id=uuid.uuid4(), youtube_channel_id=youtube_channel_id, name=name)
+                .returning(Channel.id)
+            )
+        assert channel_id is not None
+        return channel_id
+
+    async def add_video(
+        self,
+        channel_id: uuid.UUID,
+        *,
+        transcript: Sequence[str] | None = None,
+        title: str | None = "A video",
+        summary: str | None = None,
+        published_at: datetime | None = datetime(2026, 12, 7, 12, 0, tzinfo=UTC),
+        publication_date: date | None = None,
+        language: str = "en",
+    ) -> uuid.UUID:
+        """A video; with a transcript, its segments are stored as the transcription stage stores them."""
+        youtube_video_id = f"v{next(_video_numbers):010d}"
+        exact = published_at is not None
+        async with AsyncSession(self.engine) as session, session.begin():
+            video_id: uuid.UUID | None = await session.scalar(
+                insert(Video)
+                .values(
+                    id=uuid.uuid4(),
+                    youtube_video_id=youtube_video_id,
+                    channel_id=channel_id,
+                    title=title,
+                    youtube_url=f"https://www.youtube.com/watch?v={youtube_video_id}",
+                    published_at=published_at,
+                    publication_date=(
+                        published_at.date() if published_at is not None else publication_date
+                    ),
+                    publication_precision=(
+                        PublicationPrecision.EXACT if exact else PublicationPrecision.DATE
+                    ),
+                )
+                .returning(Video.id)
+            )
+            assert video_id is not None
+            if transcript is not None:
+                segments = tuple(
+                    Segment(text, index * SEGMENT_MS, index * SEGMENT_MS + SEGMENT_MS - 1000, ())
+                    for index, text in enumerate(transcript)
+                )
+                await store_transcript(
+                    session,
+                    video_id,
+                    Transcript(language, segments, False, "test-asr", "test-aligner"),
+                )
+            if summary is not None:
+                await session.execute(
+                    insert(Summary).values(
+                        id=uuid.uuid4(),
+                        video_id=video_id,
+                        language=language,
+                        configuration_key="test",
+                        summary_text=summary,
+                    )
+                )
+        return video_id
+
+    async def search(
+        self,
+        typed: str,
+        *,
+        channel: str | None = None,
+        published_from: date | None = None,
+        published_to: date | None = None,
+        limit: int = 20,
+        after: ListPosition | None = None,
+        timeout_ms: int = 10_000,
+    ) -> list[VideoResult]:
+        async with AsyncSession(self.engine, expire_on_commit=False) as session:
+            return await find_videos(
+                session,
+                self.user_id,
+                Search(search_text(typed), channel, published_from, published_to),
+                TIMEZONE,
+                limit,
+                after,
+                timeout_ms,
+            )
+
+
+@pytest.fixture
+async def library(migrated_database_url: str) -> AsyncIterator[Library]:
+    engine = create_database_engine(Settings(database_url=SecretStr(migrated_database_url)))
+    try:
+        yield Library(engine, uuid.uuid4())
+    finally:
+        await engine.dispose()
