@@ -180,8 +180,10 @@ def test_c4_the_processing_state_follows_the_transcript_the_job_and_the_summary(
     # A newer job, queued again after the failure (WI-015), is what counts.
     run_sql(
         api_settings,
-        "INSERT INTO processing_jobs (id, job_key, stage, status, video_id, created_at) "
-        "SELECT gen_random_uuid(), job_key, stage, 'queued', video_id, now() + interval '1 second' "
+        "INSERT INTO processing_jobs "
+        "(id, job_key, stage, status, video_id, attempts, fencing_token, created_at) "
+        "SELECT gen_random_uuid(), job_key, stage, 'queued', video_id, 0, 0, "
+        "now() + interval '1 second' "
         "FROM processing_jobs WHERE status = 'failed'",
     )
     assert state(FIRSTS_FAILED) == "queued"

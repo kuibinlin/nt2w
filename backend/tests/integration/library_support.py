@@ -148,7 +148,7 @@ def build_two_user_library(
 
 
 async def add_channel(session: AsyncSession, youtube_channel_id: str) -> uuid.UUID:
-    channel_id = await session.scalar(
+    channel_id: uuid.UUID | None = await session.scalar(
         insert(Channel)
         .values(youtube_channel_id=youtube_channel_id, name=f"Channel {youtube_channel_id[2:8]}")
         .returning(Channel.id)
@@ -161,7 +161,7 @@ async def add_subscription(
     session: AsyncSession, user_id: uuid.UUID, channel_id: uuid.UUID
 ) -> uuid.UUID:
     """A subscription whose first sync is done, written straight to the table: no sync is queued."""
-    subscription_id = await session.scalar(
+    subscription_id: uuid.UUID | None = await session.scalar(
         insert(Subscription)
         .values(user_id=user_id, channel_id=channel_id, initial_sync_completed_at=datetime.now(UTC))
         .returning(Subscription.id)
@@ -181,7 +181,7 @@ async def add_video(
     It was published at `published`, or on that date when no time is known (ADR-0011).
     """
     exact = isinstance(published, datetime)
-    video_id = await session.scalar(
+    video_id: uuid.UUID | None = await session.scalar(
         insert(Video)
         .values(
             youtube_video_id=video.youtube_video_id,
@@ -280,7 +280,7 @@ async def add_job(session: AsyncSession, video_id: uuid.UUID, status: JobStatus)
 
 
 async def video_row_id(session: AsyncSession, youtube_video_id: str) -> uuid.UUID:
-    video_id = await session.scalar(
+    video_id: uuid.UUID | None = await session.scalar(
         select(Video.id).where(Video.youtube_video_id == youtube_video_id)
     )
     assert video_id is not None

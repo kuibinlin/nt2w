@@ -1,0 +1,264 @@
+"""Reading shared content as one user: the feed, the videos list, a video and its transcript (spec §11).
+
+Every query here has the access rule, `video_is_visible_to`, in its WHERE
+clause, so a video the user may not see is never read, counted or paged
+over: asking for it is the same as asking for one that does not exist.
+Each function owns its short, read-only transaction.
+"""
+
+import uuid
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from enum import StrEnum
+from typing import Any
+
+from sqlalchemy import DateTime, Select, and_, cast, func, select, true, tuple_
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from n2watch.channels.service import video_is_visible_to
+from n2watch.channels.tables import Channel
+from n2watch.core.pagination import ListPosition
+from n2watch.jobs.tables import JobStage, JobStatus, ProcessingJob
+from n2watch.summaries.tables import Summary
+from n2watch.videos.tables import PublicationPrecision, TranscriptSegment, TranscriptStatus, Video
+
+FEED_PERIOD = timedelta(days=7)
+"""How far back the feed reaches: it ends ("You are caught up"), and Videos holds the rest."""
+
+
+class VideoNotFound(Exception):
+    """No video the user may see has this ID: it does not exist, or its channel is not theirs."""
+
+
+class ProcessingState(StrEnum):
+    """How far the pipeline has come with a video, as its reader is told (design brief, T4)."""
+
+    QUEUED = "queued"
+    """Waiting for a worker, or for its next attempt."""
+    TRANSCRIBING = "transcribing"
+    """Being downloaded and transcribed (one job, OD-35)."""
+    SUMMARISING = "summarising"
+    """Transcribed; the summary is not written yet."""
+    READY = "ready"
+    """Transcript and summary are both there."""
+    FAILED = "failed"
+    """Processing failed for good."""
+
+
+@dataclass(frozen=True)
+class VideoSummary:
+    text: str
+    language: str  # `en` or `zh`
+
+
+@dataclass(frozen=True)
+class LibraryVideo:
+    """A video as its reader sees it: what YouTube said of it, how far it is, and its summary."""
+
+    id: uuid.UUID
+    youtube_video_id: str
+    title: str | None  # untrusted text from YouTube
+    youtube_url: str
+    youtube_channel_id: str
+    channel_name: str | None
+    published_at: datetime | None  # None when YouTube gave the date only (ADR-0011)
+    publication_date: date
+    publication_precision: PublicationPrecision
+    duration_seconds: int | None
+    language: str | None
+    transcript_truncated: bool
+    processing_state: ProcessingState
+    summary: VideoSummary | None  # the newest one, if any
+    position: ListPosition
+    """Its place in the lists, for the cursor of the page it ends."""
+
+
+@dataclass(frozen=True)
+class TimedSegment:
+    index: int
+    start_ms: int
+    end_ms: int
+    text: str
+
+
+@dataclass(frozen=True)
+class VideoTranscript:
+    youtube_video_id: str
+    language: str | None
+    truncated: bool
+    full_text: str | None  # None until the transcript is complete
+    segments: tuple[TimedSegment, ...]  # in order; empty until the transcript is complete
+
+
+# Lists are newest publication first. A video known only by its date has no
+# time, so it is placed at the start of that date in UTC; this is an order,
+# never shown as a time.
+_sort_time = func.coalesce(
+    Video.published_at, func.timezone("UTC", cast(Video.publication_date, DateTime))
+)
+
+
+async def list_feed(
+    session: AsyncSession, user_id: uuid.UUID, now: datetime, limit: int, after: ListPosition | None
+) -> list[LibraryVideo]:
+    """The user's videos published in the last `FEED_PERIOD` before `now`, newest first."""
+    statement = _visible_videos(user_id, limit, after).where(_sort_time >= now - FEED_PERIOD)
+    return await _read_list(session, statement)
+
+
+async def list_videos(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    limit: int,
+    after: ListPosition | None,
+    youtube_channel_id: str | None = None,
+) -> list[LibraryVideo]:
+    """All the user's videos, newest first, or only one channel's."""
+    statement = _visible_videos(user_id, limit, after)
+    if youtube_channel_id is not None:
+        statement = statement.where(Channel.youtube_channel_id == youtube_channel_id)
+    return await _read_list(session, statement)
+
+
+async def read_video(
+    session: AsyncSession, user_id: uuid.UUID, youtube_video_id: str
+) -> LibraryVideo:
+    """One of the user's videos.
+
+    Raises:
+        VideoNotFound: the user may see no video with this ID.
+    """
+    statement = _visible_videos(user_id, limit=1, after=None).where(
+        Video.youtube_video_id == youtube_video_id
+    )
+    videos = await _read_list(session, statement)
+    if not videos:
+        raise VideoNotFound
+    return videos[0]
+
+
+async def read_video_transcript(
+    session: AsyncSession, user_id: uuid.UUID, youtube_video_id: str
+) -> VideoTranscript:
+    """One of the user's videos' transcript: its full text and its segments in order.
+
+    One statement, as `videos.transcripts.read_transcript`, so that a
+    replacement committed meanwhile cannot mix two transcripts.
+
+    Raises:
+        VideoNotFound: the user may see no video with this ID.
+    """
+    is_complete = Video.transcript_status == TranscriptStatus.COMPLETE
+    statement = (
+        select(
+            Video.language,
+            Video.transcript_truncated,
+            Video.full_transcript,
+            is_complete.label("is_complete"),
+            TranscriptSegment.segment_index,
+            TranscriptSegment.start_ms,
+            TranscriptSegment.end_ms,
+            TranscriptSegment.text,
+        )
+        .outerjoin(TranscriptSegment, and_(TranscriptSegment.video_id == Video.id, is_complete))
+        .where(Video.youtube_video_id == youtube_video_id, video_is_visible_to(user_id))
+        .order_by(TranscriptSegment.segment_index)
+    )
+    async with session.begin():
+        rows = (await session.execute(statement)).all()
+    if not rows:
+        raise VideoNotFound
+
+    video = rows[0]
+    return VideoTranscript(
+        youtube_video_id=youtube_video_id,
+        language=video.language,
+        truncated=video.transcript_truncated,
+        full_text=video.full_transcript if video.is_complete else None,
+        segments=tuple(
+            TimedSegment(row.segment_index, row.start_ms, row.end_ms, row.text)
+            for row in rows
+            if row.segment_index is not None
+        ),
+    )
+
+
+def processing_state(
+    transcript_complete: bool, has_summary: bool, job_status: str | None
+) -> ProcessingState:
+    """What the stored transcript, summary and newest `process_video` job say of a video."""
+    if transcript_complete:
+        return ProcessingState.READY if has_summary else ProcessingState.SUMMARISING
+    if job_status == JobStatus.RUNNING:
+        return ProcessingState.TRANSCRIBING
+    if job_status == JobStatus.FAILED:
+        return ProcessingState.FAILED
+    # Queued, waiting to retry, or not queued yet: discovery queues it.
+    return ProcessingState.QUEUED
+
+
+def _visible_videos(user_id: uuid.UUID, limit: int, after: ListPosition | None) -> Select[Any]:
+    newest_summary = (
+        select(Summary.summary_text, Summary.language)
+        .where(Summary.video_id == Video.id)
+        .order_by(Summary.created_at.desc(), Summary.id.desc())
+        .limit(1)
+        .lateral("newest_summary")
+    )
+    newest_job_status = (
+        select(ProcessingJob.status)
+        .where(ProcessingJob.video_id == Video.id, ProcessingJob.stage == JobStage.PROCESS_VIDEO)
+        .order_by(ProcessingJob.created_at.desc(), ProcessingJob.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    statement = (
+        select(
+            Video,
+            Channel.youtube_channel_id,
+            Channel.name.label("channel_name"),
+            newest_job_status.label("job_status"),
+            newest_summary.c.summary_text,
+            newest_summary.c.language.label("summary_language"),
+            _sort_time.label("sort_time"),
+        )
+        .join(Channel, Channel.id == Video.channel_id)
+        .outerjoin(newest_summary, true())
+        .where(video_is_visible_to(user_id))
+        .order_by(_sort_time.desc(), Video.id.desc())
+        .limit(limit)
+    )
+    if after is not None:
+        statement = statement.where(tuple_(_sort_time, Video.id) < (after.time, after.id))
+    return statement
+
+
+async def _read_list(session: AsyncSession, statement: Select[Any]) -> list[LibraryVideo]:
+    async with session.begin():
+        rows = (await session.execute(statement)).all()
+    return [
+        LibraryVideo(
+            id=row.Video.id,
+            youtube_video_id=row.Video.youtube_video_id,
+            title=row.Video.title,
+            youtube_url=row.Video.youtube_url,
+            youtube_channel_id=row.youtube_channel_id,
+            channel_name=row.channel_name,
+            published_at=row.Video.published_at,
+            publication_date=row.Video.publication_date,
+            publication_precision=row.Video.publication_precision,
+            duration_seconds=row.Video.duration_seconds,
+            language=row.Video.language,
+            transcript_truncated=row.Video.transcript_truncated,
+            processing_state=processing_state(
+                row.Video.transcript_status == TranscriptStatus.COMPLETE,
+                row.summary_text is not None,
+                row.job_status,
+            ),
+            summary=None
+            if row.summary_text is None
+            else VideoSummary(row.summary_text, row.summary_language),
+            position=ListPosition(row.sort_time, row.Video.id),
+        )
+        for row in rows
+    ]

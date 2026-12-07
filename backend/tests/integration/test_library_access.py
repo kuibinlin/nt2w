@@ -253,7 +253,9 @@ def test_c2_no_answer_carries_a_count_or_anything_about_another_user(
         first.get(f"/videos/{SHARED.youtube_video_id}/transcript").text,
     ]
     for answer in answers:
-        assert second.username not in answer
+        # The username alone, "second", is part of `duration_seconds`.
+        assert f'"{second.username}"' not in answer
+        assert f"{second.username}@example.org" not in answer
         assert str(second.id) not in answer
         assert "count" not in answer and "total" not in answer
         # The job's internal error is not the user's to read.
