@@ -1,0 +1,66 @@
+import { ExternalLinkIcon } from "lucide-react";
+import Link from "next/link";
+
+import { contentLang, publishedLabel } from "@/features/library/formatting";
+import { channelName, type Video } from "@/features/library/library-api";
+import { ProcessingLabel } from "@/features/library/processing-state";
+
+/**
+ * One video in a list (design brief T1): channel and age, then the title,
+ * which opens the video, then the start of its summary or how far it has come.
+ * Channel names and titles are text from YouTube in an unknown language.
+ */
+export function VideoListItem({
+  video,
+  now,
+  showSummary,
+}: {
+  video: Video;
+  now: Date;
+  showSummary: boolean;
+}) {
+  return (
+    <li className="py-4">
+      <article className="space-y-1">
+        <p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
+          <span lang="" className="font-medium [overflow-wrap:anywhere]">
+            {channelName(video)}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>{publishedLabel(video, now)}</span>
+        </p>
+        <h2 className="text-base leading-snug font-semibold">
+          <Link
+            href={`/videos/${video.youtube_video_id}`}
+            lang=""
+            className="-my-1 block py-1 [overflow-wrap:anywhere] hover:underline"
+          >
+            {video.title ?? "Untitled video"}
+          </Link>
+        </h2>
+        {showSummary && video.summary !== null ? (
+          <p
+            lang={contentLang(video.summary.language)}
+            className="line-clamp-4 text-base leading-relaxed [overflow-wrap:anywhere]"
+          >
+            {video.summary.text}
+          </p>
+        ) : (
+          <ProcessingLabel state={video.processing_state} />
+        )}
+        <p>
+          <a
+            href={video.youtube_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-6 items-center gap-1 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          >
+            Watch on YouTube
+            <ExternalLinkIcon aria-hidden="true" className="size-3.5" />
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        </p>
+      </article>
+    </li>
+  );
+}
