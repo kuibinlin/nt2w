@@ -358,7 +358,8 @@ def upgrade() -> None:
         "USING gin (searchable_transcript gin_trgm_ops)"
     )
     op.execute(
-        "CREATE INDEX ix_videos_search_title ON videos USING gin (lower(title) gin_trgm_ops)"
+        "CREATE INDEX ix_videos_search_title ON videos "
+        "USING gin (lower(normalize(title, NFC)) gin_trgm_ops)"
     )
     op.execute(
         "CREATE INDEX ix_summaries_search_summary ON summaries "
