@@ -205,7 +205,7 @@ Trim surrounding query whitespace. Empty query must not trigger a full library s
 - Show highlighted matching snippets and timestamps; multiple occurrences within a segment may be displayed together, while occurrences across segments include sufficient context.
 - Sort video groups newest publication first; sort occurrences chronologically. Use deterministic tie-breakers and server-side pagination.
 - Filter by subscribed channel and publication date range. Display times in the user's timezone.
-- For each transcript result, provide a clickable timestamp and a direct YouTube link that starts three seconds before the matching segment begins, clamped to zero. The lead-in is the user's own, 0 to 30 seconds, default 3 (WI-021, under the owner's delegation; to be confirmed).
+- For each transcript result, provide a clickable timestamp and a direct YouTube link that starts the user's lead-in before the matching segment begins, clamped to zero. The lead-in is chosen by each user, from 0 to 30 seconds, default 3 (WI-021, under the owner's delegation; to be confirmed).
 - Highlight text safely in the UI; escape untrusted transcript text and never inject raw HTML.
 
 ### FR-14 — Timestamp URL generation
@@ -287,7 +287,7 @@ This schema is a developer starting point, not final migration DDL. PostgreSQL i
 
 | Entity | Principal fields | Constraints / notes |
 |---|---|---|
-| users | id UUID, username, email, display_name, password_hash, role, status, email_verified_at (nullable), timezone, preferences, created_at, updated_at, last_login_at | Case-insensitive unique username/email; private. `timezone` is an IANA name the server's tz database knows, null until the user chooses one (the operator's default applies); the preferences so far are one column, `lead_in_seconds` (0 to 30, default 3; WI-021) |
+| users | id UUID, username, email, display_name, password_hash, role, status, email_verified_at (nullable), timezone, preferences, created_at, updated_at, last_login_at | Case-insensitive unique username/email; private. `timezone` is a current IANA zone (one listed in the tz database's `zone.tab`, or UTC), null until the user chooses one (the operator's default applies); the preferences so far are one column, `lead_in_seconds` (0 to 30, default 3; WI-021) |
 | sessions | id, user_id, token_hash, expires_at, revoked_at | Store hashed opaque token; revoke on suspension/password reset |
 | outbox_events | job_id, available_at, published_at | One row per job, written with it; the job ID is the event key and the whole message. Re-armed (published_at cleared) for a retry, a reclaimed lease or a replay after broker loss (ADR-0005) |
 | audit_events | id, actor_user_id, action, target_id, created_at, metadata | Redacted administrative/security events |
