@@ -8,6 +8,7 @@ import n2watch.accounts.tables  # noqa: F401 -- imported for its tables, not for
 import n2watch.channels.tables  # noqa: F401 -- imported for its tables, not for a name
 import n2watch.jobs.tables  # noqa: F401 -- imported for its tables, not for a name
 import n2watch.notifications.tables  # noqa: F401 -- imported for its tables, not for a name
+import n2watch.scheduling.tables  # noqa: F401 -- imported for its tables, not for a name
 import n2watch.summaries.tables  # noqa: F401 -- imported for its tables, not for a name
 import n2watch.videos.tables  # noqa: F401 -- imported for its tables, not for a name
 from n2watch.core.database import Base

@@ -90,7 +90,10 @@ root_package = "n2watch"
 # video ID check, yt-dlp's error wording, the job folder), jobs (the queue) and
 # videos (shared content, transcript storage), which discovery and the pipeline
 # stages (asr) build on.
-# worker_main lists each job stage's work, so it may import every feature.
+# scheduling (WI-019) sits above channels: it starts sync runs of the
+# subscriptions channels keeps.
+# worker_main lists each job stage's work, and scheduler_main runs the
+# scheduler's tick, so they may import every feature.
 # transcription is pure text-and-time logic that features build on (transcript
 # storage, the transcription worker, search); its purity test keeps it free of
 # the database, the web and the queue (WI-013).
@@ -102,6 +105,7 @@ containers = ["n2watch"]
 layers = [
     "openapi | worker_main",
     "main | all_tables",
+    "scheduling",
     "asr | channels | health | notifications | summaries",
     "discovery",
     "download | jobs | videos",
