@@ -81,9 +81,8 @@ def accept(_: VideoDetails) -> None:
 
 
 def download(folder: Path, approve: youtube.Approve = accept, **options: Any) -> Path:
-    return YtDlpAudioSource(socket_timeout_seconds=20).download(
-        VIDEO_ID, folder, approve, **options
-    )
+    source = YtDlpAudioSource(socket_timeout_seconds=20, download_timeout_seconds=600)
+    return source.download(VIDEO_ID, folder, approve, **options)
 
 
 def test_c1_only_the_canonical_watch_url_reaches_yt_dlp(
@@ -96,7 +95,7 @@ def test_c1_only_the_canonical_watch_url_reaches_yt_dlp(
 
 def test_c1_a_hostile_id_never_reaches_yt_dlp(fake: FakeYoutubeDL, tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="not a YouTube video ID"):
-        YtDlpAudioSource(20).download("--exec=sh x", tmp_path, accept)
+        YtDlpAudioSource(20, 600).download("--exec=sh x", tmp_path, accept)
 
     assert fake.asked_urls == []
 
@@ -151,6 +150,7 @@ def test_c2_a_refused_video_is_not_downloaded(fake: FakeYoutubeDL, tmp_path: Pat
             FailureReason.DOWNLOAD_FAILED,
             True,
         ),
+        ("ERROR: [youtube] dQw4w9WgXcQ: Premieres in 10 hours", FailureReason.UPCOMING, False),
     ],
 )
 @pytest.mark.parametrize("stage", ["details", "download"])
@@ -202,10 +202,24 @@ def test_c6_progress_is_reported_as_fractions(fake: FakeYoutubeDL, tmp_path: Pat
     assert fractions == [0.25, 1.0]
 
 
-def test_no_progress_hook_when_nobody_listens(fake: FakeYoutubeDL, tmp_path: Path) -> None:
-    download(tmp_path)
+def test_progress_needs_no_listener(fake: FakeYoutubeDL, tmp_path: Path) -> None:
+    assert download(tmp_path) == tmp_path / "source.webm"
 
-    assert "progress_hooks" not in fake.options
+
+def test_a_download_running_past_its_deadline_is_stopped_and_retryable(
+    fake: FakeYoutubeDL, tmp_path: Path
+) -> None:
+    """A throttled download never falls silent for the socket timeout (spec §17.3)."""
+    moments = iter([0.0, 599.0, 601.0])
+    source = YtDlpAudioSource(20, download_timeout_seconds=600, clock=lambda: next(moments))
+    fractions: list[float] = []
+
+    with pytest.raises(DownloadFailed) as caught:
+        source.download(VIDEO_ID, tmp_path, accept, fractions.append)
+
+    assert (caught.value.reason, caught.value.retryable) == (FailureReason.DOWNLOAD_FAILED, True)
+    assert caught.value.detail == "the download took longer than 600 s"
+    assert fractions == [0.25]
 
 
 @pytest.mark.parametrize(

@@ -1,6 +1,7 @@
 """Synthetic audio for the download tests, and the mark for tests that run the real FFmpeg."""
 
 import math
+import os
 import shutil
 import struct
 import wave
@@ -8,8 +9,11 @@ from pathlib import Path
 
 import pytest
 
+# Skipped on a developer machine without FFmpeg, but never in CI (which sets
+# CI): there a missing FFmpeg fails these tests instead of hiding them.
 needs_ffmpeg = pytest.mark.skipif(
-    shutil.which("ffmpeg") is None, reason="FFmpeg is not installed on this machine"
+    shutil.which("ffmpeg") is None and not os.environ.get("CI"),
+    reason="FFmpeg is not installed on this machine",
 )
 
 

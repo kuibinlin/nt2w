@@ -97,3 +97,22 @@ def test_the_api_settings_do_not_need_redis(monkeypatch: pytest.MonkeyPatch) -> 
     settings = load_settings()
 
     assert not hasattr(settings, "redis_url")
+
+
+def test_wi011_download_defaults() -> None:
+    settings = load_job_settings()
+
+    assert settings.download_max_duration_minutes == 120
+    assert settings.download_timeout_minutes == 30
+    assert settings.download_abandoned_folder_hours == 24
+
+
+def test_wi011_an_abandoned_folder_age_a_running_job_could_reach_names_the_variables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A running job's folder looks idle while it transcribes; the sweep must not take it."""
+    monkeypatch.setenv("N2WATCH_DOWNLOAD_MAX_DURATION_MINUTES", "240")
+    monkeypatch.setenv("N2WATCH_DOWNLOAD_ABANDONED_FOLDER_HOURS", "15")
+
+    with pytest.raises(SettingsError, match="DOWNLOAD_ABANDONED_FOLDER_HOURS must be at least"):
+        load_job_settings()

@@ -8,12 +8,13 @@ Ported from Dongle's `pipeline/download.py`. Its tests fake yt-dlp, as these
 do; the yt-dlp side has not been run against YouTube in N2Watch (WI-011).
 """
 
+import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
 from yt_dlp import YoutubeDL
-from yt_dlp.utils import DownloadError
+from yt_dlp.utils import DownloadError as YtDlpError
 
 from n2watch.download.checks import VideoDetails
 from n2watch.download.failures import DownloadFailed, FailureReason, classify_youtube_error
@@ -38,6 +39,9 @@ class AudioSource(Protocol):
         """Fetch the video's details, pass them to `approve`, then download its audio into `folder`.
 
         `approve` refuses a video by raising; nothing is downloaded then.
+        `on_progress` is called with the fraction done, inside the download:
+        anything it raises stops the download, so a failed progress write must
+        be caught there (spec section 19.9).
 
         Returns:
             The downloaded file, in whatever format YouTube served.
@@ -49,8 +53,15 @@ class AudioSource(Protocol):
 
 
 class YtDlpAudioSource:
-    def __init__(self, socket_timeout_seconds: int) -> None:
+    def __init__(
+        self,
+        socket_timeout_seconds: int,
+        download_timeout_seconds: int,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self._socket_timeout_seconds = socket_timeout_seconds
+        self._download_timeout_seconds = download_timeout_seconds
+        self._clock = clock
 
     def download(
         self,
@@ -60,17 +71,20 @@ class YtDlpAudioSource:
         on_progress: ProgressCallback | None = None,
     ) -> Path:
         url = watch_url(video_id)
+        deadline = self._clock() + self._download_timeout_seconds
         try:
-            with YoutubeDL(self._options(folder, on_progress)) as youtube:
+            with YoutubeDL(self._options(folder, deadline, on_progress)) as youtube:
                 details: dict[str, Any] = youtube.extract_info(url, download=False)
                 approve(video_details(details))
                 youtube.process_ie_result(details, download=True)
-        except DownloadError as error:
+        except YtDlpError as error:
             raise classify_youtube_error(str(error)) from None
         return _downloaded_file(folder)
 
-    def _options(self, folder: Path, on_progress: ProgressCallback | None) -> dict[str, Any]:
-        options: dict[str, Any] = {
+    def _options(
+        self, folder: Path, deadline: float, on_progress: ProgressCallback | None
+    ) -> dict[str, Any]:
+        return {
             # Audio only. "best" is the fallback for a video with no audio-only
             # stream; whatever arrives is converted and deleted with the folder.
             "format": "bestaudio/best",
@@ -80,6 +94,7 @@ class YtDlpAudioSource:
             "overwrites": True,
             # Our own FFmpeg step reads any container; yt-dlp need not fix it up first.
             "fixup": "never",
+            # Bounds silence; the progress hook bounds the whole download.
             "socket_timeout": self._socket_timeout_seconds,
             # A worker's user has no home folder to cache in.
             "cachedir": False,
@@ -87,10 +102,35 @@ class YtDlpAudioSource:
             "no_warnings": True,
             "noprogress": True,
             "logger": _Silent(),
+            "progress_hooks": [self._progress_hook(deadline, on_progress)],
         }
-        if on_progress is not None:
-            options["progress_hooks"] = [_progress_hook(on_progress)]
-        return options
+
+    def _progress_hook(
+        self, deadline: float, on_progress: ProgressCallback | None
+    ) -> Callable[[dict[str, Any]], None]:
+        """Stop a download that runs past its deadline, and report the fraction done.
+
+        A throttled download that never falls silent for the socket timeout
+        would otherwise hold its worker indefinitely (spec section 17.3).
+        """
+
+        def hook(status: dict[str, Any]) -> None:
+            if self._clock() > deadline:
+                raise DownloadFailed(
+                    FailureReason.DOWNLOAD_FAILED,
+                    f"the download took longer than {self._download_timeout_seconds} s",
+                )
+            if on_progress is None:
+                return
+            if status.get("status") == "finished":
+                on_progress(1.0)
+                return
+            total = status.get("total_bytes") or status.get("total_bytes_estimate")
+            done = status.get("downloaded_bytes")
+            if status.get("status") == "downloading" and total and done is not None:
+                on_progress(min(done / total, 1.0))
+
+        return hook
 
 
 def video_details(details: Mapping[str, Any]) -> VideoDetails:
@@ -143,21 +183,6 @@ def _downloaded_file(folder: Path) -> Path:
             FailureReason.DOWNLOAD_FAILED, f"expected one audio file, found {len(files)}"
         )
     return files[0]
-
-
-def _progress_hook(on_progress: ProgressCallback) -> Callable[[dict[str, Any]], None]:
-    """Turn yt-dlp's progress dictionaries into a fraction from 0 to 1."""
-
-    def hook(status: dict[str, Any]) -> None:
-        if status.get("status") == "finished":
-            on_progress(1.0)
-            return
-        total = status.get("total_bytes") or status.get("total_bytes_estimate")
-        done = status.get("downloaded_bytes")
-        if status.get("status") == "downloading" and total and done is not None:
-            on_progress(min(done / total, 1.0))
-
-    return hook
 
 
 def _text(value: object) -> str | None:

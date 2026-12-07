@@ -62,8 +62,17 @@ def test_c3_youtube_refusing_the_video_is_permanent_with_a_message_for_users(
         ),
         ("Read timed out.", FailureReason.DOWNLOAD_FAILED),
         ("", FailureReason.DOWNLOAD_FAILED),
+        (
+            "Video unavailable. This content isn't available, try again later. The current session "
+            "has been rate-limited by YouTube for up to an hour. It is recommended to use `-t sleep`",
+            FailureReason.BLOCKED_AS_BOT,
+        ),
+        (
+            "Video unavailable. YouTube is requiring a captcha challenge before playback",
+            FailureReason.BLOCKED_AS_BOT,
+        ),
     ],
-    ids=["bot-check", "server-error", "timeout", "no-text"],
+    ids=["bot-check", "server-error", "timeout", "no-text", "rate-limited", "captcha"],
 )
 def test_c3_anything_about_this_server_or_this_moment_is_retryable_with_the_generic_message(
     message: str, reason: FailureReason
@@ -74,6 +83,23 @@ def test_c3_anything_about_this_server_or_this_moment_is_retryable_with_the_gene
     assert failure.reason == reason
     assert failure.retryable
     assert failure.message_for_users == GENERIC_MESSAGE
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "This live event will begin in 3 hours.",
+        "This live event will begin in a few moments.",
+        "Premieres in 10 hours",
+        "Premiere will begin shortly",
+    ],
+)
+def test_c2_a_stream_that_has_not_started_is_upcoming_not_a_retryable_error(message: str) -> None:
+    """yt-dlp raises before the checks see the details: an upcoming video has no formats yet."""
+    failure = classify_youtube_error(PREFIX + message)
+
+    assert failure.reason == FailureReason.UPCOMING
+    assert (failure.retryable, failure.available_later) == (False, True)
 
 
 def test_c3_the_wording_is_matched_without_regard_to_case_or_prefix() -> None:
@@ -99,6 +125,20 @@ def test_c3_every_reason_is_either_retryable_or_has_a_message_for_users() -> Non
     for reason in FailureReason:
         failure = DownloadFailed(reason)
         assert failure.retryable != (failure.message_for_users != GENERIC_MESSAGE), reason
+
+
+def test_c2_only_live_and_upcoming_streams_may_be_available_later() -> None:
+    """The worker reschedules these without counting an attempt (OD-09); nothing else."""
+    later = {reason for reason in FailureReason if DownloadFailed(reason).available_later}
+
+    assert later == {FailureReason.LIVE, FailureReason.UPCOMING}
+    assert not any(DownloadFailed(reason).retryable for reason in later)
+
+
+def test_c3_no_message_promises_another_attempt() -> None:
+    """Retries are bounded (FR-08), so "it will be tried again" could be false."""
+    for reason in FailureReason:
+        assert "again" not in DownloadFailed(reason).message_for_users.lower(), reason
 
 
 def test_youtubes_text_is_kept_short() -> None:
