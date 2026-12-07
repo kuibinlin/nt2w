@@ -4,6 +4,7 @@ import {
   BellIcon,
   CalendarClockIcon,
   CircleUserIcon,
+  LogOutIcon,
   NewspaperIcon,
   SearchIcon,
   SettingsIcon,
@@ -12,13 +13,16 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { cn } from "cn";
 
+import type { SignedInUser } from "@/features/shell/signed-in-user";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
 
@@ -26,6 +30,7 @@ interface Destination {
   href: string;
   label: string;
   icon: LucideIcon;
+  adminOnly?: boolean;
 }
 
 const primaryDestinations: Destination[] = [
@@ -38,8 +43,8 @@ const accountDestinations: Destination[] = [
   { href: "/schedule", label: "Schedule", icon: CalendarClockIcon },
   { href: "/notifications", label: "Notifications", icon: BellIcon },
   { href: "/settings", label: "Settings", icon: SettingsIcon },
-  // Shown to everyone until roles exist (roadmap M1, slice 6).
-  { href: "/admin", label: "Admin", icon: ShieldCheckIcon },
+  // Hidden from other users as a courtesy; the API refuses them anyway.
+  { href: "/admin", label: "Admin", icon: ShieldCheckIcon, adminOnly: true },
 ];
 
 // On a phone each item fills its cell of the bar (55 px, a touch target of at
@@ -61,7 +66,7 @@ function isCurrent(href: string, pathname: string) {
  * order under the same names. The bar is exactly --navigation-bar-height tall
  * above the safe area, which the page's padding and scroll padding allow for.
  */
-export function SiteNavigation() {
+export function SiteNavigation({ user }: { user: SignedInUser }) {
   const pathname = usePathname();
 
   return (
@@ -90,17 +95,35 @@ export function SiteNavigation() {
         })}
         {/* Last, and at the foot of the sidebar, so the menu opens upwards in both layouts. */}
         <li className="md:mt-auto">
-          <AccountMenu pathname={pathname} />
+          <AccountMenu pathname={pathname} user={user} />
         </li>
       </ul>
     </nav>
   );
 }
 
-function AccountMenu({ pathname }: { pathname: string }) {
-  const onAccountPage = accountDestinations.some(({ href }) =>
+function AccountMenu({
+  pathname,
+  user,
+}: {
+  pathname: string;
+  user: SignedInUser;
+}) {
+  const router = useRouter();
+  const destinations = accountDestinations.filter(
+    ({ adminOnly }) => !adminOnly || user.role === "admin",
+  );
+  const onAccountPage = destinations.some(({ href }) =>
     isCurrent(href, pathname),
   );
+
+  async function signOut() {
+    // Whatever the answer, the Login page is the right place to go next: it
+    // sends a person who is somehow still signed in straight back.
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    router.replace("/login");
+    router.refresh();
+  }
 
   // Not modal: a modal menu hides the rest of the page from screen readers
   // (aria-hidden) while it stays focusable, which axe rightly reports.
@@ -120,7 +143,12 @@ function AccountMenu({ pathname }: { pathname: string }) {
         Account
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="end" className="min-w-48">
-        {accountDestinations.map(({ href, label, icon: Icon }) => {
+        <DropdownMenuLabel className="font-normal text-muted-foreground">
+          Signed in as{" "}
+          <span className="font-medium text-foreground">{user.username}</span>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {destinations.map(({ href, label, icon: Icon }) => {
           const current = isCurrent(href, pathname);
           return (
             <DropdownMenuItem
@@ -135,6 +163,14 @@ function AccountMenu({ pathname }: { pathname: string }) {
             </DropdownMenuItem>
           );
         })}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          className="min-h-11 md:min-h-9"
+          onSelect={() => void signOut()}
+        >
+          <LogOutIcon aria-hidden="true" />
+          Sign out
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -1,13 +1,14 @@
 #!/bin/sh
-# Browser tests and screenshots of the frontend (WI-004).
+# Browser tests and screenshots of the pages (WI-004, WI-006).
 #
 #   scripts/browser-test.sh               the browser tests in frontend/e2e/, axe included
 #   scripts/browser-test.sh screenshots   screenshots into frontend/screenshots/
 #
-# Builds the frontend image from the working tree (the image the stack runs),
-# starts it on a private Docker network, and runs Playwright from its official
-# image there, with frontend/ mounted. No browser is installed on the host and
-# no port is published, so a running stack is left alone. Needs `make install`
+# Starts a stack of its own from the working tree (compose project
+# n2watch-browser-test, its own volumes, a throwaway database password), makes
+# a made-up administrator in it, and runs Playwright from its official image on
+# the stack's network, with frontend/ mounted. No browser is installed on the
+# host, and a running development stack is left alone. Needs `make install`
 # first: Playwright's test runner comes from frontend/node_modules.
 
 set -eu
@@ -22,42 +23,40 @@ case "${1:-tests}" in
   *) echo "usage: $0 [screenshots]" >&2 && exit 2 ;;
 esac
 
-frontend=$(cd "$(dirname "$0")/../frontend" && pwd)
-run=n2watch-browser-test-$$
-image=
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+
+export COMPOSE_PROJECT_NAME=n2watch-browser-test
+export N2WATCH_PORT=3902
+export N2WATCH_POSTGRES_PASSWORD
+N2WATCH_POSTGRES_PASSWORD=$(openssl rand -hex 24)
+# Playwright reaches the frontend over plain HTTP, at http://frontend:3000.
+export N2WATCH_SESSION_COOKIE_SECURE=false
+# A made-up account that exists only in this throwaway stack.
+export N2WATCH_BROWSER_TEST_USERNAME=browser-test
+export N2WATCH_BROWSER_TEST_PASSWORD=browser-test-password
 
 clean_up() {
-  docker rm --force "$run" >/dev/null 2>&1 || true
-  docker network rm "$run" >/dev/null 2>&1 || true
-  [ -z "$image" ] || docker image rm "$image" >/dev/null 2>&1 || true
+  docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+  # The session the tests shared; worthless once the stack is gone.
+  rm -f "$root/frontend/e2e/.session.json"
 }
 trap clean_up EXIT
 
-echo "Building the frontend image"
-image=$(docker build --quiet "$frontend")
-docker network create "$run" >/dev/null
+echo "Starting a stack of its own"
+if ! docker compose up --build --detach --wait >/dev/null 2>&1; then
+  docker compose logs --tail 40 >&2
+  echo "browser-test FAILED: the stack did not start" >&2
+  exit 1
+fi
+printf '%s\n' "$N2WATCH_BROWSER_TEST_PASSWORD" | docker compose exec -T api \
+  python -m n2watch.accounts.create_admin --username "$N2WATCH_BROWSER_TEST_USERNAME" \
+  --email browser-test@example.org --password-stdin >/dev/null
 
-# The pages in the shell make no API calls; the address only satisfies the
-# start-up check.
-docker run --detach --name "$run" --network "$run" --network-alias frontend \
-  --env N2WATCH_API_INTERNAL_URL=http://api.invalid:8000 "$image" >/dev/null
-
-echo "Waiting for the frontend to answer"
-attempts=0
-until docker exec "$run" node --eval \
-  'fetch("http://127.0.0.1:3000/").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))'; do
-  attempts=$((attempts + 1))
-  if [ "$attempts" -ge 30 ]; then
-    docker logs "$run" >&2
-    echo "browser-test FAILED: the frontend did not answer" >&2
-    exit 1
-  fi
-  sleep 1
-done
-
-docker run --rm --init --ipc=host --network "$run" \
+docker run --rm --init --ipc=host --network "${COMPOSE_PROJECT_NAME}_default" \
   --user "$(id -u):$(id -g)" --env HOME=/tmp \
   --env N2WATCH_BROWSER_TEST_URL=http://frontend:3000 \
-  --volume "$frontend:/frontend" --workdir /frontend \
+  --env N2WATCH_BROWSER_TEST_USERNAME --env N2WATCH_BROWSER_TEST_PASSWORD \
+  --volume "$root/frontend:/frontend" --workdir /frontend \
   "$playwright_image" \
   node node_modules/@playwright/test/cli.js test "$selection"

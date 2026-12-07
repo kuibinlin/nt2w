@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+
+import { safeNextPath, signInPathFor } from "@/features/accounts/sign-in-path";
+
+// WI-006 C12: after signing in, a person returns only to a page of this site.
+
+describe("safeNextPath", () => {
+  it.each(["/", "/videos/abc?t=42", "/search?q=%E4%BD%A0%E5%A5%BD"])(
+    "keeps the path %s",
+    (path) => {
+      expect(safeNextPath(path)).toBe(path);
+    },
+  );
+
+  it.each([
+    null,
+    undefined,
+    "",
+    "videos",
+    "https://evil.example/",
+    "//evil.example/",
+    "/\\evil.example/",
+    "/videos\n/x",
+    "/\tfoo",
+  ])("sends %j to the feed instead", (next) => {
+    expect(safeNextPath(next)).toBe("/");
+  });
+});
+
+describe("signInPathFor", () => {
+  it("carries the page in the address, and leaves the feed out", () => {
+    expect(signInPathFor("/videos/abc?t=42")).toBe(
+      "/login?next=%2Fvideos%2Fabc%3Ft%3D42",
+    );
+    expect(signInPathFor("/")).toBe("/login");
+  });
+});

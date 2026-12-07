@@ -1,8 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
-import { PageShell } from "@/features/shell/page-shell";
-
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -20,9 +18,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body>
-        <PageShell>{children}</PageShell>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

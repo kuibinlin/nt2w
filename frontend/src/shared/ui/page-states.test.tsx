@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -22,7 +23,7 @@ describe("EmptyState", () => {
         icon={<svg />}
         title="Nothing to read yet"
         description="Summaries of new videos will appear here."
-        action={<a href="/channels">Follow a channel</a>}
+        action={<Link href="/channels">Follow a channel</Link>}
       />,
     );
 

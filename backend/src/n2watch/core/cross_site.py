@@ -1,15 +1,17 @@
 """Refuse state-changing requests that a browser makes on another site's behalf (CSRF).
 
-Every current browser labels each request with `Sec-Fetch-Site`; a form or
-script on another site cannot hide that. Requests without the header and
-without `Origin` do not come from a browser (curl, tests) and cannot carry a
-victim's cookie by accident. A browser request with `Origin` but no
-`Sec-Fetch-Site` is too old to judge, and is refused. This is the approach of
-Go's net/http CrossOriginProtection; the session cookie's SameSite=Lax is a
-second line.
+Browsers label each request to a secure origin (HTTPS, or localhost) with
+`Sec-Fetch-Site`, which a form or script on another site cannot hide. Over
+plain HTTP elsewhere they send no label, so the request's `Origin` is compared
+with the address the browser used instead: the frontend's proxy passes that on
+as `X-Forwarded-Host`, replacing any value a client sent. A request with
+neither header does not come from a browser (curl, tests) and cannot carry a
+victim's cookie by accident. This is the approach of Go's net/http
+CrossOriginProtection; the session cookie's SameSite=Lax is a second line.
 """
 
 from http import HTTPStatus
+from urllib.parse import urlsplit
 
 from fastapi import Request
 
@@ -24,11 +26,14 @@ def refuse_cross_site_requests(request: Request) -> None:
     if request.method in SAFE_METHODS:
         return
     fetch_site = request.headers.get("sec-fetch-site")
-    if fetch_site is None:
-        # Unlabelled: refused only when a browser sent it, which Origin shows.
-        is_untrusted = "origin" in request.headers
-    else:
+    origin = request.headers.get("origin")
+    if fetch_site is not None:
         is_untrusted = fetch_site not in TRUSTED_FETCH_SITES
+    elif origin is not None:
+        address_used = request.headers.get("x-forwarded-host") or request.headers.get("host")
+        is_untrusted = urlsplit(origin).netloc != address_used
+    else:
+        is_untrusted = False
     if is_untrusted:
         raise ProblemError(
             HTTPStatus.FORBIDDEN,

@@ -68,6 +68,9 @@ Added in WI-004 (page shell). Checked on registry.npmjs.org on 2026-12-07. Compa
 |---|---|---|---|---|---|---|
 | shadcn (CLI) | 4.24.1 (dev) | `pnpm exec shadcn add <component>`, configured by `frontend/components.json` to write to `src/shared/ui` | MIT | npm registry, 2026-12-07 (released 2026-12-04) | As above | Spec §18.1. Style `new-york` with Radix and Lucide; the newer presets bring web fonts the brief rules out. A dev dependency, so its own dependencies are locked |
 | radix-ui | 1.8.2 | Primitives under the shadcn/ui components (menu, slot) | MIT | npm registry, 2026-12-07 (released 2026-12-04; 1.8.3 was too young) | As above | Installed by the shadcn CLI |
+| react-hook-form | 7.93.0 | Forms (OD-28); first used by the Login form | MIT | npm registry, 2026-12-08 (released 2026-12-05) | Login form component tests and browser tests (WI-006) | |
+| zod | 4.6.7 | Form validation schemas (OD-28) | MIT | npm registry, 2026-12-08 (released 2026-10-12) | As above | |
+| @hookform/resolvers | 7.0.12 | Connects zod schemas to react-hook-form | MIT | npm registry, 2026-12-08 (released 2026-12-04) | As above | Its other validator peers are optional and not installed |
 | class-variance-authority | 0.7.1 | Variants in the shadcn/ui components | Apache-2.0 | npm registry, 2026-12-07 (released 2024-11-26) | As above | Installed by the shadcn CLI. No release since 2024 |
 | cn | 0.5.2 | `cn()` class merging in the shadcn/ui components | MIT | npm registry, 2026-12-07 (released 2026-11-02); repository github.com/shadcn-ui/cn, published by shadcn | As above | shadcn 4.24 writes `import { cn } from "cn"` into every component it adds, replacing clsx and tailwind-merge; accepted so that each later `shadcn add` works unchanged. Before 1.0 |
 | lucide-react | 1.88.0 | Icons (OD-28) | ISC | npm registry, 2026-12-07 (released 2026-12-05) | As above | Spec §18.1. Releases almost daily |

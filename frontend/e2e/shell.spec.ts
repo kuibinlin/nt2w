@@ -41,11 +41,21 @@ test("C1: the navigation and the account menu offer the same items at both width
     "Notifications",
     "Settings",
     "Admin",
+    "Sign out",
   ]);
   const hrefs = await items.evaluateAll((links) =>
     links.map((link) => link.getAttribute("href")),
   );
-  expect(hrefs).toEqual(["/schedule", "/notifications", "/settings", "/admin"]);
+  expect(hrefs).toEqual([
+    "/schedule",
+    "/notifications",
+    "/settings",
+    "/admin",
+    null,
+  ]);
+  await expect(page.getByRole("menu")).toContainText(
+    `Signed in as ${process.env.N2WATCH_BROWSER_TEST_USERNAME ?? ""}`,
+  );
 });
 
 test("C2: on a phone the navigation is a bottom bar of 44 px targets that hides no content", async ({

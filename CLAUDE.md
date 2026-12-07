@@ -111,7 +111,7 @@ Prerequisites: uv, fnm (with `fnm env --use-on-cd`), pnpm, Docker with `docker c
 - **Migrations:** one revision until a deployment's data must be kept (ADR-0004): edit `backend/migrations/versions/0001_initial.py`, then `make db-reset` (deletes the local database).
 - **API types:** after changing a route or schema, `make api-types` regenerates `frontend/src/shared/api/schema.ts` from the OpenAPI schema; `make check` fails while it is out of date.
 - **Reports:** `make criteria` lists acceptance criteria that no test names.
-- **Browser tests and screenshots** (Docker; Playwright runs in its pinned image, nothing is installed on the host): `make browser-test` checks the pages at 375 px and 1440 px, including axe at WCAG 2.2 AA; `make screenshots` writes both widths, light and dark, to `frontend/screenshots/` (not committed). New UI pieces: `cd frontend && pnpm exec shadcn add <component>` (writes to `src/shared/ui`).
+- **Browser tests and screenshots** (Docker; Playwright runs in its pinned image, nothing is installed on the host): `make browser-test` starts a throwaway stack of its own (compose project `n2watch-browser-test`, port 3902) with a made-up administrator, signs in, and checks the pages at 375 px and 1440 px, including axe at WCAG 2.2 AA; `make screenshots` writes both widths, light and dark, to `frontend/screenshots/` (not committed). New UI pieces: `cd frontend && pnpm exec shadcn add <component>` (writes to `src/shared/ui`).
 
 ## Skills and agents
 

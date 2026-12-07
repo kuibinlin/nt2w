@@ -1,12 +1,19 @@
 import type { ReactNode } from "react";
 
+import type { SignedInUser } from "@/features/shell/signed-in-user";
 import { SiteNavigation } from "@/features/shell/site-navigation";
 
 /**
  * The frame of every page: a skip link, the main navigation, and one column of
  * content at a comfortable reading width.
  */
-export function PageShell({ children }: { children: ReactNode }) {
+export function PageShell({
+  user,
+  children,
+}: {
+  user: SignedInUser;
+  children: ReactNode;
+}) {
   return (
     <>
       <a
@@ -16,7 +23,7 @@ export function PageShell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       <div className="md:flex">
-        <SiteNavigation />
+        <SiteNavigation user={user} />
         {/* On a phone, the bottom padding keeps the end of the page clear of the navigation bar. */}
         <main
           id="content"

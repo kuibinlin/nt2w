@@ -27,4 +27,5 @@ next-env.d.ts
 
 # Browser test output and screenshots (make browser-test, make screenshots).
 frontend/test-results/
+frontend/e2e/.session.json
 frontend/screenshots/

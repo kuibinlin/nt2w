@@ -1,6 +1,9 @@
+import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 
-import { apiAddressFor } from "./proxy";
+import { PAGE_PATH_HEADER } from "@/features/accounts/sign-in-path";
+
+import { apiAddressFor, proxy } from "./proxy";
 
 const api = new URL("http://api:8000");
 
@@ -30,5 +33,20 @@ describe("apiAddressFor", () => {
 
     expect(target.protocol).toBe("http:");
     expect(target.host).toBe("api:8000");
+  });
+});
+
+describe("proxy", () => {
+  it("tells a page which address was asked for, replacing any value the browser sent", () => {
+    const request = new NextRequest("http://127.0.0.1:3000/videos/abc?t=42", {
+      headers: { [PAGE_PATH_HEADER]: "//evil.example" },
+    });
+
+    const response = proxy(request);
+
+    // How Next.js passes changed request headers on to the page.
+    expect(
+      response.headers.get(`x-middleware-request-${PAGE_PATH_HEADER}`),
+    ).toBe("/videos/abc?t=42");
   });
 });
