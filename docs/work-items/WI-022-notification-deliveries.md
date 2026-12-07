@@ -41,12 +41,12 @@ When a video's summary is stored, every user who may see the video gets one mess
 | C3 | A permanent refusal fails the delivery and its job at once; a retryable one is retried until the attempts run out, then fails; Retry-After (header, or Telegram's body) sets the earliest retry | integration, unit | Fake platform 400, 503, 429 with header and with Telegram's body; `jobs` retry delay |
 | C4 | A user who may not see the video (does not follow, paused, suspended) gets no delivery; another user's destinations are never used | integration (written first) | `two_user_library`-like data; the second user's destination receives nothing of the first user's channel |
 | C5 | History policy: a video published before the user's first sync window is not sent by default; one inside it is; newer ones always are; both settings switch it | unit, integration | Classification table; settings on and off |
-| C6 | Hostile text cannot add markup, mentions or links of the platform: Slack `<!here>`, `<@U…>`, `<url|text>`, `*bold*`; Google Chat `<users/all>`; `@channel`, `@here`, `@all` and Telegram `@user`; control and bidirectional characters | unit (written first) | Each platform's request body for a hostile title and summary |
+| C6 | Hostile text cannot add markup, mentions or links of the platform: Slack `<!here>`, `<@U…>`, `<url|text>`, `*bold*`; Google Chat `<users/all>`; `@channel`, `@here`, `@all` and Telegram `@user`; bare URLs and domains, and a fake "Read the full summary" line; control and bidirectional characters. No platform previews a link | unit (written first) | Each platform's request body for a hostile title and summary |
 | C7 | The message fits each platform's limit: the takeaways are dropped from the end, then the overview is cut, never the title line or the links | unit | Long summaries, Chinese text, emoji counted as two |
 | C8 | The Notifications page shows each destination's latest delivery: sent and when, or not sent and why; another user's deliveries never appear | integration, component | API list with deliveries of two users; Vitest states |
-| C9 | Only the `worker` and `api` services get the notification key | unit | Read compose.yaml |
+| C9 | Only the `worker` and `api` services get the notification key | integration | `docker compose config` resolves compose.yaml with `.env.example`'s placeholders; the services holding the key are exactly api and worker |
 
-Failure cases: wrong user (C4, C8), duplicate (C1), crash after send (C2), platform failing or refusing (AC-20, C3), ineligible at send time (AC-22), hostile text (C6).
+Failure cases: wrong user (C4, C8), duplicate (C1), crash after send (C2), platform failing or refusing (AC-20, C3), ineligible at send time (AC-22), hostile text (C6), a destination removed while deliveries are created (C1), a job that stopped between saving the delivery's failure and its own (C3), a job that failed with its delivery unfinished (C8).
 
 ## Interface
 
@@ -63,7 +63,9 @@ A delivery is a row and a job. The job's work reads its delivery under the lease
 
 The history policy needs no link from a video to the run that found it: a video is *historical* for a user when it was published before their first sync's window, *initial* when it falls inside that window, and *new* after it. This is decided once, when the delivery is created, and the worker applies the settings before sending (ADR-0018).
 
-The message is plain text on every platform. Untrusted text has control and bidirectional characters removed and a word joiner after every `@`; Slack's text is escaped (`&`, `<`, `>`) and sent with `mrkdwn: false`; Google Chat gets a word joiner after every `<`; Telegram is sent without `parse_mode`. One message per destination: when it is too long, takeaways and then the overview are shortened, rather than splitting it into several (ADR-0018).
+The message is plain text on every platform. Untrusted text has control and bidirectional characters removed and a word joiner after every `@`, every `://` and every dot of a domain, so that it can neither mention nor link; Slack's text is escaped (`&`, `<`, `>`) and sent with `mrkdwn: false` and no unfurling; Google Chat gets a word joiner after every `<`; Telegram is sent without `parse_mode` and without a link preview. One message per destination: when it is too long, takeaways and then the overview are shortened, rather than splitting it into several (ADR-0018).
+
+Every way a delivery's job can end failed leaves the delivery visibly not sent. The job's own failure path records it; an attempt that finds its delivery already failed fails the job too; and a delivery still `pending` or `sending` whose job failed by another route (a worker stopped on the last attempt) counts on the Notifications page as not sent, with a reason that says it may have arrived. `enqueue_deliveries` reads the destinations `FOR KEY SHARE`, so one removed meanwhile cannot undo the caller's transaction with a foreign key error.
 
 ## Steps
 
