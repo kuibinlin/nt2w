@@ -38,6 +38,9 @@ PASSWORD_HASH_MEMORY_BUDGET_KIB = 384 * 1024
 # The most check times a day one schedule may list.
 MAX_CHECK_TIMES = 24
 
+# The public address goes into every notification; a longer one is a mistake.
+MAX_PUBLIC_URL_LENGTH = 200
+
 # A model revision is pinned to a git commit on Hugging Face, never a branch or tag.
 COMMIT_ID_PATTERN = r"^[0-9a-f]{40}$"
 
@@ -285,6 +288,38 @@ class JobSettings(Settings):
 
     transcription_decode_timeout_seconds: int = Field(default=600, ge=10, le=2 * 60 * 60)
     """How long FFmpeg may take to decode one video's audio for the models."""
+
+    # Notifications (FR-16, spec §17.7; WI-022). The worker sends them, with the
+    # notification key and timeout of the settings above.
+    public_url: HttpUrl | None = None
+    """The address at which users reach this N2Watch, such as https://n2watch.example.org.
+
+    When it is set, each notification links to the video's page here as well as
+    to YouTube (AC-32); without it, to YouTube only.
+    """
+
+    notify_initial_sync: bool = True
+    """Notify about videos found by a channel's first sync, published in the three dates before it was followed (ADR-0018)."""
+
+    notify_historical: bool = False
+    """Notify about older videos, found by a check of past dates (ADR-0018). Off, so that a backfill does not flood anyone."""
+
+    @field_validator("public_url", mode="before")
+    @classmethod
+    def _empty_means_not_set(cls, value: object) -> object:
+        # Compose passes an unset variable as an empty string.
+        return None if value == "" else value
+
+    @field_validator("public_url")
+    @classmethod
+    def _must_be_a_plain_address(cls, value: HttpUrl | None) -> HttpUrl | None:
+        if value is None:
+            return value
+        if value.username or value.password or value.query or value.fragment:
+            raise ValueError("must be an address without a user, query or fragment")
+        if len(str(value)) > MAX_PUBLIC_URL_LENGTH:
+            raise ValueError(f"must be at most {MAX_PUBLIC_URL_LENGTH} characters")
+        return value
 
     @model_validator(mode="after")
     def _abandoned_folders_must_outlast_a_job(self) -> JobSettings:

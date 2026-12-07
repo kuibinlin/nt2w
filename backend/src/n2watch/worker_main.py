@@ -4,6 +4,8 @@
 each stage's work is, which is the one place a stage is registered. A job of
 a stage listed nowhere here stays queued for a worker that runs it, so
 `process_video` jobs wait for the transcription worker (WI-014, M3 slice 7).
+Deliveries are sent only by a worker given the notification key, which reads
+destinations' credentials (spec §17.7).
 """
 
 from functools import partial
@@ -18,14 +20,20 @@ from n2watch.discovery.history import YtDlpHistory
 from n2watch.discovery.sources import UploadSource
 from n2watch.jobs import worker
 from n2watch.jobs.tables import JobStage
-from n2watch.jobs.worker import WorkByStage, do_nothing
+from n2watch.jobs.worker import Work, WorkByStage, do_nothing
+from n2watch.notifications.credentials import CredentialCipher
+from n2watch.notifications.deliveries import deliver
 
 
 def work_by_stage(sessions: async_sessionmaker[AsyncSession], settings: JobSettings) -> WorkByStage:
-    return {
+    stages: dict[str, Work] = {
         JobStage.NOOP: do_nothing,
         JobStage.DISCOVERY: partial(run_sync, sessions, settings, upload_sources(settings)),
     }
+    if settings.notification_key is not None:
+        cipher = CredentialCipher(settings.notification_key)
+        stages[JobStage.DELIVERY] = partial(deliver, sessions, settings, cipher)
+    return stages
 
 
 def upload_sources(settings: JobSettings) -> list[UploadSource]:

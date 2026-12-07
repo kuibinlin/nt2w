@@ -426,6 +426,56 @@ def upgrade() -> None:
         "ix_notification_destinations_user_id", "notification_destinations", ["user_id"]
     )
 
+    # notification deliveries (WI-022): one message about a video to one destination
+    op.create_table(
+        "notification_deliveries",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column(
+            "user_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column(
+            "video_id", sa.Uuid(), sa.ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column(
+            "destination_id",
+            sa.Uuid(),
+            sa.ForeignKey("notification_destinations.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "summary_id",
+            sa.Uuid(),
+            sa.ForeignKey("summaries.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "job_id", sa.Uuid(), sa.ForeignKey("processing_jobs.id"), nullable=True, unique=True
+        ),
+        sa.Column("kind", sa.String(16), nullable=False),
+        sa.Column("status", sa.String(16), nullable=False),
+        sa.Column("attempts", sa.Integer(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column("sent_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("last_error", sa.String(), nullable=True),
+        sa.UniqueConstraint("user_id", "video_id", "destination_id"),
+        sa.CheckConstraint("kind IN ('new', 'initial', 'historical')", name="delivery_kind"),
+        sa.CheckConstraint(
+            "status IN ('pending', 'sending', 'sent', 'failed', 'skipped')",
+            name="delivery_status",
+        ),
+    )
+    op.create_index(
+        "ix_notification_deliveries_destination_outcome",
+        "notification_deliveries",
+        ["destination_id", "updated_at"],
+        postgresql_where=sa.text("status IN ('sent', 'failed')"),
+    )
+
     # search (WI-020) compares lower(normalize(text, NFC)) and maps offsets in
     # it back to the text as shown, so lower() must map one character to one
     # and know more than ASCII, as a libc UTF-8 locale's does. A C-locale or
@@ -462,6 +512,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_table("notification_deliveries")
     op.drop_table("notification_destinations")
     op.drop_table("schedules")
     op.drop_table("sync_history")
