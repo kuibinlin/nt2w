@@ -166,9 +166,8 @@ async def run_job(
                 "job lost to another worker before its outcome was saved; outcome discarded"
             )
             return
-        except (
-            Exception
-        ) as save_error:  # the isolation point: a result that cannot be saved fails the attempt
+        # The isolation point for saving: a result that cannot be saved fails the attempt.
+        except Exception as save_error:
             error = save_error
         else:
             log.info("job succeeded")
