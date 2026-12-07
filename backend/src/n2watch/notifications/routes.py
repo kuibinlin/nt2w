@@ -4,6 +4,7 @@ Every route takes the signed-in user from the session; a destination that is
 someone else's is answered exactly as one that does not exist.
 """
 
+import math
 from http import HTTPStatus
 from typing import Annotated
 
@@ -22,9 +23,9 @@ from n2watch.core.pagination import (
     encode_cursor,
 )
 from n2watch.core.problems import FieldError, ProblemCode, ProblemError
+from n2watch.core.sliding_window import SlidingWindowLimit
 from n2watch.notifications import service
 from n2watch.notifications.credentials import CredentialCipher
-from n2watch.notifications.limits import HourlyTestMessageLimit
 from n2watch.notifications.notifier import InvalidDestination, Sent
 from n2watch.notifications.schemas import (
     DestinationList,
@@ -55,8 +56,8 @@ def _platform_client(request: Request) -> httpx2.AsyncClient:
     return client
 
 
-def _test_message_limit(request: Request) -> HourlyTestMessageLimit:
-    limit: HourlyTestMessageLimit = request.app.state.test_message_limit
+def _test_message_limit(request: Request) -> SlidingWindowLimit:
+    limit: SlidingWindowLimit = request.app.state.test_message_limit
     return limit
 
 
@@ -152,13 +153,13 @@ async def send_test_message(
     session: DatabaseSession,
     cipher: Cipher,
     client: Annotated[httpx2.AsyncClient, Depends(_platform_client)],
-    test_message_limit: Annotated[HourlyTestMessageLimit, Depends(_test_message_limit)],
+    test_message_limit: Annotated[SlidingWindowLimit, Depends(_test_message_limit)],
 ) -> DestinationTestResult:
     """Send the test message now. A platform's refusal is a result (`sent: false`), not an error."""
     # Counted first, whatever the ID: the limit then says nothing about which IDs exist.
-    wait_seconds = test_message_limit.admit(user.id)
+    wait_seconds = test_message_limit.admit(str(user.id))
     if wait_seconds:
-        minutes = -(-wait_seconds // 60)
+        minutes = math.ceil(wait_seconds / 60)
         raise ProblemError(
             HTTPStatus.TOO_MANY_REQUESTS,
             ProblemCode.TOO_MANY_TESTS,

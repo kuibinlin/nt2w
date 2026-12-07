@@ -1,14 +1,16 @@
 """WI-016 C2 and C6: credentials are unreadable without their key, and tests are limited per user."""
 
 import uuid
+from datetime import timedelta
 
 import pytest
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
 
+from n2watch.core.sliding_window import SlidingWindowLimit
 from n2watch.notifications.credentials import CredentialCipher, UnreadableCredentials
-from n2watch.notifications.limits import WINDOW_SECONDS, HourlyTestMessageLimit
 
+HOUR_SECONDS = 60 * 60
 CREDENTIALS = {"webhook_url": "https://hooks.slack.com/services/T0EXAMPLE1/B0EXAMPLE2/abcdefghij"}
 
 
@@ -47,15 +49,15 @@ class Clock:
 
 def test_c6_past_the_limit_a_user_waits_until_their_oldest_test_is_an_hour_old() -> None:
     clock = Clock()
-    limit = HourlyTestMessageLimit(3, clock)
-    user, other_user = uuid.uuid4(), uuid.uuid4()
+    limit = SlidingWindowLimit(3, timedelta(hours=1), clock)
+    user, other_user = str(uuid.uuid4()), str(uuid.uuid4())
 
     for minute in range(3):
         clock.now = 1000.0 + minute * 60
         assert limit.admit(user) == 0
-    assert limit.admit(user) == WINDOW_SECONDS - 2 * 60
+    assert limit.admit(user) == HOUR_SECONDS - 2 * 60
     assert limit.admit(other_user) == 0
 
-    clock.now = 1000.0 + WINDOW_SECONDS
+    clock.now = 1000.0 + HOUR_SECONDS
     assert limit.admit(user) == 0
     assert limit.admit(user) > 0

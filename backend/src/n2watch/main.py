@@ -9,7 +9,6 @@ from fastapi import Depends, FastAPI
 
 from n2watch.accounts import admin_routes
 from n2watch.accounts import routes as accounts_routes
-from n2watch.accounts.login_attempts import LoginAttempts
 from n2watch.accounts.passwords import PasswordHasher
 from n2watch.channels import routes as channels_routes
 from n2watch.channels.youtube import ChannelResolver, YtDlpChannelResolver
@@ -19,10 +18,10 @@ from n2watch.core.logging import configure_logging
 from n2watch.core.problems import install_problem_handlers, problem_schema_responses
 from n2watch.core.request_context import RequestContextMiddleware
 from n2watch.core.settings import Settings, load_settings
+from n2watch.core.sliding_window import SlidingWindowLimit
 from n2watch.health import routes as health_routes
 from n2watch.notifications import routes as notifications_routes
 from n2watch.notifications.credentials import CredentialCipher
-from n2watch.notifications.limits import HourlyTestMessageLimit
 from n2watch.notifications.sending import platform_client
 
 
@@ -62,11 +61,11 @@ def create_app(
     app.state.settings = settings
     app.state.engine = engine
     app.state.password_hasher = PasswordHasher(settings)
-    app.state.login_attempts = LoginAttempts(
+    app.state.login_attempts = SlidingWindowLimit(
         settings.login_failure_limit, timedelta(minutes=settings.login_failure_window_minutes)
     )
     # The same sliding window, with one key for every request for an account.
-    app.state.registration_attempts = LoginAttempts(
+    app.state.registration_attempts = SlidingWindowLimit(
         settings.registration_limit, timedelta(minutes=settings.registration_window_minutes)
     )
     app.state.channel_resolver = channel_resolver or YtDlpChannelResolver(
@@ -76,7 +75,9 @@ def create_app(
         CredentialCipher(settings.notification_key) if settings.notification_key else None
     )
     app.state.platform_client = notification_client
-    app.state.test_message_limit = HourlyTestMessageLimit(settings.notification_tests_per_hour)
+    app.state.test_message_limit = SlidingWindowLimit(
+        settings.notification_tests_per_hour, timedelta(hours=1)
+    )
     app.add_middleware(RequestContextMiddleware)
     install_problem_handlers(app)
     app.include_router(health_routes.router)
