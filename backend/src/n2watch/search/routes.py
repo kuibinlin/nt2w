@@ -24,6 +24,13 @@ DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 50
 """Smaller than other lists': each video carries its places and their text."""
 
+EARLIEST_DATE = date(2005, 1, 1)
+"""YouTube has no videos from before 2005."""
+LATEST_DATE = date(9000, 1, 1)
+"""Far beyond any publication, and far enough from the calendar's end that a day can be added."""
+
+YOUTUBE_CHANNEL_ID = r"^[A-Za-z0-9_-]{1,64}$"
+
 
 @router.get("/search")
 async def search(
@@ -32,10 +39,15 @@ async def search(
     settings: AppSettings,
     q: Annotated[str, Query(description="A word or phrase, matched literally.")],
     channel: Annotated[
-        str | None, Query(description="A followed channel's YouTube ID.", max_length=64)
+        str | None,
+        Query(description="A followed channel's YouTube ID.", pattern=YOUTUBE_CHANNEL_ID),
     ] = None,
-    published_from: Annotated[date | None, Query(alias="from")] = None,
-    published_to: Annotated[date | None, Query(alias="to")] = None,
+    published_from: Annotated[
+        date | None, Query(alias="from", ge=EARLIEST_DATE, le=LATEST_DATE)
+    ] = None,
+    published_to: Annotated[
+        date | None, Query(alias="to", ge=EARLIEST_DATE, le=LATEST_DATE)
+    ] = None,
     cursor: str | None = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
 ) -> SearchResults:
@@ -48,6 +60,8 @@ async def search(
             f"Search for at most {service.MAX_QUERY_CHARACTERS} characters: a shorter phrase "
             "finds the same places."
         ) from None
+    except service.UnsearchableCharacter:
+        raise _refused("The search holds a character that no text contains.") from None
     if published_from and published_to and published_from > published_to:
         raise _refused("The start date is after the end date.")
     try:
@@ -74,8 +88,7 @@ async def search(
         raise ProblemError(
             HTTPStatus.SERVICE_UNAVAILABLE,
             ProblemCode.SEARCH_TIMED_OUT,
-            "This search took too long. Try a longer phrase, or narrow it to one channel "
-            "or a few dates.",
+            "Try a longer phrase, or narrow it to one channel or a few dates.",
         ) from None
 
     page = videos[:limit]

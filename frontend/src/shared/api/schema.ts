@@ -900,6 +900,8 @@ export interface components {
       title: components["schemas"]["Run"][] | null;
       /** Title Matches */
       title_matches: boolean;
+      /** Transcript Ready */
+      transcript_ready: boolean;
       /** Youtube Url */
       youtube_url: string;
       /** Youtube Video Id */

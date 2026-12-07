@@ -421,8 +421,25 @@ def upgrade() -> None:
         "ix_notification_destinations_user_id", "notification_destinations", ["user_id"]
     )
 
-    # search (WI-020): trigram indexes on each text as search compares it,
-    # declared in search/tables.py. Written as SQL for their operator class.
+    # search (WI-020) compares lower(normalize(text, NFC)) and maps offsets in
+    # it back to the text as shown, so lower() must map one character to one
+    # and know more than ASCII, as a libc UTF-8 locale's does. A C-locale or
+    # ICU database would silently miss matches or fail searches: stop here.
+    op.execute(
+        """
+        DO $$
+        BEGIN
+          IF lower(normalize('É', NFC)) <> 'é' OR length(lower('İ')) <> 1 THEN
+            RAISE EXCEPTION 'N2Watch search needs a database whose lower() maps one character '
+              'to one beyond ASCII, as a libc UTF-8 locale such as en_US.utf8 does; '
+              'this database''s locale does not (spec 17.6, WI-020)';
+          END IF;
+        END
+        $$
+        """
+    )
+    # Trigram indexes on each text as search compares it, declared in
+    # search/tables.py. Written as SQL for their operator class.
     # pg_trgm is a trusted extension: the database's owner may create it.
     op.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
     op.execute(

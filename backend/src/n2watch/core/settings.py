@@ -145,7 +145,10 @@ class Settings(BaseSettings):
 
     # Search (FR-12, spec §17.6, WI-020).
     search_timeout_ms: int = Field(default=5000, ge=100, le=60_000)
-    """How long one search may run in the database before it is stopped and the user asked to narrow it.
+    """How long each database statement of a search may run before the search is stopped and the user asked to narrow it.
+
+    A search runs up to three statements (the videos, their segments, their
+    summaries), so it can take up to three times this in all.
 
     The bound on searches too short for the trigram indexes (spec §17.6).
     """

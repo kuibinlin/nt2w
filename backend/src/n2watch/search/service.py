@@ -89,6 +89,8 @@ class VideoResult:
     publication_time: datetime
     """The position in the order of results."""
     language: str | None
+    transcript_ready: bool
+    """False while the video waits for its transcript: only its title and summary were searched."""
     transcript: TranscriptMatches
     summary_excerpt: tuple[TextRun, ...] | None
     """Around the search, in the newest summary that holds it; None if no summary does."""
@@ -103,6 +105,10 @@ class SearchTooLong(ValueError):
     """The search is longer than MAX_QUERY_CHARACTERS."""
 
 
+class UnsearchableCharacter(ValueError):
+    """The search holds a NUL character, which no stored text can contain."""
+
+
 class SearchTimedOut(Exception):
     """The search ran longer than the time it is allowed (spec §17.6: short queries are bounded)."""
 
@@ -113,12 +119,15 @@ def search_text(typed: str) -> str:
     Raises:
         EmptySearch: nothing is left, so nothing is searched (no full scan for an empty query).
         SearchTooLong: the text is longer than MAX_QUERY_CHARACTERS.
+        UnsearchableCharacter: the text holds a NUL, which PostgreSQL refuses in a parameter.
     """
     text = typed.strip()
     if not text:
         raise EmptySearch
     if len(text) > MAX_QUERY_CHARACTERS:
         raise SearchTooLong
+    if "\x00" in text:
+        raise UnsearchableCharacter
     return text
 
 
@@ -182,6 +191,7 @@ async def find_videos(
                 publication_precision=video.publication_precision,
                 publication_time=video.publication_time,
                 language=video.language,
+                transcript_ready=video.has_transcript,
                 transcript=transcript_matches(
                     segments.get(video.id, []), compared_query, MAX_PLACES_PER_VIDEO
                 ),

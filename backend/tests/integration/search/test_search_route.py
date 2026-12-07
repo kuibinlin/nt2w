@@ -80,8 +80,25 @@ def test_pages_follow_one_another_with_the_cursor(library: Library, two_users: T
         {"q": "sing", "from": "2026-12-07", "to": "2026-12-01"},
         {"q": "sing", "from": "not a date"},
         {"q": "sing", "limit": 0},
+        {"q": "sing\x00"},
+        {"q": "sing", "channel": "UC\x00"},
+        {"q": "sing", "channel": "UC%example"},
+        {"q": "sing", "from": "0001-01-01"},
+        {"q": "sing", "to": "9999-12-31"},
     ],
-    ids=["empty", "whitespace", "too-long", "dates-reversed", "bad-date", "zero-limit"],
+    ids=[
+        "empty",
+        "whitespace",
+        "too-long",
+        "dates-reversed",
+        "bad-date",
+        "zero-limit",
+        "nul-in-query",
+        "nul-in-channel",
+        "not-a-channel-id",
+        "date-before-youtube",
+        "date-at-the-calendars-end",
+    ],
 )
 def test_c1_a_search_that_cannot_be_run_is_refused(
     two_users: TwoUsers, params: dict[str, str | int]

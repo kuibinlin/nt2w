@@ -52,6 +52,8 @@ class SearchVideo(BaseModel):
     publication_precision: PublicationPrecision
     language: str | None
     """Of the transcript: `en`, `zh`, or null when unknown."""
+    transcript_ready: bool
+    """False while the video waits for its transcript: only its title and summary were searched."""
     occurrence_count: int
     """How many times the transcript says the search; `places` shows the first of them."""
     places: list[Place]
@@ -75,6 +77,7 @@ class SearchVideo(BaseModel):
             publication_date=video.publication_date,
             publication_precision=video.publication_precision,
             language=video.language,
+            transcript_ready=video.transcript_ready,
             occurrence_count=video.transcript.occurrence_count,
             places=[_place(video.youtube_video_id, place) for place in video.transcript.places],
             more_places=video.transcript.more_places,

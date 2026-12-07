@@ -2,7 +2,13 @@
 
 import pytest
 
-from n2watch.search.service import MAX_QUERY_CHARACTERS, EmptySearch, SearchTooLong, search_text
+from n2watch.search.service import (
+    MAX_QUERY_CHARACTERS,
+    EmptySearch,
+    SearchTooLong,
+    UnsearchableCharacter,
+    search_text,
+)
 
 
 def test_surrounding_whitespace_is_trimmed_and_inner_whitespace_kept() -> None:
@@ -20,3 +26,9 @@ def test_c1_a_search_longer_than_the_limit_is_refused() -> None:
     assert search_text("a" * MAX_QUERY_CHARACTERS) == "a" * MAX_QUERY_CHARACTERS
     with pytest.raises(SearchTooLong):
         search_text("a" * (MAX_QUERY_CHARACTERS + 1))
+
+
+def test_c1_a_nul_character_is_refused() -> None:
+    """PostgreSQL refuses a NUL in a parameter; refused here, it is a 422 and not a failure."""
+    with pytest.raises(UnsearchableCharacter):
+        search_text("sing\x00")

@@ -2,7 +2,7 @@
 
 Pure logic: the database has already found the video, and has given each text
 in two forms of equal length: as shown (NFC) and as compared (NFC in lower
-case; see `search/normalisation.py`). Occurrences are found in the compared
+case; see `search/expressions.py`). Occurrences are found in the compared
 form and highlighted in the shown one.
 
 A transcript is searched as one text: its segments joined by the rule that
@@ -123,9 +123,14 @@ def transcript_matches(
     Occurrences whose segments overlap are shown as one place, so that no
     segment's text is shown twice.
     """
-    shown, starts = join_with_offsets(segment.text.shown for segment in segments)
-    compared = _join_like(starts, [segment.text.compared for segment in segments])
-    occurrences = find_occurrences(compared, compared_query)
+    joined_shown, starts = join_with_offsets(segment.text.shown for segment in segments)
+    # Lower case keeps every character's length, and whether it is a space or
+    # Chinese, so the compared texts join at the same offsets.
+    joined_compared, compared_starts = join_with_offsets(
+        segment.text.compared for segment in segments
+    )
+    assert compared_starts == starts
+    occurrences = find_occurrences(joined_compared, compared_query)
 
     places: list[_Place] = []
     more_places = False
@@ -143,7 +148,7 @@ def transcript_matches(
 
     return TranscriptMatches(
         occurrence_count=len(occurrences),
-        places=tuple(place.shown(segments, starts, shown) for place in places),
+        places=tuple(place.to_transcript_place(segments, starts, joined_shown) for place in places),
         more_places=more_places,
     )
 
@@ -156,8 +161,8 @@ class _Place:
     last: int
     occurrences: list[tuple[int, int]]
 
-    def shown(
-        self, segments: Sequence[SegmentText], starts: Sequence[int], joined: str
+    def to_transcript_place(
+        self, segments: Sequence[SegmentText], starts: Sequence[int], joined_shown: str
     ) -> TranscriptPlace:
         begin = starts[self.first]
         end = starts[self.last] + len(segments[self.last].text.shown)
@@ -166,24 +171,13 @@ class _Place:
             start_ms=segments[self.first].start_ms,
             end_ms=segments[self.last].end_ms,
             runs=_runs(
-                joined[begin:end],
+                joined_shown[begin:end],
                 [
                     (start - begin, occurrence_end - begin)
                     for start, occurrence_end in self.occurrences
                 ],
             ),
         )
-
-
-def _join_like(starts: Sequence[int], texts: Sequence[str]) -> str:
-    """Join texts with the spaces `join_with_offsets` put between their equal-length counterparts."""
-    pieces: list[str] = []
-    position = 0
-    for start, text in zip(starts, texts, strict=True):
-        pieces.append(" " * (start - position))
-        pieces.append(text)
-        position = start + len(text)
-    return "".join(pieces)
 
 
 def _runs(text: str, occurrences: Sequence[tuple[int, int]]) -> tuple[TextRun, ...]:
