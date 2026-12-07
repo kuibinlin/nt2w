@@ -15,7 +15,7 @@ A signed-in user types a word or phrase on the Search page, in English or Chines
 - **Literal matching (M4 slice 3):** trim the query; refuse an empty one; NFC and lower case applied to query and text by one SQL expression; `%`, `_` and `\` escaped, so that the query is only ever a substring (AC-12, AC-13, AC-15).
 - **Cross-segment matching (M4 slice 4):** occurrences are found in the joined transcript, rebuilt with WI-007's joining rule from the segments, and mapped back to the segments they touch; the link targets the first of them (AC-14).
 - **Results (M4 slice 5):** `GET /api/search`: videos grouped, newest publication first with a deterministic tie-breaker, cursor pages; per video, title, channel, publication, YouTube link, the number of matches, and the matching places in time order with highlighted text as runs of plain text; title and summary matches at video level (OD-20); filters by followed channel and by publication date range. The **Search page** (brief task T2), its states, at phone and desktop widths. The access rule of WI-018 inside the query, counts included (AC-18).
-- **Performance (M4 slice 6):** `pg_trgm` and trigram GIN indexes on the normalised transcript, title and summary; an index for the order of results; a statement timeout as the bound on short queries; query plans on a synthetic corpus, recorded below.
+- **Performance (M4 slice 6):** `pg_trgm` and trigram GIN indexes on the normalised transcript, title and summary; a statement timeout as the bound on short queries; query plans on a synthetic corpus, recorded below.
 - The playback link of FR-14 with the default lead-in of 3 seconds, as a function the Feed and Video details pages can reuse.
 
 ## Out of scope
@@ -42,7 +42,7 @@ A signed-in user types a word or phrase on the Search page, in English or Chines
 | C5 | Title and summary matches are video-level: no timestamp is invented | integration | A video whose title only matches has no transcript places |
 | C6 | A search that runs past the time limit stops and says so, without results | integration | A one-millisecond limit |
 | C7 | The filters narrow by followed channel and by publication date range; a channel the user does not follow gives no results | integration | Two channels, three dates |
-| C8 | Query plans use the trigram indexes for queries of three or more characters, and the order index for short frequent ones | manual (recorded) | `EXPLAIN (ANALYZE, BUFFERS)` on a synthetic corpus; evidence below |
+| C8 | Query plans can use the trigram indexes for searches of three characters or more; shorter ones are bounded by the time limit | integration + manual (recorded) | `test_query_plans.py` proves the indexes fit the query; `EXPLAIN (ANALYZE, BUFFERS)` on a synthetic library, evidence below |
 | C9 | The Search page: query and filters live in the address; loading, empty, error and success states; results usable at 320 px | component + end-to-end | Vitest for states and safe highlighting; Playwright at both widths with the axe check; screenshots |
 
 Failure cases to test: wrong user · bad or hostile input (wildcards, HTML, very long, empty) · a search that takes too long.
@@ -60,7 +60,7 @@ Failure cases to test: wrong user · bad or hostile input (wildcards, HTML, very
 - **Candidates in SQL, places in Python.** SQL finds the page of videos that match (transcript, title or summary), applies the access rule and the filters, orders and pages. Python then reads the segments of only those videos, rebuilds the joined text with `join_with_offsets` (the same code as `join_texts`), finds every occurrence, and maps each to the segments it touches. Counting happens only for videos already authorised.
 - **Highlights as runs.** The API returns text as a list of `{text, highlighted}` runs, so that the page renders plain text nodes and `<mark>`, and no offset has to survive the move from Python's code points to JavaScript's UTF-16.
 - **Stored normalised text.** The transcript and summary are long; normalising every candidate's text in every search was measured at seconds (Evidence). The database keeps `lower(normalize(x, NFC))` of each as a stored generated column (`videos.searchable_transcript`, `summaries.searchable_text`), with the trigram index on it. The writers do not change; titles are short and use an expression index.
-- **Short queries** cannot use trigrams. They are bounded by ordering on an index of publication time and stopping at one page, and by a statement timeout (a setting).
+- **Short queries** cannot use trigrams. They are bounded by a statement timeout (a setting, 5 s by default). An index on the order of results was tried and dropped: the measured plans never used it, because the matching videos are found first and then sorted.
 - **The playback link** is `videos/playback.py`, FR-14's function, reused by later pages.
 
 ## Steps

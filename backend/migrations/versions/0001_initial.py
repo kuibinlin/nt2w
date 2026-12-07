@@ -348,10 +348,9 @@ def upgrade() -> None:
         "ix_notification_destinations_user_id", "notification_destinations", ["user_id"]
     )
 
-    # search (WI-020): trigram indexes on each text as search compares it, and
-    # the order results are read in, declared in search/tables.py. Written as
-    # SQL for their operator class. pg_trgm is a trusted extension: the
-    # database's owner may create it.
+    # search (WI-020): trigram indexes on each text as search compares it,
+    # declared in search/tables.py. Written as SQL for their operator class.
+    # pg_trgm is a trusted extension: the database's owner may create it.
     op.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
     op.execute(
         "CREATE INDEX ix_videos_search_transcript ON videos "
@@ -364,10 +363,6 @@ def upgrade() -> None:
     op.execute(
         "CREATE INDEX ix_summaries_search_summary ON summaries "
         "USING gin (searchable_text gin_trgm_ops)"
-    )
-    op.execute(
-        "CREATE INDEX ix_videos_publication_order ON videos "
-        "((coalesce(published_at, timezone('UTC', publication_date::timestamp))) DESC, id DESC)"
     )
 
 
