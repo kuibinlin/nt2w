@@ -1,7 +1,8 @@
 """Give each HTTP request an ID, attach it to the request's log lines, and log one access line.
 
 The ID is returned in the X-Request-ID response header, so that a user's report
-of a failed request can be matched with its log lines.
+of a failed request can be matched with its log lines. An exception that
+nothing else handled is logged here, with the ID, and answered with a problem.
 """
 
 import re
@@ -11,6 +12,8 @@ import uuid
 import structlog
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from n2watch.core.problems import internal_error_response
 
 REQUEST_ID_HEADER = "X-Request-ID"
 
@@ -38,19 +41,26 @@ class RequestContextMiddleware:
             return
 
         request_id = request_id_from(Headers(scope=scope).get(REQUEST_ID_HEADER))
-        status_code = 500  # what the client gets if the application raises
+        status_code = 500
+        response_started = False
         started = time.perf_counter()
 
         async def send_with_request_id(message: Message) -> None:
-            nonlocal status_code
+            nonlocal status_code, response_started
             if message["type"] == "http.response.start":
                 status_code = message["status"]
+                response_started = True
                 MutableHeaders(scope=message).append(REQUEST_ID_HEADER, request_id)
             await send(message)
 
         with structlog.contextvars.bound_contextvars(request_id=request_id):
             try:
                 await self.app(scope, receive, send_with_request_id)
+            except Exception:  # the handler of last resort: log it, answer 500
+                logger.exception("unhandled error")
+                if response_started:
+                    raise  # too late to answer; the server closes the connection
+                await internal_error_response()(scope, receive, send_with_request_id)
             finally:
                 # The path without its query string, which can carry search text.
                 logger.info(

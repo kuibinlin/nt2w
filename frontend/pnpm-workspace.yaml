@@ -17,3 +17,6 @@ peerDependencyRules:
     eslint-plugin-import>eslint: "10"
     eslint-plugin-jsx-a11y>eslint: "10"
     eslint-plugin-react>eslint: "10"
+    # openapi-typescript 7.13 declares TypeScript 5; it only prints types, and its
+    # output type-checks under TypeScript 6 (WI-003).
+    openapi-typescript>typescript: "6"

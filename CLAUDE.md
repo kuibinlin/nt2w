@@ -104,10 +104,11 @@ Area rules load from `.claude/rules/` when files in that area are opened. These 
 Prerequisites: uv, fnm (with `fnm env --use-on-cd`), pnpm, Docker with `docker compose` v2, and jq (for the stack test). Versions: `docs/dependency-baseline.md`. Run everything from the repository root; `make help` lists the targets.
 
 - **After cloning, once:** `git config user.email <id>+<name>@users.noreply.github.com`, then `make install` (locked installs, `core.hooksPath` set to `.githooks`, and a `.env` with a random database password). The `commit-msg` hook rejects a message that is not one line, any co-author line, and an author address that is not a GitHub noreply one; the `pre-commit` hook runs `.pre-commit-config.yaml` (file hygiene, gitleaks, Ruff, Prettier) on the staged files.
-- **The check, before every commit:** `make check` (format check, lint with import boundaries, strict types, all tests). Separately: `make format-check`, `make lint`, `make types`, `make test`. `make format` formats everything.
+- **The check, before every commit:** `make check` (format check, lint with import boundaries, strict types, all tests, API types up to date). Separately: `make format-check`, `make lint`, `make types`, `make test`. `make format` formats everything.
 - **Tests:** `make test` runs backend unit and integration tests (PostgreSQL from Testcontainers, so Docker must be running) and frontend Vitest tests. One backend test: `cd backend && uv run pytest tests/unit/test_settings.py`. End to end: `make stack-test` (clean clone, install, stack up, checks, tear down).
 - **The stack:** `make up` (frontend on http://127.0.0.1:3000, health at `/api/health`), `make down`. The `migrate` job applies migrations before the API starts.
 - **Migrations:** one revision until a deployment's data must be kept (ADR-0004): edit `backend/migrations/versions/0001_initial.py`, then `make db-reset` (deletes the local database).
+- **API types:** after changing a route or schema, `make api-types` regenerates `frontend/src/shared/api/schema.ts` from the OpenAPI schema; `make check` fails while it is out of date.
 - **Reports:** `make criteria` lists acceptance criteria that no test names.
 - Screenshots: not yet (roadmap M1, slice 4).
 

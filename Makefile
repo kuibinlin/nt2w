@@ -17,7 +17,7 @@ FRONTEND := cd frontend && $(FNM) pnpm --silent
 export DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE ?= /var/run/docker.sock
 
-.PHONY: help install check format format-check lint types test up down db-reset stack-test criteria
+.PHONY: help install check format format-check lint types test api-types up down db-reset stack-test criteria
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-13s %s\n", $$1, $$2}'
@@ -31,7 +31,8 @@ install: ## Install locked dependencies, the git hooks and a local .env
 		echo "Created .env with a random database password."; \
 	fi
 
-check: format-check lint types test ## Format check, lint, types and tests: run before every commit
+check: format-check lint types test ## Format check, lint, types, tests and API types: run before every commit
+	scripts/api-types.sh --check
 
 format: ## Format everything
 	$(BACKEND) ruff format .
@@ -53,6 +54,9 @@ types: ## Strict type checks
 test: ## Unit and integration tests (needs Docker for PostgreSQL)
 	$(BACKEND) pytest
 	$(FRONTEND) test
+
+api-types: ## Regenerate the frontend's API types after changing the API
+	scripts/api-types.sh
 
 up: ## Build and start the stack; the frontend is on http://127.0.0.1:3000
 	docker compose up --build --detach --wait

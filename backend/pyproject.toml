@@ -66,6 +66,7 @@ name = "main imports features, features import core, core imports neither"
 type = "layers"
 containers = ["n2watch"]
 layers = [
+    "openapi",
     "main",
     "health",
     "core",

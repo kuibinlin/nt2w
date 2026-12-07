@@ -58,6 +58,7 @@ Pinned exactly in `frontend/package.json` (`save-exact`); the whole tree in `fro
 | typescript-eslint | 8.74.0 (dev) | `recommended-type-checked` and `stylistic-type-checked` | MIT | npm registry, 2026-12-07 | As above | |
 | prettier | 3.10.2 (dev) | Format | MIT | npm registry, 2026-12-07 | As above | |
 | prettier-plugin-tailwindcss | 0.8.1 (dev) | Class sorting | MIT | npm registry, 2026-12-07 | As above | Resolved by path in `prettier.config.mjs`, so the hooks can run Prettier from the repository root |
+| openapi-typescript | 7.13.0 (dev) | Frontend wire types generated from the API's OpenAPI schema (`scripts/api-types.sh`) | MIT | npm registry, 2026-12-08 (released 2026-02-11) | Generated `schema.ts` passes `tsc`; the drift check in `make check` fails on a stale file and passes once regenerated (WI-003) | Declares a TypeScript 5 peer; allowed for 6 in `pnpm-workspace.yaml`, since it only emits text |
 | vitest | 5.1.2 (dev) | Unit and component tests | MIT | npm registry, 2026-12-07 | As above | |
 
 ## Images

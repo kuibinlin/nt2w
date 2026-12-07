@@ -57,5 +57,11 @@ export default defineConfig([
     files: ["**/*.mjs"],
     extends: [typescriptEslint.configs.disableTypeChecked],
   },
-  globalIgnores([".next/**", "node_modules/**", "next-env.d.ts"]),
+  // Generated files: next-env.d.ts by Next.js, schema.ts by `make api-types`.
+  globalIgnores([
+    ".next/**",
+    "node_modules/**",
+    "next-env.d.ts",
+    "src/shared/api/schema.ts",
+  ]),
 ]);
