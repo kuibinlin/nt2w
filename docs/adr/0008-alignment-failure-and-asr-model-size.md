@@ -1,12 +1,12 @@
-# ADR-0008: An alignment failure fails the transcription at once, with no text-only transcript; Qwen3-ASR's size is a setting, 0.6B by default
+# ADR-0008: The transcription job downloads its own audio; an alignment failure fails it at once, with no text-only transcript; Qwen3-ASR's size is a setting, 0.6B by default
 
 - **Status:** Accepted under delegation, 2026-12-08 — owner to confirm
 - **Date:** 2026-12-08
 - **Decided by:** owner (delegated to the agent's judgement in the WI-014 session)
-- **Closes:** OD-14; OD-03 for the default only (the benchmark FR-09 asks for is still to run, M3 slice 7, on the OD-01 host)
-- **Spec sections affected:** FR-09, §13 AC-23, §16, §17.5, §19.5, §19.10, §19.11
+- **Closes:** OD-14; OD-35 (decided by the coordinating session under the owner's delegation); OD-03 for the default only (the benchmark FR-09 asks for is still to run, M3 slice 7, on the OD-01 host)
+- **Spec sections affected:** FR-07, FR-09, §13 AC-23, §16, §17.3, §17.5, §18.3, §19.5, §19.9, §19.10, §19.11
 
-Two decisions the transcription worker (WI-014) needs, recorded together. Part 1 is the alignment failure; part 2 the model size.
+Three decisions the transcription worker (WI-014) needs, recorded together: part 1 the alignment failure, part 2 the model size, part 3 where the download runs.
 
 ## Part 1: alignment failure (OD-14)
 
@@ -69,3 +69,29 @@ FR-09 and §17.5 ask that Qwen3-ASR 0.6B and 1.7B be evaluated against the hardw
 ### How we will know it was wrong
 
 The M3 slice 7 evaluation shows 0.6B clearly worse than 1.7B in English or Mandarin on representative videos, or the chosen host has the memory and speed to run 1.7B within the throughput target.
+
+## Part 3: the download runs inside the transcription job (OD-35)
+
+### Context
+
+Sections 17.3 and 18.3 list a separate download queue and worker. FR-07 and §19.9 give each job its own folder, removed when the job ends, and §19.10 passes no audio between containers. A download job's audio would therefore be gone before a transcription job could read it. WI-011 built the download stage as a block (`downloaded_audio`) inside which the caller uses the audio, as Dongle's transcribe handler does.
+
+### Options considered
+
+| Option | For | Against |
+|---|---|---|
+| One job, `process_video`, downloads and transcribes in one worker process (chosen) | No audio crosses jobs or containers; the folder lives exactly as long as the job; a failed or stopped attempt leaves nothing behind; proven shape in Dongle | A download waits for the transcription worker's capacity; a retried transcription downloads again |
+| A download job, then a transcription job, sharing a volume | Downloads scale apart from the GPU; a transcription retry reuses the audio | Audio outlives its job, needs its own retention and clean-up, and a shared volume between containers (§17.1) |
+
+### Decision
+
+The job that transcribes a video, stage `process_video`, also downloads its audio, inside the same attempt and worker process. Its message carries the job ID; the job identifies the video (`videos.id`), whose YouTube ID the worker reads from the `videos` table. A refused download (private, members only, too long and the like) fails the job at once; a transient one is retried. The summary is chained after it (M3 slice 7). Decided by the coordinating session under the owner's delegation, 2026-12-08; owner to confirm.
+
+### Consequences
+
+- No separate download queue or worker container; §17.3's stream per stage becomes one stream for `process_video`, then summary and notification streams.
+- A video that will be available later (a live stream) should wait without spending attempts; the queue has no such outcome yet (M3 slice 7).
+
+### How we will know it was wrong
+
+Downloads, not inference, hold the transcription worker most of the time, or retried transcriptions spend noticeable time downloading the same audio again.
