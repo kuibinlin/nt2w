@@ -598,7 +598,7 @@ This section supersedes earlier generic version recommendations. Latest stable u
 | uv | 0.13.13 | Pin developer and CI tool version | https://github.com/astral-sh/uv/releases |
 | Node.js | 26.14.0 LTS | Latest LTS baseline; 24.23.0 LTS fallback if required | https://nodejs.org/en/blog/release |
 | fnm | 1.39.0 | Host developer Node version manager; pin via documented setup | https://github.com/Schniz/fnm/releases |
-| pnpm | 12.27.0 | Candidate exact packageManager pin; validate Node engines and registry dist-tag | https://github.com/pnpm/pnpm/releases |
+| pnpm | 12.26.0 | Exact `packageManager` pin. The earlier figure, 12.27.0, is not on the npm registry; 12.26.0 was its latest on 2026-12-07 (WI-001) | https://github.com/pnpm/pnpm/releases |
 | Next.js | 16.5.0 | Stable release only; verify patched version and React peer dependencies | https://github.com/vercel/next.js/releases/latest |
 | PostgreSQL | 19.0 latest; 18.7 supported alternative | Prefer 19.0 for new deployment if migration/driver/backup tests pass; otherwise 18.7 | https://www.postgresql.org/support/versioning/ |
 | Redis Open Source | 8.12.1 | Candidate stable Redis 8 pin; AGPLv3 option; private broker service | https://github.com/redis/redis/releases/latest |
@@ -648,7 +648,7 @@ n2watch/
     pyproject.toml
     uv.lock
     .python-version
-  web/                  # Next.js application
+  frontend/             # Next.js application (named web/ before ADR-0003)
     package.json
     pnpm-lock.yaml
     .node-version
@@ -670,15 +670,15 @@ cd ../asr
 uv python install 3.12.16
 uv python pin 3.12.16
 uv sync --locked
-cd ../web
+cd ../frontend
 fnm install 26.14.0
 fnm use 26.14.0
-# Commit 26.14.0 in web/.node-version
-npm install --global pnpm@12.27.0
+# Commit 26.14.0 in frontend/.node-version
+npm install --global pnpm@12.26.0
 pnpm install --frozen-lockfile
 ```
 
-These commands assume the developer has already created manifests and lockfiles. During initial scaffolding, resolve with `uv lock` and `pnpm install`, then commit the lockfiles. Set `packageManager` in package.json to `pnpm@12.27.0` (or the validated replacement) and enforce compatible Node engines. Configure fnm shell integration with `fnm env --use-on-cd` according to the shell. CI must verify `uv --version`, `python --version`, `node --version`, `pnpm --version` against the approved baseline. Production Python installations use `uv sync --locked --no-dev`; frontend builds install locked build dependencies and copy only required runtime output. Keep separate locks for the ASR and application services because of ML dependency constraints.
+These commands assume the developer has already created manifests and lockfiles. During initial scaffolding, resolve with `uv lock` and `pnpm install`, then commit the lockfiles. Set `packageManager` in package.json to `pnpm@12.26.0` (or the validated replacement) and enforce compatible Node engines. Configure fnm shell integration with `fnm env --use-on-cd` according to the shell. CI must verify `uv --version`, `python --version`, `node --version`, `pnpm --version` against the approved baseline. Production Python installations use `uv sync --locked --no-dev`; frontend builds install locked build dependencies and copy only required runtime output. Keep separate locks for the ASR and application services because of ML dependency constraints.
 
 ### 18.3 Redis and Taskiq operating requirements
 
@@ -879,6 +879,7 @@ Dongle's pipeline tests run without models, YouTube or a database, using fake mo
 
 ## 20. Revision history and unresolved approvals
 
+- v0.5, revised 2026-12-07 (WI-001): The Next.js application's folder is `frontend/`, not `web/` (owner's decision, ADR-0003; section 18.2). The pnpm pin is corrected to 12.26.0, the registry's latest; 12.27.0 does not exist (sections 18 and 18.2). No requirement changes.
 - v0.5, revised 2026-12-07 (owner decisions): ASR loading route decided as transformers-native (ADR-0001; sections 16, 18.1, 18.4, 19.10). API conventions decided (ADR-0002; section 11). Add the Maintainability and Interface requirements to section 12, the N2Watch link in notifications to FR-16, and AC-32 and AC-33. Section 16 notes the proposed defaults the owner confirmed. The technology stack is unchanged.
 - v0.5, revised 2026-12-07: Add section 19, lessons from the Dongle reference implementation for download, chunking, recognition, forced alignment, segment building and transcription workers. Update FR-07, FR-09, FR-10, the data model, sections 16, 17.5, 17.9 and 18, and add AC-25 to AC-31. The technology stack is unchanged. New open decision: ASR loading route (`qwen-asr` package or transformers-native).
 - v0.5: Preserve all v0.4 product requirements, switch broker preference to Redis Open Source 8, add uv/fnm/pnpm setup, dated release baseline, separate ASR runtime and production pinning/security gates, and modern yt-dlp runtime dependencies.
