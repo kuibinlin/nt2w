@@ -297,7 +297,7 @@ This schema is a developer starting point, not final migration DDL. PostgreSQL i
 | transcript_segments | id, video_id, segment_index, start_ms, end_ms, text, tokens (JSONB, proposed) | Unique video/index; validate timing; shared; tokens are read with the segment, never queried on their own |
 | summaries | id, video_id, language, configuration_key, summary_text, status, created_at | Unique video/language/configuration key |
 | schedules | id, user_id, schedule_spec, enabled, next_run_at | User-owned; timezone semantics documented |
-| notification_settings | id, user_id, platform, encrypted_config, enabled | User-owned destinations |
+| notification_destinations | id, user_id, platform, name, encrypted_credentials, credential_hint, enabled, created_at | User-owned destinations; credentials encrypted with a key held outside the database, the hint shows only their last characters (section 17.7) |
 | notification_deliveries | id, user_id, video_id, destination_id, summary_id, status, attempts, sent_at, last_error | Unique user/video/destination for default one-message policy; decide variant resend policy explicitly |
 | processing_jobs | id, job_key, video_id, stage, status, attempts, fencing_token, available_at, claimed_at, heartbeat_at, lease_expires_at, finished_at, last_error, created_at | One active job per key (partial unique index over queued, running and retry_wait); the fencing token increases with every claim (ADR-0005). video_id is added with the first stage that has a video |
 | sync_history | id, user_id, channel_id, trigger_type, window_start, window_end, status, started_at, completed_at, discovered_count, last_error | Per-user or system run records; parent run/grouping may be added |
@@ -313,10 +313,10 @@ erDiagram
     VIDEOS ||--o{ SUMMARIES : has
     VIDEOS ||--o{ PROCESSING_JOBS : processed_by
     USERS ||--o{ SCHEDULES : configures
-    USERS ||--o{ NOTIFICATION_SETTINGS : owns
+    USERS ||--o{ NOTIFICATION_DESTINATIONS : owns
     USERS ||--o{ NOTIFICATION_DELIVERIES : receives
     VIDEOS ||--o{ NOTIFICATION_DELIVERIES : concerns
-    NOTIFICATION_SETTINGS ||--o{ NOTIFICATION_DELIVERIES : destination
+    NOTIFICATION_DESTINATIONS ||--o{ NOTIFICATION_DELIVERIES : destination
 ```
 
 Persistent content should remain limited to channel/video metadata, transcripts and summaries, plus operational/account data needed for the multi-user features. No permanent audio/video library or vector database.
@@ -880,7 +880,7 @@ Dongle's pipeline tests run without models, YouTube or a database, using fake mo
 
 ## 20. Revision history and unresolved approvals
 
-- v0.5, revised 2026-12-08 (WI-016): OD-21 decided under the owner's delegation (ADR-0012): notifications are sent through native HTTPS adapters on httpx, not Apprise (sections 2, 17.7 and 18). No requirement changes.
+- v0.5, revised 2026-12-08 (WI-016): OD-21 decided under the owner's delegation (ADR-0012): notifications are sent through native HTTPS adapters on httpx, not Apprise (sections 2, 17.7 and 18). Section 10's `notification_settings` becomes `notification_destinations`, with a name, a credential hint and a creation time, as built. No requirement changes.
 - v0.5, revised 2026-12-08 (WI-011): OD-15 decided under the owner's delegation (ADR-0007; section 16). Section 19.8 records N2Watch's own FFmpeg conversion to 16 kHz mono WAV, the overall download deadline, a folder per attempt inside the job's folder and the yt-dlp wordings for rate limits and upcoming streams; section 19.9 records that N2Watch keeps no audio for debugging and sweeps abandoned folders. No requirement changes.
 - v0.5, revised 2026-12-08 (WI-008): The data model's `outbox_events` holds one row per job (job ID, available and published times) instead of a separate event key, payload and status, and `processing_jobs` lists the fencing token and the heartbeat, finish and creation times the queue gate uses (section 10; ADR-0005, which also settles the retry, backoff, lease and redelivery numbers of OD-11). The queue stack of section 17.3 passed its reliability gate and OD-05 is confirmed under the owner's delegation. No requirement changes.
 - v0.5, revised 2026-12-08 (WI-003): API paths carry no version segment; the `/api/v1/` paths in section 11 are illustrative. No requirement changes.
