@@ -21,3 +21,7 @@ node_modules/
 .next/
 next-env.d.ts
 *.tsbuildinfo
+
+# Browser test output and screenshots (make browser-test, make screenshots).
+frontend/test-results/
+frontend/screenshots/

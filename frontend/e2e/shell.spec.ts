@@ -1,0 +1,223 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+// The page shell in a real browser, at phone and desktop widths (WI-004).
+
+function mainNavigation(page: Page) {
+  return page.getByRole("navigation", { name: "Main" });
+}
+
+async function box(locator: Locator) {
+  const bounds = await locator.boundingBox();
+  if (bounds === null) throw new Error(`${locator.toString()} is not visible`);
+  return bounds;
+}
+
+async function computedStyle(locator: Locator, property: string) {
+  return locator.evaluate(
+    (element, name) => getComputedStyle(element).getPropertyValue(name),
+    property,
+  );
+}
+
+test("C1: the navigation and the account menu offer the same items at both widths", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  await expect(mainNavigation(page).getByRole("listitem")).toHaveText([
+    "Feed",
+    "Search",
+    "Channels",
+    "Account",
+  ]);
+  await expect(
+    mainNavigation(page).getByRole("link", { name: "Feed" }),
+  ).toHaveAttribute("aria-current", "page");
+
+  await page.getByRole("button", { name: "Account" }).click();
+  const items = page.getByRole("menu").getByRole("menuitem");
+  await expect(items).toHaveText([
+    "Schedule",
+    "Notifications",
+    "Settings",
+    "Admin",
+  ]);
+  await expect(items.first()).toHaveAttribute("href", "/schedule");
+});
+
+test("C2: on a phone the navigation is a bottom bar of 44 px targets that hides no content", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "phone layout");
+  await page.goto("/");
+
+  const viewportHeight = page.viewportSize()?.height ?? 0;
+  const bar = await box(mainNavigation(page));
+  expect(bar.y + bar.height).toBe(viewportHeight);
+
+  const targets = mainNavigation(page).locator("a, button");
+  await expect(targets).toHaveCount(4);
+  for (const target of await targets.all()) {
+    expect((await box(target)).height).toBeGreaterThanOrEqual(44);
+  }
+
+  // Scrolled to the end, the last piece of content sits above the bar.
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const lastContent = page.locator("main > *").last();
+  const last = await box(lastContent);
+  expect(last.y + last.height).toBeLessThanOrEqual(
+    (await box(mainNavigation(page))).y,
+  );
+});
+
+test("C2: on a desktop the navigation is a full-height sidebar beside the content", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "desktop layout");
+  await page.goto("/");
+
+  const sidebar = await box(mainNavigation(page));
+  const content = await box(page.getByRole("main"));
+  expect(sidebar.x).toBe(0);
+  expect(sidebar.height).toBe(page.viewportSize()?.height);
+  expect(content.x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width);
+});
+
+test("C3: the colours follow the system's light or dark setting", async ({
+  page,
+}) => {
+  // Contrast in each scheme is axe's job (accessibility.spec.ts); this checks
+  // that the scheme is followed at all. Colours are compared, not spelled out:
+  // the build rewrites the OKLCH tokens into another colour space.
+  const body = page.locator("body");
+  const colours = async () => [
+    await computedStyle(body, "background-color"),
+    await computedStyle(body, "color"),
+  ];
+
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  const [lightBackground, lightText] = await colours();
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  const [darkBackground, darkText] = await colours();
+
+  expect(darkBackground).not.toBe(lightBackground);
+  expect(darkText).not.toBe(lightText);
+});
+
+test("C4: reading text is English-tagged by default, 16 px, about 65 characters wide, and taller for Chinese", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+
+  const english = page.locator('.text-reading p[lang="en"]');
+  const chinese = page.locator('.text-reading p[lang="zh-Hans"]');
+
+  const fontSize = parseFloat(await computedStyle(english, "font-size"));
+  expect(fontSize).toBeGreaterThanOrEqual(16);
+
+  const sixtyFiveCharacters = await english.evaluate((paragraph) => {
+    const probe = document.createElement("span");
+    probe.textContent = "0".repeat(65);
+    paragraph.append(probe);
+    const width = probe.getBoundingClientRect().width;
+    probe.remove();
+    return width;
+  });
+  // "About": the ch unit and a run of zeros differ by a few pixels in Chromium.
+  expect((await box(english)).width).toBeLessThanOrEqual(
+    sixtyFiveCharacters * 1.02,
+  );
+
+  const englishLeading =
+    parseFloat(await computedStyle(english, "line-height")) / fontSize;
+  const chineseLeading =
+    parseFloat(await computedStyle(chinese, "line-height")) /
+    parseFloat(await computedStyle(chinese, "font-size"));
+  expect(englishLeading).toBeGreaterThanOrEqual(1.5);
+  expect(chineseLeading).toBeGreaterThan(englishLeading);
+  expect(await computedStyle(chinese, "font-family")).toContain("PingFang SC");
+});
+
+test("C7: the keyboard reaches the skip link, every navigation item and the account menu, with a visible focus", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  await page.keyboard.press("Tab");
+  const skipLink = page.getByRole("link", { name: "Skip to content" });
+  await expect(skipLink).toBeFocused();
+  expect((await box(skipLink)).width).toBeGreaterThan(24);
+
+  for (const name of ["Feed", "Search", "Channels"]) {
+    await page.keyboard.press("Tab");
+    const link = mainNavigation(page).getByRole("link", { name });
+    await expect(link).toBeFocused();
+    expect(await computedStyle(link, "outline-style")).toBe("solid");
+    expect(await computedStyle(link, "outline-width")).toBe("2px");
+  }
+  await page.keyboard.press("Tab");
+  const account = page.getByRole("button", { name: "Account" });
+  await expect(account).toBeFocused();
+  expect(await computedStyle(account, "outline-style")).toBe("solid");
+
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Schedule" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  const notifications = page.getByRole("menuitem", { name: "Notifications" });
+  await expect(notifications).toBeFocused();
+  expect(await computedStyle(notifications, "outline-style")).toBe("solid");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(account).toBeFocused();
+});
+
+test("C7: the skip link moves the keyboard past the navigation to the content", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: "Follow a channel" }),
+  ).toBeFocused();
+});
+
+test("C8: nothing scrolls sideways at 320 px", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "narrowest phone");
+  await page.setViewportSize({ width: 320, height: 640 });
+
+  for (const path of ["/", "/channels"]) {
+    await page.goto(path);
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow, path).toBe(0);
+  }
+});
+
+test("C9: animations are switched off when reduced motion is asked for", async ({
+  page,
+}) => {
+  async function menuAnimationSeconds() {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Account" }).click();
+    return parseFloat(
+      await computedStyle(page.getByRole("menu"), "animation-duration"),
+    );
+  }
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  expect(await menuAnimationSeconds()).toBeGreaterThan(0.05);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await menuAnimationSeconds()).toBeLessThan(0.001);
+});
