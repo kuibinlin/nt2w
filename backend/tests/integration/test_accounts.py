@@ -169,6 +169,8 @@ def test_signing_in_sets_a_strict_session_cookie_and_reveals_the_user(
         "username": "root",
         "email": "root@example.org",
         "role": "admin",
+        "must_change_password": False,
+        "waiting_accounts": 0,
     }
 
 

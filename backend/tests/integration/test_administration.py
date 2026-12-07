@@ -5,15 +5,21 @@ drives the real application against a migrated PostgreSQL database, with two
 or more people signed in at once, each holding their own session token.
 """
 
+import asyncio
+import uuid
 from collections.abc import Iterator
 from http import HTTPStatus
 
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from n2watch.accounts import administration
+from n2watch.accounts.administration import StatusChange
 from n2watch.accounts.sessions import SESSION_COOKIE
-from n2watch.accounts.tables import UserRole, UserStatus
+from n2watch.accounts.tables import User, UserRole, UserStatus
+from n2watch.core.database import create_database_engine
 from n2watch.core.settings import Settings
 from tests.conftest import CapturedLogs
 from tests.integration.accounts_support import (
@@ -313,6 +319,42 @@ def test_with_another_active_administrator_one_can_be_demoted_or_suspended(
         ("root", "user", "suspended"),
         ("second", "admin", "active"),
     ]
+
+
+def test_two_administrators_suspending_each_other_at_once_leave_one_active(
+    settings: Settings,
+) -> None:
+    create_administrator(settings)
+    add_user(settings, "second", role=UserRole.ADMIN)
+    root_id, second_id = (uuid.UUID(account_id(settings, name)) for name in ("root", "second"))
+
+    async def suspend(engine: AsyncEngine, actor_id: uuid.UUID, target_id: uuid.UUID) -> str:
+        async with AsyncSession(engine, expire_on_commit=False) as session:
+            async with session.begin():
+                actor = await session.get_one(User, actor_id)
+            try:
+                await administration.change_status(session, actor, target_id, StatusChange.SUSPEND)
+            except administration.LastAdministrator:
+                return "refused"
+            return "suspended"
+
+    async def both_at_once() -> list[str]:
+        engine = create_database_engine(settings)
+        try:
+            return list(
+                await asyncio.gather(
+                    suspend(engine, root_id, second_id), suspend(engine, second_id, root_id)
+                )
+            )
+        finally:
+            await engine.dispose()
+
+    outcomes = asyncio.run(both_at_once())
+
+    assert sorted(outcomes) == ["refused", "suspended"]
+    assert run_sql(
+        settings, "SELECT count(*) FROM users WHERE role = 'admin' AND status = 'active'"
+    ) == [(1,)]
 
 
 def test_a_role_change_takes_effect_on_the_next_request(
@@ -620,7 +662,7 @@ def test_every_administrative_action_writes_one_audit_event(
         "FROM audit_events "
         "JOIN users actor ON actor.id = actor_user_id "
         "JOIN users target ON target.id = target_id "
-        "ORDER BY created_at, audit_events.ctid",
+        "ORDER BY audit_events.created_at",
     )
     assert [event[:3] for event in events] == [
         ("root", "account_created", "carol"),
@@ -631,7 +673,7 @@ def test_every_administrative_action_writes_one_audit_event(
         ("root", "role_changed", "alice"),
         ("root", "password_reset", "alice"),
     ]
-    assert '"admin"' in events[5][3]
+    assert events[5][3] == '{"role": "admin"}'
 
 
 def test_a_password_change_is_audited_as_its_owner(settings: Settings, client: TestClient) -> None:
