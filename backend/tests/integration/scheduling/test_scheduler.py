@@ -15,10 +15,11 @@ from sqlalchemy import func, select, update
 from n2watch.accounts.tables import User, UserStatus
 from n2watch.channels.tables import Subscription, SyncRun, SyncStatus, SyncTrigger
 from n2watch.core.settings import JobSettings
-from n2watch.discovery.sources import SourceUnavailable
+from n2watch.discovery.sources import SourceUnavailable, TooManyUploads, UploadList
 from n2watch.discovery.windows import scheduled_window
 from n2watch.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
 from n2watch.scheduling.check_times import next_check
+from n2watch.scheduling.schedules import get_schedule, save_schedule
 from n2watch.scheduling.tables import Schedule
 from n2watch.scheduling.tick import run_tick
 from n2watch.videos.tables import PublicationPrecision, TranscriptStatus, Video
@@ -212,7 +213,7 @@ async def test_ac05_a_run_whose_job_failed_does_not_block_the_next_check(
 # C3: who is checked.
 
 
-async def test_c3_only_enabled_first_synced_subscriptions_of_active_users_with_due_schedules_are_checked(
+async def test_c3_only_enabled_subscriptions_of_active_users_with_due_schedules_are_checked(
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
     channel_id = await add_channel(sessions, CHANNEL)
@@ -232,14 +233,18 @@ async def test_c3_only_enabled_first_synced_subscriptions_of_active_users_with_d
     suspended, _ = await a_user_due_now(sessions, "suspended", channel_id, yesterday)
     await set_status(sessions, suspended, UserStatus.SUSPENDED)
     paused_schedule, _ = await a_user_due_now(sessions, "paused", channel_id, yesterday)
-    await set_schedule(sessions, paused_schedule, None, enabled=False)
+    # Paused, though its next check is past: the pause alone keeps it from running.
+    await set_schedule(sessions, paused_schedule, now - timedelta(minutes=1), enabled=False)
     not_due, _ = await a_user_due_now(sessions, "later", channel_id, yesterday)
     await set_schedule(sessions, not_due, now + timedelta(hours=1))
 
     assert await tick(sessions, job_settings) == 3  # checked, unsynced and suspended were due
 
     assert [run.channel_id for run in await runs_of(sessions, checked)] == [channel_id]
-    for user_id in (not_synced_yet, suspended, paused_schedule, not_due):
+    # A subscription with no first sync done has its first sync started again.
+    [first_sync] = await requests_of(sessions, not_synced_yet)
+    assert first_sync.trigger_type == SyncTrigger.INITIAL
+    for user_id in (suspended, paused_schedule, not_due):
         assert await runs_of(sessions, user_id) == []
         assert await requests_of(sessions, user_id) == []
 
@@ -289,14 +294,17 @@ async def test_c3_a_user_who_follows_a_channel_gets_the_default_schedule_written
 # C4: coalescing.
 
 
-async def test_c4_users_due_together_on_one_channel_share_one_job_and_each_run_keeps_its_window(
+async def test_c4_users_due_together_on_one_channel_share_one_job_and_each_marks_its_own_watermark(
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
     channel_id = await add_channel(sessions, CHANNEL)
     now = await database_now(sessions)
-    long_ago, recently = now - timedelta(days=6), now - timedelta(hours=2)
-    first, first_subscription = await a_user_due_now(sessions, "first", channel_id, long_ago)
-    second, second_subscription = await a_user_due_now(sessions, "second", channel_id, recently)
+    first, first_subscription = await a_user_due_now(
+        sessions, "first", channel_id, now - timedelta(hours=2)
+    )
+    second, second_subscription = await a_user_due_now(
+        sessions, "second", channel_id, now - timedelta(hours=7)
+    )
 
     await tick(sessions, job_settings)
 
@@ -305,27 +313,59 @@ async def test_c4_users_due_together_on_one_channel_share_one_job_and_each_run_k
     assert first_run.job_id == second_run.job_id
     assert len(await discovery_jobs(sessions)) == 1
     assert first_run.request_id != second_run.request_id  # each user's own request
-    assert first_run.window_start == long_ago
-    assert (second_run.window_start, second_run.window_end) == (
-        scheduled_window(recently, second_run.started_at, SINGAPORE, job_settings.sync_max_days)[
-            0
-        ].start,
-        second_run.started_at,
-    )
+    lookback = scheduled_window(now, first_run.started_at, SINGAPORE, job_settings.sync_max_days)[0]
+    for run in (first_run, second_run):
+        assert (run.window_start, run.window_end) == (lookback.start, run.started_at)
 
-    only_in_first_window = upload("olderupload", now - timedelta(days=5))
-    in_both = upload("newerupload", now - timedelta(hours=1))
-    source = FakeSource([only_in_first_window, in_both])
+    source = FakeSource([upload("newupload01", now - timedelta(hours=1))])
     await run_discovery(sessions, job_settings, first_run.job_id, source)
 
-    assert source.asked == [long_ago]  # YouTube asked once, for the span of both windows
-    first_done = await load(sessions, SyncRun, first_run.id)
-    second_done = await load(sessions, SyncRun, second_run.id)
-    assert (first_done.status, first_done.discovered_count) == (SyncStatus.SUCCEEDED, 2)
-    assert (second_done.status, second_done.discovered_count) == (SyncStatus.SUCCEEDED, 1)
+    assert len(source.asked) == 1  # YouTube asked once for both users
+    for run_id in (first_run.id, second_run.id):
+        done = await load(sessions, SyncRun, run_id)
+        assert (done.status, done.discovered_count) == (SyncStatus.SUCCEEDED, 1)
     for subscription_id in (first_subscription, second_subscription):
         subscription = await load(sessions, Subscription, subscription_id)
         assert subscription.last_successful_discovery_at == first_run.started_at
+
+
+async def test_c4_a_catch_up_has_a_job_of_its_own_and_its_failure_fails_no_one_else(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    channel_id = await add_channel(sessions, CHANNEL)
+    now = await database_now(sessions)
+    long_ago = now - timedelta(days=job_settings.sync_max_days)
+    on_time, on_time_subscription = await a_user_due_now(
+        sessions, "ontime", channel_id, now - timedelta(hours=2)
+    )
+    returning, returning_subscription = await a_user_due_now(
+        sessions, "returning", channel_id, long_ago
+    )
+
+    await tick(sessions, job_settings)
+
+    [on_time_run] = await runs_of(sessions, on_time)
+    [catch_up_run] = await runs_of(sessions, returning)
+    assert on_time_run.job_id != catch_up_run.job_id
+    assert len(await discovery_jobs(sessions)) == 2
+    async with sessions.begin() as session:
+        await session.execute(
+            update(ProcessingJob).where(ProcessingJob.id == catch_up_run.job_id).values(attempts=2)
+        )
+    await run_discovery(
+        sessions,
+        job_settings,
+        catch_up_run.job_id,
+        FakeSource([], SourceUnavailable("yt-dlp: too many uploads")),
+    )
+    await run_discovery(sessions, job_settings, on_time_run.job_id, FakeSource([]))
+
+    assert (await load(sessions, SyncRun, catch_up_run.id)).status == SyncStatus.FAILED
+    assert (await load(sessions, SyncRun, on_time_run.id)).status == SyncStatus.SUCCEEDED
+    returning_after = await load(sessions, Subscription, returning_subscription)
+    assert returning_after.last_successful_discovery_at == long_ago
+    on_time_after = await load(sessions, Subscription, on_time_subscription)
+    assert on_time_after.last_successful_discovery_at == on_time_run.started_at
 
 
 async def test_c4_a_subscription_paused_before_the_shared_job_runs_is_cancelled_alone(
@@ -451,3 +491,168 @@ async def process_video_jobs(sessions: Sessions) -> list[str]:
                 .where(ProcessingJob.stage == JobStage.PROCESS_VIDEO)
             )
         )
+
+
+async def test_c3_a_first_sync_that_failed_is_started_again_once_at_the_next_check(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    channel_id = await add_channel(sessions, CHANNEL)
+    now = await database_now(sessions)
+    user_id, subscription_id = await a_user_due_now(sessions, "first", channel_id, now)
+    async with sessions.begin() as session:
+        await session.execute(
+            update(Subscription)
+            .where(Subscription.id == subscription_id)
+            .values(last_successful_discovery_at=None, initial_sync_completed_at=None)
+        )
+
+    await tick(sessions, job_settings)
+    await set_schedule(sessions, user_id, await database_now(sessions) - timedelta(minutes=1))
+    await tick(sessions, job_settings)  # due again while the restarted first sync waits
+
+    [request] = await requests_of(sessions, user_id)
+    assert request.trigger_type == SyncTrigger.INITIAL
+    [run] = await runs_of(sessions, user_id)
+    await run_discovery(sessions, job_settings, run.job_id, FakeSource([]))
+    synced = await load(sessions, Subscription, subscription_id)
+    assert synced.initial_sync_completed_at is not None
+    assert synced.last_successful_discovery_at == run.window_end
+
+
+# C3: a catch-up too long to list.
+
+
+class ListsOnlyRecentUploads:
+    """A channel so busy that a source refuses to list more than the last few days of it."""
+
+    def __init__(self, listable_since: datetime) -> None:
+        self.listable_since = listable_since
+        self.asked: list[datetime] = []
+
+    async def uploads_since(self, youtube_channel_id: str, since: datetime) -> UploadList:
+        self.asked.append(since)
+        if since < self.listable_since:
+            raise TooManyUploads(f"more than 200 uploads since {since}")
+        return UploadList([upload("recentvideo", self.listable_since)], complete=True)
+
+
+async def test_c3_a_catch_up_too_long_to_list_checks_the_usual_dates_and_says_it_was_shortened(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    channel_id = await add_channel(sessions, CHANNEL)
+    now = await database_now(sessions)
+    user_id, subscription_id = await a_user_due_now(
+        sessions, "first", channel_id, now - timedelta(days=20)
+    )
+    await tick(sessions, job_settings)
+    [run] = await runs_of(sessions, user_id)
+    lookback = scheduled_window(
+        run.started_at, run.started_at, SINGAPORE, job_settings.sync_max_days
+    )[0]
+    source = ListsOnlyRecentUploads(listable_since=lookback.start)
+
+    await run_discovery(sessions, job_settings, run.job_id, source)
+
+    assert source.asked == [run.window_start, lookback.start]
+    done = await load(sessions, SyncRun, run.id)
+    assert (done.status, done.discovered_count) == (SyncStatus.SUCCEEDED, 1)
+    assert (done.window_start, done.window_shortened) == (lookback.start, True)
+    subscription = await load(sessions, Subscription, subscription_id)
+    assert subscription.last_successful_discovery_at == run.window_end
+
+
+class PausedWhileAsked(FakeSource):
+    """YouTube does not answer, and meanwhile the user pauses the subscription."""
+
+    def __init__(self, sessions: Sessions, subscription_id: uuid.UUID) -> None:
+        super().__init__([], SourceUnavailable("feed: timed out"))
+        self.sessions = sessions
+        self.subscription_id = subscription_id
+
+    async def uploads_since(self, youtube_channel_id: str, since: datetime) -> UploadList:
+        async with self.sessions.begin() as session:
+            await session.execute(
+                update(Subscription)
+                .where(Subscription.id == self.subscription_id)
+                .values(enabled=False)
+            )
+        return await super().uploads_since(youtube_channel_id, since)
+
+
+async def test_c5_a_run_paused_before_its_job_failed_for_good_is_cancelled_not_failed(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    channel_id = await add_channel(sessions, CHANNEL)
+    now = await database_now(sessions)
+    user_id, subscription_id = await a_user_due_now(
+        sessions, "first", channel_id, now - timedelta(days=1)
+    )
+    await tick(sessions, job_settings)
+    [run] = await runs_of(sessions, user_id)
+    async with sessions.begin() as session:
+        await session.execute(
+            update(ProcessingJob).where(ProcessingJob.id == run.job_id).values(attempts=2)
+        )
+    await run_discovery(
+        sessions, job_settings, run.job_id, PausedWhileAsked(sessions, subscription_id)
+    )
+
+    assert (await load(sessions, SyncRun, run.id)).status == SyncStatus.CANCELLED
+
+
+# C10: the default schedule, and how soon a saved one may check.
+
+
+async def test_c10_a_default_the_scheduler_wrote_down_stays_the_default_and_follows_the_operator(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    channel_id = await add_channel(sessions, CHANNEL)
+    now = await database_now(sessions)
+    user_id = await add_user(sessions, "follower")
+    await add_subscription(sessions, user_id, channel_id, now - timedelta(hours=1))
+    await tick(sessions, job_settings)
+    assert (await schedule_of(sessions, user_id)).is_default
+
+    async with sessions() as session:
+        shown = await get_schedule(session, job_settings, user_id)
+    assert (shown.is_default, shown.check_times) == (True, [time(8), time(12), time(20)])
+
+    changed = job_settings.model_copy(update={"schedule_default_times": [time(9, 30)]})
+    async with sessions() as session:
+        shown = await get_schedule(session, changed, user_id)
+    assert (shown.is_default, shown.check_times) == (True, [time(9, 30)])
+    async with sessions.begin() as session:
+        await session.execute(
+            update(Schedule)
+            .where(Schedule.user_id == user_id)
+            .values(next_run_at=now - timedelta(minutes=1))
+        )
+    await tick(sessions, changed)
+    written = await schedule_of(sessions, user_id)
+    assert written.check_times == [time(9, 30)]
+    assert written.next_run_at is not None
+    assert written.next_run_at.astimezone(SINGAPORE).time() == time(9, 30)
+
+
+async def test_c10_saving_again_and_again_does_not_check_sooner_than_the_minimum_after_the_last_check(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    channel_id = await add_channel(sessions, CHANNEL)
+    now = await database_now(sessions)
+    user_id, _ = await a_user_due_now(sessions, "first", channel_id, now - timedelta(hours=1))
+    await tick(sessions, job_settings)
+    [last_check] = await requests_of(sessions, user_id)
+    soon = (
+        (now + timedelta(minutes=2)).astimezone(SINGAPORE).time().replace(second=0, microsecond=0)
+    )
+
+    async with sessions() as session:
+        saved = await save_schedule(
+            session, job_settings, user_id, [soon], interval_minutes=None, enabled=True
+        )
+
+    assert saved.next_run_at is not None
+    minimum = timedelta(minutes=job_settings.schedule_min_interval_minutes)
+    assert saved.next_run_at >= last_check.created_at + minimum
+    # The next listed time after the minimum: the same time tomorrow.
+    assert saved.next_run_at - now > timedelta(hours=23)

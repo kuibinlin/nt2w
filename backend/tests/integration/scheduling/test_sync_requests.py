@@ -159,6 +159,14 @@ async def test_c8_a_request_sent_from_another_site_is_refused_and_starts_nothing
 
     assert response.status_code == HTTPStatus.FORBIDDEN
     assert await manual_requests(sessions) == []
+    changed = two_users.first.request(
+        "PUT",
+        "/schedule",
+        json={"check_times": ["03:00"], "enabled": True},
+        headers={"sec-fetch-site": "cross-site"},
+    )
+    assert changed.status_code == HTTPStatus.FORBIDDEN
+    assert two_users.first.get("/schedule").json()["is_default"] is True
 
 
 # C6: windows and refusals.
@@ -217,6 +225,8 @@ async def test_wi019_c6_dates_that_cannot_be_checked_are_refused_with_a_reason_a
         (today + timedelta(days=1), today + timedelta(days=1), "body.to_date"),
         (today, today - timedelta(days=1), "body.to_date"),
         (too_long_ago, today, "body.from_date"),
+        (date(1, 1, 1), date(1, 1, 1), "body.from_date"),
+        (date(2004, 12, 31), date(2005, 1, 1), "body.from_date"),
     ):
         response = ask(first, first_date, last_date)
         assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT, (first_date, last_date)
@@ -258,6 +268,7 @@ async def test_wi019_c7_asking_again_while_the_first_is_unfinished_returns_the_f
 ) -> None:
     first = two_users.first
     subscription_id = followed(first)
+    followed(first, OTHER_CHANNEL_ID)
     yesterday = await local_today(sessions) - timedelta(days=1)
     original = accepted(ask(first, yesterday))
 
@@ -265,8 +276,27 @@ async def test_wi019_c7_asking_again_while_the_first_is_unfinished_returns_the_f
     other_scope = accepted(ask(first, yesterday, subscription_id=subscription_id))
 
     assert (again["id"], again["already_requested"]) == (original["id"], True)
-    assert other_scope["id"] != original["id"]  # one channel by name is not "all of them"
+    assert other_scope["id"] != original["id"]  # one channel of two is not "all of them"
     assert len(await manual_requests(sessions)) == 2
+
+
+async def test_wi019_c7_a_request_is_the_same_only_for_the_same_channels_as_they_are_now(
+    two_users: TwoUsers, sessions: Sessions
+) -> None:
+    first = two_users.first
+    removed = followed(first)
+    yesterday = await local_today(sessions) - timedelta(days=1)
+    one_channel = accepted(ask(first, yesterday, subscription_id=removed))
+    assert first.delete(f"/subscriptions/{removed}").status_code == HTTPStatus.NO_CONTENT
+    followed(first, OTHER_CHANNEL_ID)
+
+    all_channels = accepted(ask(first, yesterday))
+
+    # The removed channel's request no longer names it; it is not "all channels".
+    assert all_channels["id"] != one_channel["id"]
+    assert [run["channel"]["youtube_channel_id"] for run in all_channels["runs"]] == [
+        OTHER_CHANNEL_ID
+    ]
 
 
 async def test_wi019_c7_two_identical_requests_at_once_make_one(
@@ -387,9 +417,17 @@ async def test_wi019_c9_a_request_is_pending_then_running_and_a_run_whose_job_fa
     await set_job_status(sessions, one.job_id, JobStatus.FAILED)
     assert status() == "running"  # the other channel is still waiting
     await set_job_status(sessions, other.job_id, JobStatus.FAILED)
-    finished = first.get(f"/sync-requests/{request['id']}").json()
+    async with sessions.begin() as session:
+        await session.execute(
+            update(SyncRun)
+            .where(SyncRun.id == other.id)
+            .values(last_error="yt-dlp: ERROR at /internal/path")
+        )
+    answer = first.get(f"/sync-requests/{request['id']}")
+    finished = answer.json()
     assert finished["status"] == "failed"
     assert {run["status"] for run in finished["runs"]} == {"failed"}
+    assert "/internal/path" not in answer.text  # the error's detail is for the logs only
 
 
 async def set_job_status(sessions: Sessions, job_id: uuid.UUID, status: JobStatus) -> None:

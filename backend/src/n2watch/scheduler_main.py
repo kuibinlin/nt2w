@@ -36,10 +36,12 @@ async def run_scheduler(
     while not stop.is_set():
         if loop.time() >= next_tick_at:
             next_tick_at = loop.time() + settings.scheduler_tick_seconds
+            tick_began_at = loop.time()
             try:
                 async with sessions.begin() as session:
-                    await run_tick(session, settings)
+                    due_schedules = await run_tick(session, settings)
                 last_tick_succeeded = True
+                _log_tick(due_schedules, loop.time() - tick_began_at, settings)
             except Exception:  # the isolation point: PostgreSQL is away; next tick
                 logger.exception("scheduler tick failed")
                 last_tick_succeeded = False
@@ -49,6 +51,22 @@ async def run_scheduler(
             await asyncio.wait_for(
                 stop.wait(), min(ALIVE_EVERY_SECONDS, max(0.0, next_tick_at - loop.time()))
             )
+
+
+def _log_tick(due_schedules: int | None, duration_seconds: float, settings: Settings) -> None:
+    """Log a tick that did something, and warn of one that took longer than the interval (ADR-0015)."""
+    if duration_seconds > settings.scheduler_tick_seconds:
+        logger.warning(
+            "scheduler tick took longer than its interval",
+            due_schedules=due_schedules,
+            duration_seconds=round(duration_seconds, 3),
+        )
+    elif due_schedules:
+        logger.info(
+            "scheduler tick",
+            due_schedules=due_schedules,
+            duration_seconds=round(duration_seconds, 3),
+        )
 
 
 async def _serve(settings: Settings) -> None:

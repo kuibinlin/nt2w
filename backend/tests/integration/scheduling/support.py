@@ -13,7 +13,7 @@ from n2watch.accounts.tables import User, UserRole, UserStatus
 from n2watch.channels.sync_job import run_sync
 from n2watch.channels.tables import Channel, Subscription, SyncRequest, SyncRun
 from n2watch.core.settings import JobSettings
-from n2watch.discovery.sources import Upload, UploadList
+from n2watch.discovery.sources import Upload, UploadList, UploadSource
 from n2watch.discovery.windows import Publication
 from n2watch.jobs.worker import run_job
 from n2watch.scheduling.tables import Schedule
@@ -139,7 +139,7 @@ async def requests_of(sessions: Sessions, user_id: uuid.UUID) -> list[SyncReques
 
 
 async def run_discovery(
-    sessions: Sessions, settings: JobSettings, job_id: uuid.UUID, source: FakeSource
+    sessions: Sessions, settings: JobSettings, job_id: uuid.UUID, source: UploadSource
 ) -> None:
     """One delivery of a discovery job's message to a worker."""
     await run_job(sessions, settings, job_id, partial(run_sync, sessions, settings, [source]))

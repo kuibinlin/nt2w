@@ -26,6 +26,8 @@ from n2watch.scheduling.progress import UNFINISHED_JOB_STATUSES
 MANUAL_SYNC_LOCK_NAMESPACE = 0x4E324D53  # "N2MS" in ASCII
 
 LIMIT_PERIOD = timedelta(hours=1)
+# No video on YouTube is older than this; earlier dates are refused, not walked.
+EARLIEST_DATE = date(2005, 1, 1)
 
 
 class DatesRefused(Exception):
@@ -90,9 +92,7 @@ async def request_manual_sync(
             raise DatesRefused("to_date", "Nothing can have been published on that date yet.")
         subscriptions = await _subscriptions(session, user_id, subscription_id)
 
-        unfinished = await _unfinished_request(
-            session, user_id, from_date, to_date, subscription_id
-        )
+        unfinished = await _unfinished_request(session, user_id, from_date, to_date, subscriptions)
         if unfinished is not None:
             return unfinished, False
         await _check_hourly_limit(session, settings, user_id, now)
@@ -133,6 +133,10 @@ def _check_dates(from_date: date, to_date: date, local_today: date, settings: Se
             "to_date" if to_date > local_today else "from_date",
             "That date is still to come: only videos already published can be found.",
         )
+    if from_date < EARLIEST_DATE:
+        raise DatesRefused(
+            "from_date", "YouTube has no videos from before 2005: choose a later date."
+        )
     if from_date > to_date:
         raise DatesRefused("to_date", "The last date comes before the first. Swap them.")
     if (to_date - from_date).days + 1 > settings.sync_max_days:
@@ -171,9 +175,14 @@ async def _unfinished_request(
     user_id: uuid.UUID,
     from_date: date,
     to_date: date,
-    subscription_id: uuid.UUID | None,
+    subscriptions: list[Subscription],
 ) -> uuid.UUID | None:
-    """The user's manual request for the same dates and channels that still has a run to finish."""
+    """The user's manual request for the same dates and the same channels that still has a run to finish.
+
+    The channels are compared run by run, not by the request's own record:
+    "all channels" may have grown since, and a request for one channel that
+    was removed since no longer names it.
+    """
     has_unfinished_run = (
         select(SyncRun.id)
         .join(ProcessingJob, ProcessingJob.id == SyncRun.job_id)
@@ -183,18 +192,27 @@ async def _unfinished_request(
         )
         .exists()
     )
-    return await session.scalar(
-        select(SyncRequest.id)
-        .where(
-            SyncRequest.user_id == user_id,
-            SyncRequest.trigger_type == SyncTrigger.MANUAL,
-            SyncRequest.from_date == from_date,
-            SyncRequest.to_date == to_date,
-            SyncRequest.subscription_id.is_not_distinct_from(subscription_id),
-            has_unfinished_run,
+    candidates = list(
+        await session.scalars(
+            select(SyncRequest.id).where(
+                SyncRequest.user_id == user_id,
+                SyncRequest.trigger_type == SyncTrigger.MANUAL,
+                SyncRequest.from_date == from_date,
+                SyncRequest.to_date == to_date,
+                has_unfinished_run,
+            )
         )
-        .limit(1)
     )
+    wanted = {subscription.id for subscription in subscriptions}
+    for request_id in candidates:
+        covered = set(
+            await session.scalars(
+                select(SyncRun.subscription_id).where(SyncRun.request_id == request_id)
+            )
+        )
+        if covered == wanted:
+            return request_id
+    return None
 
 
 async def _check_hourly_limit(

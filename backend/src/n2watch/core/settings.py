@@ -120,7 +120,10 @@ class Settings(BaseSettings):
     """How often the scheduler looks for due schedules."""
 
     sync_max_days: int = Field(default=31, ge=3, le=366)
-    """The most local dates one run covers: a manual range, and how far a scheduled check catches up after downtime."""
+    """The most local dates a manual range covers, and the most days (of 24 hours) a scheduled check catches up after downtime.
+
+    At least 3, the dates a scheduled check always looks back.
+    """
 
     manual_syncs_per_hour: int = Field(default=10, ge=1, le=1000)
     """Checks one user may ask for by hand in an hour."""
@@ -157,7 +160,8 @@ class Settings(BaseSettings):
     @field_validator("schedule_default_times")
     @classmethod
     def _one_to_24_distinct_times(cls, value: list[time]) -> list[time]:
-        if not 1 <= len(set(value)) == len(value) <= MAX_CHECK_TIMES:
+        has_repeats = len(set(value)) != len(value)
+        if has_repeats or not 1 <= len(value) <= MAX_CHECK_TIMES:
             raise ValueError(f"must list 1 to {MAX_CHECK_TIMES} different times")
         if any(
             check_time.second or check_time.microsecond or check_time.tzinfo for check_time in value

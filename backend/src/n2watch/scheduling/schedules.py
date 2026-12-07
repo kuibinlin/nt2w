@@ -6,12 +6,13 @@ or changes anyone else's.
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from n2watch.channels.tables import SyncRequest, SyncTrigger
 from n2watch.core.settings import Settings
 from n2watch.scheduling.check_times import next_check
 from n2watch.scheduling.tables import Schedule
@@ -36,7 +37,7 @@ async def get_schedule(
 ) -> UserSchedule:
     async with session.begin():
         schedule = await session.scalar(select(Schedule).where(Schedule.user_id == user_id))
-        if schedule is not None:
+        if schedule is not None and not schedule.is_default:
             return _saved(schedule)
         now = await session.scalar(select(func.now()))
     assert now is not None
@@ -62,7 +63,10 @@ async def save_schedule(
     """Save the user's schedule, replacing what was there; its next check counts from now.
 
     `check_times` and `interval_minutes` are one or the other, checked at the
-    boundary; the interval must be at least the operator's minimum.
+    boundary; the interval must be at least the operator's minimum. The next
+    check also comes at least that minimum after the last scheduled check, so
+    that saving again and again cannot check more often than the operator
+    allows.
 
     Raises:
         IntervalTooShort: below `schedule_min_interval_minutes`.
@@ -73,7 +77,9 @@ async def save_schedule(
         now = await session.scalar(select(func.now()))
         assert now is not None
         next_run_at = (
-            next_check(check_times, interval_minutes, settings.default_timezone, now)
+            await _next_check_after_save(
+                session, settings, user_id, check_times, interval_minutes, now
+            )
             if enabled
             else None
         )
@@ -81,6 +87,7 @@ async def save_schedule(
             "check_times": sorted(check_times),
             "interval_minutes": interval_minutes,
             "enabled": enabled,
+            "is_default": False,
             "next_run_at": next_run_at,
             "updated_at": now,
         }
@@ -92,6 +99,30 @@ async def save_schedule(
         )
         assert saved is not None
         return _saved(saved)
+
+
+async def _next_check_after_save(
+    session: AsyncSession,
+    settings: Settings,
+    user_id: uuid.UUID,
+    check_times: list[time],
+    interval_minutes: int | None,
+    now: datetime,
+) -> datetime:
+    """The first check after now, but not within the minimum interval of the last scheduled one."""
+    next_run_at = next_check(check_times, interval_minutes, settings.default_timezone, now)
+    last_check = await session.scalar(
+        select(func.max(SyncRequest.created_at)).where(
+            SyncRequest.user_id == user_id,
+            SyncRequest.trigger_type == SyncTrigger.SCHEDULED,
+        )
+    )
+    if last_check is None:
+        return next_run_at
+    earliest = last_check + timedelta(minutes=settings.schedule_min_interval_minutes)
+    if next_run_at >= earliest:
+        return next_run_at
+    return next_check(check_times, interval_minutes, settings.default_timezone, earliest)
 
 
 def _saved(schedule: Schedule) -> UserSchedule:

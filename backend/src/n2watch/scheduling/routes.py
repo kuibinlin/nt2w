@@ -5,6 +5,7 @@ in the address: each user has one, their own. A sync request or subscription
 that is someone else's is answered exactly as one that does not exist.
 """
 
+import math
 from http import HTTPStatus
 from typing import Annotated
 
@@ -90,7 +91,7 @@ async def request_sync(
             "You follow no channels that are switched on. Follow or resume one first.",
         ) from None
     except manual.TooManyManualSyncs as refusal:
-        minutes = -(-refusal.retry_after_seconds // 60)
+        minutes = math.ceil(refusal.retry_after_seconds / 60)
         raise ProblemError(
             HTTPStatus.TOO_MANY_REQUESTS,
             ProblemCode.TOO_MANY_SYNCS,

@@ -13,7 +13,6 @@ watermarks are rows; the scheduler holds no state of its own.
 """
 
 import uuid
-from collections import defaultdict
 from datetime import datetime
 
 import structlog
@@ -22,6 +21,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from n2watch.accounts.tables import User, UserStatus
+from n2watch.channels.sync import start_initial_sync
 from n2watch.channels.tables import Subscription, SyncRequest, SyncRun, SyncTrigger
 from n2watch.core.settings import Settings
 from n2watch.discovery.windows import scheduled_window
@@ -65,6 +65,9 @@ async def run_tick(session: AsyncSession, settings: Settings) -> int | None:
         )
     )
     for schedule in due_schedules:
+        if schedule.is_default:
+            # The operator may have changed the default since it was written down.
+            schedule.check_times = settings.schedule_default_times
         # Missed checks coalesce: the next one is the first still to come.
         schedule.next_run_at = next_check(
             schedule.check_times,
@@ -75,9 +78,22 @@ async def run_tick(session: AsyncSession, settings: Settings) -> int | None:
     subscriptions = await _subscriptions_to_check(
         session, [schedule.user_id for schedule in due_schedules]
     )
-    await _start_runs(session, settings, subscriptions, tick_start)
+    first_synced = [
+        subscription
+        for subscription in subscriptions
+        if subscription.last_successful_discovery_at is not None
+    ]
+    # A first sync that failed is tried again at each check, as following anew would.
+    for subscription in subscriptions:
+        if subscription.last_successful_discovery_at is None:
+            await start_initial_sync(session, subscription, settings.default_timezone)
+    await _start_runs(session, settings, first_synced, tick_start)
     if due_schedules:
-        logger.info("scheduler tick", due_schedules=len(due_schedules), runs=len(subscriptions))
+        logger.info(
+            "scheduled checks started",
+            runs=len(first_synced),
+            first_syncs_restarted=len(subscriptions) - len(first_synced),
+        )
     return len(due_schedules)
 
 
@@ -116,6 +132,7 @@ async def _write_default_schedules(
                     "id": uuid.uuid4(),
                     "user_id": user_id,
                     "check_times": settings.schedule_default_times,
+                    "is_default": True,
                     "next_run_at": first_check,
                 }
                 for user_id in users_without_schedule
@@ -131,12 +148,11 @@ async def _subscriptions_to_check(
 ) -> list[Subscription]:
     """The users' subscriptions a scheduled check covers.
 
-    Enabled, of an active account, past their first sync (which has the
-    watermark to start from), and with no initial or scheduled run still in
-    progress: a check never overlaps another of the same subscription
+    Enabled, of an active account, and with no initial or scheduled run still
+    in progress: a check never overlaps another of the same subscription
     (FR-05). A skipped subscription loses nothing, because its next check
     starts at the same watermark. A pending run whose job failed is not in
-    progress.
+    progress. One with no watermark yet is one whose first sync failed.
     """
     run_in_progress = (
         select(SyncRun.id)
@@ -156,7 +172,6 @@ async def _subscriptions_to_check(
             .where(
                 Subscription.user_id.in_(user_ids),
                 Subscription.enabled,
-                Subscription.last_successful_discovery_at.is_not(None),
                 User.status == UserStatus.ACTIVE,
                 ~run_in_progress,
             )
@@ -171,53 +186,57 @@ async def _start_runs(
     subscriptions: list[Subscription],
     tick_start: datetime,
 ) -> None:
-    """Write one request per user and one run per subscription, with one discovery job per channel.
+    """Write one request per user and one run per subscription, with one discovery job per window.
 
-    The runs of different users on one channel share its job, so YouTube is
-    asked once for all of them (FR-05: coalesce overlapping channel
-    discovery); each run keeps its own window and marks its own subscription.
+    Runs of different users on one channel with the same window share a job,
+    so YouTube is asked once for all of them (FR-05: coalesce overlapping
+    channel discovery). Checks on time all have the three-date lookback, so
+    they share. A catch-up after an outage has a longer window of its own and
+    gets a job of its own: if that long walk fails, it fails only that run,
+    never the other users' checks of the channel (FR-02). Each run marks its
+    own subscription.
     """
-    by_channel: dict[uuid.UUID, list[Subscription]] = defaultdict(list)
-    for subscription in subscriptions:
-        by_channel[subscription.channel_id].append(subscription)
-
+    jobs: dict[tuple[uuid.UUID, datetime], uuid.UUID] = {}
     requests: dict[uuid.UUID, SyncRequest] = {}
-    for channel_id, channel_subscriptions in by_channel.items():
-        job_id = await enqueue_job(
-            session,
-            JobStage.DISCOVERY,
-            f"discovery:scheduled:{channel_id}:{tick_start.isoformat()}",
+    for subscription in subscriptions:
+        assert subscription.last_successful_discovery_at is not None  # first synced
+        window, is_shortened = scheduled_window(
+            subscription.last_successful_discovery_at,
+            tick_start,
+            settings.default_timezone,
+            settings.sync_max_days,
         )
-        # The key holds this tick's start, and only one tick runs at a time.
-        assert job_id is not None
-        for subscription in channel_subscriptions:
-            request = requests.get(subscription.user_id)
-            if request is None:
-                request = SyncRequest(
-                    id=uuid.uuid4(),
-                    user_id=subscription.user_id,
-                    trigger_type=SyncTrigger.SCHEDULED,
-                    created_at=tick_start,
-                )
-                requests[subscription.user_id] = request
-                session.add(request)
-            assert subscription.last_successful_discovery_at is not None  # chosen for having one
-            window, is_shortened = scheduled_window(
-                subscription.last_successful_discovery_at,
-                tick_start,
-                settings.default_timezone,
-                settings.sync_max_days,
+        job_id = jobs.get((subscription.channel_id, window.start))
+        if job_id is None:
+            job_id = await enqueue_job(
+                session,
+                JobStage.DISCOVERY,
+                f"discovery:scheduled:{subscription.channel_id}:"
+                f"{tick_start.isoformat()}:{window.start.isoformat()}",
             )
-            session.add(
-                SyncRun(
-                    request_id=request.id,
-                    user_id=subscription.user_id,
-                    channel_id=channel_id,
-                    subscription_id=subscription.id,
-                    job_id=job_id,
-                    window_start=window.start,
-                    window_end=window.end,
-                    window_shortened=is_shortened,
-                    started_at=tick_start,
-                )
+            # The key holds this tick's start, and only one tick runs at a time.
+            assert job_id is not None
+            jobs[(subscription.channel_id, window.start)] = job_id
+        request = requests.get(subscription.user_id)
+        if request is None:
+            request = SyncRequest(
+                id=uuid.uuid4(),
+                user_id=subscription.user_id,
+                trigger_type=SyncTrigger.SCHEDULED,
+                created_at=tick_start,
             )
+            requests[subscription.user_id] = request
+            session.add(request)
+        session.add(
+            SyncRun(
+                request_id=request.id,
+                user_id=subscription.user_id,
+                channel_id=subscription.channel_id,
+                subscription_id=subscription.id,
+                job_id=job_id,
+                window_start=window.start,
+                window_end=window.end,
+                window_shortened=is_shortened,
+                started_at=tick_start,
+            )
+        )

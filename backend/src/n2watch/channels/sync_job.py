@@ -1,8 +1,11 @@
 """The discovery job's work: discover its sync runs' windows on one channel and save what was found, once (FR-04 to FR-07).
 
 A job usually has one run. The scheduler gives the runs of several users on
-the same channel one job (FR-05: coalesced), so YouTube is asked once, for
-the span of their windows, and each run is then completed with its own.
+the same channel with the same window one job (FR-05: coalesced), so YouTube
+is asked once for all of them, and each run is then completed on its own.
+A scheduled catch-up whose window holds more uploads than YouTube will list
+falls back to the usual lookback and says so, rather than fail at every
+check (§17.4: bound downtime backfill, surface incomplete coverage).
 
 The job asks YouTube with no transaction open. What it found is saved by the
 function it returns, which the worker runs in the transaction that marks the
@@ -19,6 +22,7 @@ which say nothing about what was missed in between.
 
 import uuid
 from collections.abc import Sequence
+from datetime import datetime
 
 import structlog
 from sqlalchemy import func, select, update
@@ -36,7 +40,7 @@ from n2watch.core.settings import JobSettings
 from n2watch.discovery.finding import find_uploads
 from n2watch.discovery.saving import save_uploads
 from n2watch.discovery.sources import TooManyUploads, Upload, UploadSource
-from n2watch.discovery.windows import SyncWindow, may_be_in_window
+from n2watch.discovery.windows import SyncWindow, may_be_in_window, scheduled_window
 from n2watch.jobs.service import Lease, PermanentJobError, hold_lease
 from n2watch.jobs.worker import SaveResult
 
@@ -91,14 +95,17 @@ async def run_sync(
             return _cancel(run_ids)
         channel = await session.get_one(Channel, runs[0].channel_id)
         youtube_channel_id = channel.youtube_channel_id
+        trigger = await session.scalar(
+            select(SyncRequest.trigger_type).where(SyncRequest.id == runs[0].request_id)
+        )
         # Every run's window, paused ones too, so that one resumed meanwhile is covered.
         window = SyncWindow(
             start=min(run.window_start for run in runs), end=max(run.window_end for run in runs)
         )
 
     try:
-        uploads = await find_uploads(
-            sources, youtube_channel_id, window, include_shorts=settings.discovery_include_shorts
+        uploads, shortened_to = await _find(
+            settings, sources, youtube_channel_id, window, trigger == SyncTrigger.SCHEDULED
         )
     except TooManyUploads as failure:
         await _record_failure(sessions, lease, run_ids, failure)
@@ -109,9 +116,43 @@ async def run_sync(
         raise
 
     async def save_discovered(session: AsyncSession) -> None:
-        await _save_success(session, run_ids, uploads)
+        await _save_success(session, run_ids, uploads, shortened_to)
 
     return save_discovered
+
+
+async def _find(
+    settings: JobSettings,
+    sources: Sequence[UploadSource],
+    youtube_channel_id: str,
+    window: SyncWindow,
+    is_scheduled: bool,
+) -> tuple[list[Upload], datetime | None]:
+    """The uploads in the window, and where it was shortened to, if it was.
+
+    A scheduled window that holds more uploads than a source will list (a
+    catch-up on a busy channel) is looked at again from the usual three-date
+    lookback only. The run then says it was shortened, so that the gap is
+    shown and a check of the earlier dates can fill it.
+
+    Raises:
+        TooManyUploads: even the shorter window holds too many, or the run
+            was not scheduled.
+    """
+    include_shorts = settings.discovery_include_shorts
+    try:
+        found = await find_uploads(
+            sources, youtube_channel_id, window, include_shorts=include_shorts
+        )
+        return found, None
+    except TooManyUploads:
+        lookback, _ = scheduled_window(
+            window.end, window.end, settings.default_timezone, settings.sync_max_days
+        )
+        if not is_scheduled or lookback.start <= window.start:
+            raise
+    found = await find_uploads(sources, youtube_channel_id, lookback, include_shorts=include_shorts)
+    return found, lookback.start
 
 
 def _cancel(run_ids: list[uuid.UUID]) -> SaveResult:
@@ -135,7 +176,10 @@ def _cancel(run_ids: list[uuid.UUID]) -> SaveResult:
 
 
 async def _save_success(
-    session: AsyncSession, run_ids: list[uuid.UUID], uploads: list[Upload]
+    session: AsyncSession,
+    run_ids: list[uuid.UUID],
+    uploads: list[Upload],
+    shortened_to: datetime | None,
 ) -> None:
     """Save the videos once, then complete each run with its own window, or cancel it if paused."""
     runs = [await session.get_one(SyncRun, run_id) for run_id in run_ids]
@@ -144,6 +188,9 @@ async def _save_success(
         if not await _is_enabled(session, run):
             _end(run, SyncStatus.CANCELLED)
             continue
+        if shortened_to is not None and shortened_to > run.window_start:
+            run.window_start = shortened_to
+            run.window_shortened = True
         own_window = SyncWindow(run.window_start, run.window_end)
         _end(run, SyncStatus.SUCCEEDED)
         run.discovered_count = sum(
@@ -197,10 +244,17 @@ async def _record_failure(
     run_ids: list[uuid.UUID],
     failure: Exception,
 ) -> None:
-    """Mark the runs failed before the job's last attempt fails, while the lease still holds."""
+    """Mark the runs failed before the job's last attempt fails, while the lease still holds.
+
+    A run whose subscription was paused or removed meanwhile is cancelled
+    instead: nobody is waiting for it.
+    """
     async with sessions.begin() as session:
         await hold_lease(session, lease)
         for run_id in run_ids:
             run = await session.get_one(SyncRun, run_id)
+            if not await _is_enabled(session, run):
+                _end(run, SyncStatus.CANCELLED)
+                continue
             _end(run, SyncStatus.FAILED)
             run.last_error = (str(failure) or type(failure).__name__)[:LAST_ERROR_MAX_LENGTH]

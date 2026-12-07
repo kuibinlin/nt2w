@@ -71,7 +71,7 @@ class SyncTrigger(StrEnum):
     INITIAL = "initial"
     """The three local calendar dates ending when the user followed the channel (FR-04)."""
     SCHEDULED = "scheduled"
-    """The user's schedule: from the subscription's watermark, or three dates back if later, to the check (FR-05)."""
+    """The user's schedule: from three dates back, or from the subscription's watermark if that is earlier, to the check (FR-05)."""
     MANUAL = "manual"
     """Dates the user asked for (FR-06)."""
 
