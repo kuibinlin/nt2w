@@ -48,7 +48,11 @@ const sampleSubscriptions = [
 
 // Made-up destinations on each platform, one turned off, with a long name and
 // a Chinese one; the latest summary sent to one, refused by another (WI-022).
-type LastDelivery = { sent: boolean; at: string; reason: string | null };
+interface LastDelivery {
+  sent: boolean;
+  at: string;
+  reason: string | null;
+}
 
 function sampleDestination(
   id: string,
