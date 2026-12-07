@@ -438,3 +438,29 @@ def test_c8_a_change_sent_from_another_site_is_refused_and_changes_or_sends_noth
 
     assert first.get("/notification-destinations").json()["items"] == [destination]
     assert fake_platforms.requests == []
+
+
+def test_c8_an_account_that_must_change_its_password_cannot_use_its_destinations(
+    two_users: TwoUsers, api_settings: Settings, fake_platforms: FakePlatforms
+) -> None:
+    """WI-010: until the password is changed, the user's own data is held back too."""
+    first = two_users.first
+    destination = added(first)
+    engine = create_engine(api_settings.database_url.get_secret_value())
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text("UPDATE users SET must_change_password = true WHERE id = :id"),
+                {"id": first.id},
+            )
+    finally:
+        engine.dispose()
+
+    for method, path in (
+        ("GET", "/notification-destinations"),
+        ("POST", f"/notification-destinations/{destination['id']}/test"),
+    ):
+        response = first.request(method, path)
+        assert response.status_code == HTTPStatus.FORBIDDEN, method
+        assert response.json()["code"] == "password_change_required"
+    assert fake_platforms.requests == []

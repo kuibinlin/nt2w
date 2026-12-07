@@ -105,8 +105,9 @@ async def add_destination(
             ProblemCode.VALIDATION_FAILED,
             "Some fields are missing or invalid.",
             errors=[
+                # "fields" is the whole object: it holds a field the platform does not use.
                 FieldError(
-                    field=f"body.fields.{name}" if name != "fields" else "body.fields",
+                    field="body.fields" if name == "fields" else f"body.fields.{name}",
                     message=message,
                 )
                 for name, message in refusal.errors.items()

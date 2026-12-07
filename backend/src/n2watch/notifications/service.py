@@ -58,8 +58,8 @@ async def add_destination(
     )
     async with session.begin():
         session.add(destination)
-    # The server's defaults (enabled, created_at), read back.
-    async with session.begin():
+        await session.flush()
+        # The server's defaults (enabled, created_at), read back.
         await session.refresh(destination)
     return destination
 
