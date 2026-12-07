@@ -84,11 +84,14 @@ root_package = "n2watch"
 # feature cannot skip the check. Features go on the "health" line, separated by
 # " | ", which also forbids them from importing each other; when a feature must
 # call another feature's service.py, add an ignore for exactly that import.
-# The pipeline composes the features into job stages and runs the workers
-# (WI-017); like main for the API, it may import every feature.
-# Features that others build on sit in a layer of their own below them, as in
-# WI-015: download (the download stage), jobs (the queue) and videos (shared
-# content), which the pipeline stages and their features build on.
+# Features that others build on sit in layers of their own below it (WI-015):
+# discovery, used by channels for synchronisation; below it download (the
+# video ID check, yt-dlp's error wording, the job folder), jobs (the queue) and
+# videos (shared content, transcript storage), which discovery and the pipeline
+# stages build on.
+# The pipeline composes asr, download, summaries, jobs and videos into the job
+# stages that turn a video into a transcript and a summary (WI-017).
+# worker_main lists each job stage's work, so it may import every feature.
 # transcription is pure text-and-time logic that features build on (transcript
 # storage, the transcription worker, search); its purity test keeps it free of
 # the database, the web and the queue (WI-013).
@@ -98,9 +101,10 @@ name = "entry points import features, features import transcription, accounts an
 type = "layers"
 containers = ["n2watch"]
 layers = [
-    "openapi | all_tables",
-    "main | pipeline",
+    "openapi | worker_main",
+    "main | all_tables | pipeline",
     "asr | channels | health | summaries",
+    "discovery",
     "download | jobs | videos",
     "transcription",
     "accounts",

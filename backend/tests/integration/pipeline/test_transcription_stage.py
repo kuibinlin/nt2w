@@ -19,7 +19,7 @@ from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
 import pytest
-from sqlalchemy import delete, insert, select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.asr.speech_models import AlignmentFailed
@@ -39,6 +39,7 @@ from n2watch.transcription.reconciliation import TimedToken
 from n2watch.transcription.segments import Segment
 from n2watch.videos.tables import Video
 from n2watch.videos.transcripts import Transcript, read_transcript, store_transcript
+from tests.integration.conftest import add_discovered_video
 from tests.integration.jobs.harness import age_lease, load_job, make_due, wait_until
 from tests.unit.asr.fakes import CountingLoader, FakeSpeechModels, models_once, said
 
@@ -77,11 +78,7 @@ def wav(tmp_path: Path) -> Path:
 
 async def add_video(sessions: Sessions) -> uuid.UUID:
     async with sessions.begin() as session:
-        video_id: uuid.UUID | None = await session.scalar(
-            insert(Video).values(youtube_video_id=YOUTUBE_ID).returning(Video.id)
-        )
-    assert video_id is not None
-    return video_id
+        return await add_discovered_video(await session.connection(), YOUTUBE_ID)
 
 
 async def enqueue_transcription(sessions: Sessions, video_id: uuid.UUID) -> uuid.UUID:

@@ -42,7 +42,11 @@ async def main(database_url: str, redis_url: str, stream: str) -> None:
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     try:
         await work_until_stopped(
-            broker, sessions, settings, block_a_thread_until_stopped, stop_on_signals()
+            broker,
+            sessions,
+            settings,
+            block_a_thread_until_stopped,
+            stop_on_signals(),
         )
     finally:
         await broker.shutdown()

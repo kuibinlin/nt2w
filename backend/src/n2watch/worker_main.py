@@ -1,13 +1,15 @@
 """The worker processes, and the work of each job stage: the one place a stage is given its work.
 
-Run as `python -m n2watch.pipeline.workers ROLE`, where ROLE is
-  general        no-op and summary jobs (compose service `worker`);
-  transcription  `process_video` jobs, which download and transcribe
-                 (compose service `transcription-worker`, in the asr/ environment).
+Run as `python -m n2watch.worker_main ROLE`, where ROLE is
+  general        discovery, no-op and summary jobs (compose service `worker`);
+  transcription  `process_video` jobs, which download and transcribe (compose
+                 service `transcription-worker`, in the asr/ environment).
 
-Each stage has its own stream and its own number of jobs at once (spec §17.3,
-ADR-0013). A process checks at start-up that it can do its stages' work, and
-refuses to start, naming what is missing, rather than fail every job later.
+`jobs/worker.py` claims, leases and completes jobs. Each stage has its own
+stream and its own number of jobs at once (spec §17.3, ADR-0013), so a job
+waits in its stage's stream until a process of the right role runs. A process
+checks at start-up that it can do its stages' work, and refuses to start,
+naming what is missing, rather than fail every job later.
 """
 
 import asyncio
@@ -17,14 +19,20 @@ from collections.abc import Sequence
 from contextlib import suppress
 from datetime import UTC, datetime
 from enum import StrEnum
+from functools import partial
 
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+import n2watch.all_tables  # noqa: F401 -- the whole schema, so that every foreign key resolves
 from n2watch.asr.transformers_models import missing_model_libraries, transformers_speech_models
+from n2watch.channels.sync_job import run_sync
 from n2watch.core.database import create_database_engine
 from n2watch.core.logging import configure_logging
 from n2watch.core.settings import ENVIRONMENT_PREFIX, JobSettings, load_job_settings
+from n2watch.discovery.feed import YouTubeFeed
+from n2watch.discovery.history import YtDlpHistory
+from n2watch.discovery.sources import UploadSource
 from n2watch.download.stage import remove_abandoned_job_folders
 from n2watch.download.youtube import YtDlpAudioSource
 from n2watch.jobs.lifecycle import stop_on_signals
@@ -52,13 +60,18 @@ class WorkerCannotStart(Exception):
 def general_stages(
     sessions: async_sessionmaker[AsyncSession], settings: JobSettings
 ) -> list[StageWorker]:
-    """No-op jobs, and summaries once a summary model is configured (ADR-0006)."""
-    stages = [StageWorker(JobStage.NOOP, do_nothing)]
+    """Discovery and no-op jobs, and summaries once a summary model is configured (ADR-0006)."""
+    stages = [
+        StageWorker(JobStage.NOOP, do_nothing),
+        StageWorker(
+            JobStage.DISCOVERY, partial(run_sync, sessions, settings, upload_sources(settings))
+        ),
+    ]
     try:
         chat_model = chat_model_from_settings(settings)
     except SummaryModelNotConfigured as error:
-        # The jobs wait in their stream, attempts untouched, until the model is
-        # set and the worker restarted.
+        # The jobs wait, attempts untouched, until the model is set and the
+        # worker restarted (ADR-0013).
         logger.warning("summaries wait: no summary model is configured", reason=str(error))
         return stages
     stages.append(
@@ -69,6 +82,18 @@ def general_stages(
         )
     )
     return stages
+
+
+def upload_sources(settings: JobSettings) -> list[UploadSource]:
+    """Where discovery looks, in the order it asks: the RSS feed, then yt-dlp (FR-06)."""
+    return [
+        YouTubeFeed(timeout_seconds=settings.discovery_timeout_seconds),
+        YtDlpHistory(
+            timeout_seconds=settings.discovery_timeout_seconds,
+            max_videos_per_tab=settings.discovery_history_max_videos,
+            include_shorts=settings.discovery_include_shorts,
+        ),
+    ]
 
 
 def transcription_stages(
@@ -154,9 +179,8 @@ async def run_worker(role: WorkerRole, settings: JobSettings) -> None:
 
 
 def main(arguments: Sequence[str]) -> None:
-    roles = " or ".join(WorkerRole)
     if len(arguments) != 1 or arguments[0] not in set(WorkerRole):
-        raise SystemExit(f"Usage: python -m n2watch.pipeline.workers {roles}")
+        raise SystemExit(f"Usage: python -m n2watch.worker_main {' or '.join(WorkerRole)}")
     role = WorkerRole(arguments[0])
     settings = load_job_settings()
     configure_logging(settings)

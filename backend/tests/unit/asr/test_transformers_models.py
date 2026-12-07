@@ -118,10 +118,10 @@ def test_c8_without_pytorch_loading_raises_a_transcription_error(
         )
 
 
-def test_c8_the_transcription_stage_imports_no_model_library() -> None:
+def test_c8_the_worker_process_imports_no_model_library() -> None:
     program = (
         "import sys\n"
-        "import n2watch.pipeline.workers\n"
+        "import n2watch.worker_main\n"
         "print(','.join(n for n in ('torch', 'transformers', 'numpy') if n in sys.modules))\n"
     )
 

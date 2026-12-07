@@ -50,7 +50,8 @@ async def main(database_url: str, redis_url: str, stream: str, moment: str) -> N
         broker.add_middlewares(WaitForeverBeforeAcknowledging())
     else:
         raise SystemExit(f"unknown moment: {moment}")
-    register_job_task(broker, async_sessionmaker(engine, expire_on_commit=False), settings, work)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    register_job_task(broker, sessions, settings, work)
     await receive_jobs(broker, asyncio.Event())
 
 

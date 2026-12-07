@@ -1,15 +1,16 @@
 """The worker: receives job messages from Redis through Taskiq and runs each job under a lease.
 
-A worker process runs the stages it is given (`serve_stages`); the pipeline
-says which work each stage does and which process runs it
-(`n2watch.pipeline.workers`). Each stage has its own stream and its own limit
-on the jobs it runs at once. For each message the worker claims the job in
-PostgreSQL, does the work while a heartbeat keeps the lease, and commits the
-outcome, with the work's result, only while the lease is still its own. Taskiq acknowledges the message after that commit, so
-a worker that dies before it leaves the message pending. A message for a job
-that is finished, running elsewhere or not yet due is acknowledged and
-dropped: the job's row, not the message, says when it must run again, and the
-dispatcher sends a new message then.
+A worker process runs the stages it is given (`serve_stages`);
+`n2watch.worker_main` says which work each stage does and which process runs
+it. Each stage has its own stream and its own limit on the jobs it runs at
+once, so a worker never receives a job of a stage it does not run. For each
+message the worker claims the job in PostgreSQL, does the work while a
+heartbeat keeps the lease, and commits the outcome, with the work's result,
+only while the lease is still its own. Taskiq acknowledges the message after
+that commit, so a worker that dies before it leaves the message pending. A
+message for a job that is finished, running elsewhere or not yet due is
+acknowledged and dropped: the job's row, not the message, says when it must
+run again, and the dispatcher sends a new message then.
 
 On SIGTERM a worker takes no new jobs and gives back the ones it is running,
 without using up their attempts (spec §19.9, AC-31): finishing them first

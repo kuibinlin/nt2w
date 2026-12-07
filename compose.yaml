@@ -138,11 +138,11 @@ services:
     <<: *jobs
     command: ["python", "-m", "n2watch.jobs.dispatcher"]
 
-  # Runs jobs from the stream (backend/src/n2watch/jobs/worker.py). The
-  # pipeline stages get a worker each in M3.
+  # Runs discovery, no-op and summary jobs (backend/src/n2watch/worker_main.py,
+  # role "general"); process_video jobs need the transcription-worker.
   worker:
     <<: *jobs
-    command: ["python", "-m", "n2watch.jobs.worker"]
+    command: ["python", "-m", "n2watch.worker_main", "general"]
 
   frontend:
     build: ./frontend

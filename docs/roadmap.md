@@ -43,8 +43,8 @@ Goal: channels are followed, videos are discovered once, and durable jobs exist 
 |---|---|---|---|---|
 | 1 | Queue reliability gate | Outbox → Redis stream → worker with lease, heartbeat and fencing token, proven on a job that does nothing: crash before and after commit, duplicate delivery, broker loss and replay (spec §17.3, §18.3). Done first because the Celery fallback would change every later slice | OD-05, OD-11 | In review (WI-008) |
 | 2 | Channels and subscriptions | URL, handle and channel ID resolve to one canonical channel; per-user subscriptions; the **Channels page** with initial-sync status (FR-03; AC-01; brief task T3) | | In review (WI-009) |
-| 3 | Discovery | RSS for recent uploads, yt-dlp enumeration for history, video upsert, Shorts and livestream policy, date precision (FR-06; AC-06) | OD-09, OD-10 | Not started |
-| 4 | Initial synchronisation | Three local calendar dates ending at run start (FR-04; AC-02, AC-03) | | Not started |
+| 3 | Discovery | RSS for recent uploads, yt-dlp enumeration for history, video upsert, Shorts and livestream policy, date precision (FR-06; AC-06) | OD-09, OD-10 | In review (WI-015) |
+| 4 | Initial synchronisation | Three local calendar dates ending at run start (FR-04; AC-02, AC-03) | | In review (WI-015) |
 | 5 | Scheduler | Singleton tick, schedules in PostgreSQL, watermark and catch-up; the **Schedule page** (FR-05; AC-05) | OD-06 | Not started |
 | 6 | Manual synchronisation | Date and range requests, run ID and status, limits; manual sync and run progress on the Schedule page (FR-06; AC-04; brief task T7) | | Not started |
 

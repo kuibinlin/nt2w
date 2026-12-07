@@ -8,7 +8,7 @@ import asyncio
 import uuid
 
 import pytest
-from sqlalchemy import insert, select, text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from structlog.testing import capture_logs
 
@@ -21,14 +21,14 @@ from n2watch.summaries.chat_model import ChatModelFailed, ChatModelNotReady, Cha
 from n2watch.summaries.tables import Summary
 from n2watch.transcription.reconciliation import TimedToken
 from n2watch.transcription.segments import Segment
-from n2watch.videos.tables import Video
 from n2watch.videos.transcripts import Transcript, read_transcript, store_transcript
+from tests.integration.conftest import add_discovered_video
 from tests.integration.jobs.harness import age_lease, load_job, make_due, wait_until
 from tests.integration.pipeline.fakes import ScriptedChatModel
 
 Sessions = async_sessionmaker[AsyncSession]
 
-TITLE = "Rain in Singapore"
+TITLE = "A test video"  # as add_discovered_video names it
 
 
 def transcript(*texts: str) -> Transcript:
@@ -52,10 +52,7 @@ RAIN = transcript("It rained all week.", "The reservoirs are full.")
 async def add_video(sessions: Sessions, stored: Transcript | None = RAIN) -> uuid.UUID:
     """A video with this transcript stored, or with none."""
     async with sessions.begin() as session:
-        video_id: uuid.UUID | None = await session.scalar(
-            insert(Video).values(youtube_video_id="AAAAAAAAAAA", title=TITLE).returning(Video.id)
-        )
-        assert video_id is not None
+        video_id = await add_discovered_video(await session.connection(), "AAAAAAAAAAA")
         if stored is not None:
             await store_transcript(session, video_id, stored)
     return video_id

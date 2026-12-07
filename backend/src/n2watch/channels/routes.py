@@ -19,7 +19,7 @@ from n2watch.channels.schemas import (
     SubscriptionUpdate,
 )
 from n2watch.channels.youtube import ChannelNotFound, ChannelResolver, YouTubeUnavailable
-from n2watch.core.dependencies import DatabaseSession
+from n2watch.core.dependencies import AppSettings, DatabaseSession
 from n2watch.core.ids import parse_resource_id
 from n2watch.core.pagination import (
     DEFAULT_PAGE_SIZE,
@@ -73,9 +73,12 @@ async def follow_channel(
     user: CurrentUser,
     session: DatabaseSession,
     resolver: Annotated[ChannelResolver, Depends(_channel_resolver)],
+    settings: AppSettings,
 ) -> SubscriptionResponse:
     try:
-        subscription = await service.follow_channel(session, resolver, user.id, body.channel)
+        subscription = await service.follow_channel(
+            session, resolver, user.id, body.channel, settings.default_timezone
+        )
     except InvalidChannelLink as refusal:
         raise ProblemError(
             HTTPStatus.UNPROCESSABLE_CONTENT, ProblemCode.INVALID_CHANNEL_LINK, str(refusal)
@@ -102,14 +105,18 @@ async def follow_channel(
 
 @router.patch("/subscriptions/{subscription_id}")
 async def update_subscription(
-    subscription_id: str, change: SubscriptionUpdate, user: CurrentUser, session: DatabaseSession
+    subscription_id: str,
+    change: SubscriptionUpdate,
+    user: CurrentUser,
+    session: DatabaseSession,
+    settings: AppSettings,
 ) -> SubscriptionResponse:
     parsed_id = parse_resource_id(subscription_id)
     if parsed_id is None:
         raise _not_found()
     try:
         subscription = await service.set_subscription_enabled(
-            session, user.id, parsed_id, change.enabled
+            session, user.id, parsed_id, change.enabled, settings.default_timezone
         )
     except service.SubscriptionNotFound:
         raise _not_found() from None

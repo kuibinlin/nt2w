@@ -15,7 +15,7 @@ import re
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -25,9 +25,10 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import create_engine, insert, text
+from sqlalchemy import create_engine, insert, select, text
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
 
@@ -36,10 +37,12 @@ from n2watch.accounts.passwords import PasswordHasher
 from n2watch.accounts.sessions import SESSION_COOKIE
 from n2watch.accounts.tables import User, UserRole, UserStatus
 from n2watch.channels.links import ChannelPage
+from n2watch.channels.tables import Channel
 from n2watch.channels.youtube import ChannelNotFound, FoundChannel
 from n2watch.core.database import create_database_engine
 from n2watch.core.settings import Settings
 from n2watch.main import create_app
+from n2watch.videos.tables import PublicationPrecision, TranscriptStatus, Video
 
 COMPOSE_FILE = Path(__file__).resolve().parents[3] / "compose.yaml"
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
@@ -100,6 +103,41 @@ def migrated_database_url(empty_database_url: str) -> str:
     """The address of a new database with the whole schema, for this test only."""
     command.upgrade(alembic_config(empty_database_url), "head")
     return empty_database_url
+
+
+TEST_CHANNEL_YOUTUBE_ID = "UCtestchannel0000000000a"
+
+
+async def add_discovered_video(
+    connection: AsyncConnection, youtube_video_id: str, video_id: uuid.UUID | None = None
+) -> uuid.UUID:
+    """A video as discovery saves it, with no transcript yet, on a test channel made if missing."""
+    await connection.execute(
+        postgres_insert(Channel)
+        .values(id=uuid.uuid4(), youtube_channel_id=TEST_CHANNEL_YOUTUBE_ID, name="Test channel")
+        .on_conflict_do_nothing()
+    )
+    channel_id = await connection.scalar(
+        select(Channel.id).where(Channel.youtube_channel_id == TEST_CHANNEL_YOUTUBE_ID)
+    )
+    inserted: uuid.UUID | None = await connection.scalar(
+        insert(Video)
+        .values(
+            id=video_id or uuid.uuid4(),
+            youtube_video_id=youtube_video_id,
+            channel_id=channel_id,
+            title="A test video",
+            youtube_url=f"https://www.youtube.com/watch?v={youtube_video_id}",
+            published_at=datetime(2026, 12, 7, 12, 0, tzinfo=UTC),
+            publication_date=date(2026, 12, 7),
+            publication_precision=PublicationPrecision.EXACT,
+            transcript_status=TranscriptStatus.PENDING,
+            transcript_truncated=False,
+        )
+        .returning(Video.id)
+    )
+    assert inserted is not None
+    return inserted
 
 
 @pytest.fixture

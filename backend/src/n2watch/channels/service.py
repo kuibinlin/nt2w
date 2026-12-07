@@ -4,10 +4,12 @@ Channels are shared and written once, however many people follow them.
 Subscriptions are private: every query that reads or changes one has the
 user's ID in its WHERE clause, so that another user's subscription is
 indistinguishable from one that does not exist. Each function owns its
-transactions; YouTube is asked before any transaction begins.
+transactions; YouTube is asked before any transaction begins. A new
+subscription's initial sync is queued in the transaction that creates it.
 """
 
 import uuid
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
@@ -15,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from n2watch.channels.links import ChannelPage, parse_channel_link
+from n2watch.channels.sync import start_initial_sync
 from n2watch.channels.tables import Channel, Subscription
 from n2watch.channels.youtube import ChannelResolver, FoundChannel
 from n2watch.core.pagination import ListPosition
@@ -29,9 +32,13 @@ class SubscriptionNotFound(Exception):
 
 
 async def follow_channel(
-    session: AsyncSession, resolver: ChannelResolver, user_id: uuid.UUID, link: str
+    session: AsyncSession,
+    resolver: ChannelResolver,
+    user_id: uuid.UUID,
+    link: str,
+    user_timezone: ZoneInfo,
 ) -> Subscription:
-    """Subscribe the user to the channel that the pasted text names.
+    """Subscribe the user to the channel that the pasted text names, and queue its initial sync.
 
     Raises:
         InvalidChannelLink: the text is not a channel ID, a handle or a channel link.
@@ -55,7 +62,9 @@ async def follow_channel(
         )
         if subscription_id is None:
             raise AlreadySubscribed
-        return await _subscription(session, user_id, subscription_id)
+        subscription = await _subscription(session, user_id, subscription_id)
+        await start_initial_sync(session, subscription, user_timezone)
+    return subscription
 
 
 async def list_subscriptions(
@@ -78,16 +87,28 @@ async def list_subscriptions(
 
 
 async def set_subscription_enabled(
-    session: AsyncSession, user_id: uuid.UUID, subscription_id: uuid.UUID, enabled: bool
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    subscription_id: uuid.UUID,
+    enabled: bool,
+    user_timezone: ZoneInfo,
 ) -> Subscription:
     """Pause (False) or resume (True) one of the user's subscriptions.
+
+    Resuming a paused subscription whose first sync never finished (it was
+    paused first, or its run failed) starts the first sync again, from now
+    (FR-04). Only a change from paused starts one: saying "enabled" again to
+    an enabled subscription queues no work on YouTube.
 
     Raises:
         SubscriptionNotFound: the user has no subscription with that ID.
     """
     async with session.begin():
         subscription = await _subscription(session, user_id, subscription_id)
+        resumed = enabled and not subscription.enabled
         subscription.enabled = enabled
+        if resumed and subscription.initial_sync_completed_at is None:
+            await start_initial_sync(session, subscription, user_timezone)
     return subscription
 
 

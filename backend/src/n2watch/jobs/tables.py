@@ -13,8 +13,13 @@ from n2watch.core.database import Base
 class JobStage(StrEnum):
     NOOP = "noop"
     """Does nothing: proves the queue (WI-008)."""
+    DISCOVERY = "discovery"
+    """Finds a channel's uploads for one sync run (WI-015)."""
     PROCESS_VIDEO = "process_video"
-    """Downloads a video's audio and transcribes it (WI-014; OD-35: one job does both); its `video_id` says which."""
+    """Downloads a video's audio and transcribes it (WI-014; OD-35: one job does both).
+
+    Queued by discovery (WI-015), at most once per video; its `video_id` says which.
+    """
     SUMMARISE_VIDEO = "summarise_video"
     """Writes the summary of a video's completed transcript; queued by `process_video` (WI-017)."""
 
@@ -29,8 +34,7 @@ class JobStatus(StrEnum):
 
 WAITING_STATUSES = (JobStatus.QUEUED, JobStatus.RETRY_WAIT)
 
-# Literal SQL, not bound parameters: PostgreSQL matches `INSERT … ON CONFLICT`
-# to a partial unique index only when the conditions are written the same way.
+# Literal SQL, not bound parameters, written as the migration writes it.
 ACTIVE_JOB_CONDITION = text("status IN ('queued', 'running', 'retry_wait')")
 
 
@@ -77,6 +81,16 @@ class ProcessingJob(Base):
             "job_key",
             unique=True,
             postgresql_where=ACTIVE_JOB_CONDITION,
+        ),
+        # One processing job per video (FR-08): finding the video again while
+        # its job is active, or after it succeeded, does not queue it again.
+        # After a failure it may: a stream that was not yet watchable, or a
+        # longer outage than the retries covered, gets another chance.
+        Index(
+            "uq_processing_jobs_process_video_not_failed",
+            "video_id",
+            unique=True,
+            postgresql_where=text("stage = 'process_video' AND status <> 'failed'"),
         ),
         # The dispatcher looks for running jobs whose lease has expired.
         Index(

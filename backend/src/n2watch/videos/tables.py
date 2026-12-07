@@ -1,14 +1,13 @@
 """The videos and transcript_segments tables (spec section 10): shared content, stored once.
 
-A video's transcript is its ordered segments plus, on the video's row, the
-readable full text derived from them, its language, the truncated flag and the
-models that made it. Only the columns transcript storage and the summary need
-are here yet; discovery (M2 slice 3) adds the rest of section 10's `videos`
-columns beside them.
+A video's row holds what discovery learnt about it (its channel, title and
+publication) and its transcript's state. The transcript itself is its ordered
+segments plus, on the video's row, the readable full text derived from them,
+its language, the truncated flag and the models that made it.
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 
 from sqlalchemy import (
@@ -33,9 +32,23 @@ class TranscriptStatus(StrEnum):
     COMPLETE = "complete"
 
 
+class PublicationPrecision(StrEnum):
+    """How much of a video's publication YouTube told us (ADR-0011)."""
+
+    EXACT = "exact"
+    """The moment: `published_at` is set, and `publication_date` is its date in UTC."""
+    DATE = "date"
+    """The calendar date only: `published_at` is empty; no time is made up."""
+
+
 class Video(Base):
     __tablename__ = "videos"
     __table_args__ = (
+        CheckConstraint(
+            "(publication_precision = 'exact') = (published_at IS NOT NULL)",
+            name="published_at_only_when_exact",
+        ),
+        CheckConstraint("duration_seconds >= 0", name="duration_not_negative"),
         CheckConstraint(
             "transcript_status <> 'complete' OR (full_transcript IS NOT NULL "
             "AND asr_model IS NOT NULL AND aligner_model IS NOT NULL)",
@@ -45,7 +58,22 @@ class Video(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     youtube_video_id: Mapped[str] = mapped_column(unique=True)
+    channel_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("channels.id"), index=True)
     title: Mapped[str | None]  # as YouTube gives it; untrusted text
+    youtube_url: Mapped[str]  # the canonical watch address, built from the checked ID
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    publication_date: Mapped[date]
+    publication_precision: Mapped[PublicationPrecision] = mapped_column(
+        Enum(
+            PublicationPrecision,
+            name="publication_precision",
+            native_enum=False,
+            create_constraint=True,
+            length=16,
+            values_callable=lambda members: [member.value for member in members],
+        )
+    )
+    duration_seconds: Mapped[int | None]  # unknown until a source gives it
     # The language heard over the most audio, as `en` or `zh`; None if unknown or not supported.
     language: Mapped[str | None]
     # Derived from the segments when they are stored; never edited on its own (FR-10).
