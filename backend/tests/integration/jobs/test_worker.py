@@ -8,9 +8,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.core.settings import JobSettings
+from n2watch.jobs.broker import RUN_JOB_TASK, create_broker
 from n2watch.jobs.service import Lease, claim_job, reclaim_expired_leases
 from n2watch.jobs.tables import JobStatus, ProcessingJob
-from n2watch.jobs.worker import SaveResult, run_job
+from n2watch.jobs.worker import SaveResult, register_job_task, run_job
 from tests.integration.jobs.harness import (
     age_lease,
     enqueue_noop_job,
@@ -207,3 +208,25 @@ async def test_wi014_ac31_a_stopping_worker_gives_its_job_back_without_using_an_
     assert work.was_cancelled
     job = await load_job(sessions, job_id)
     assert (job.status, job.attempts, job.last_error) == (JobStatus.QUEUED, 0, None)
+
+
+async def test_wi014_c4_a_job_from_the_stream_holds_a_slot_of_the_process_until_it_ends(
+    sessions: Sessions, job_settings: JobSettings, stream: str
+) -> None:
+    broker = create_broker(job_settings, stream)
+    work = BlockingWork()
+    jobs = register_job_task(broker, sessions, job_settings, work)
+    task = broker.find_task(RUN_JOB_TASK)
+    assert task is not None
+    job_id = await enqueue_noop_job(sessions)
+
+    running = asyncio.create_task(task.original_func(str(job_id)))
+    await work.started.wait()
+    # Shutdown waits for the job, whichever receiver started it.
+    await jobs.wait_until_idle(timeout_seconds=0.1)
+    assert not running.done()
+
+    work.may_finish.set()
+    await jobs.wait_until_idle(timeout_seconds=10)
+    assert running.done()
+    await broker.shutdown()
