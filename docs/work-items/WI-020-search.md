@@ -132,6 +132,12 @@ Run on 2026-12-08 at commit 037cfa6, after the last code change (m1-integration 
 - `make browser-test`: exit 0, `146 passed (17.7s)`, `5 skipped` (phone-only or desktop-only tests in the other project).
 - `make screenshots`: exit 0, `53 passed (13.5s)`.
 
+### Not verified
+
+- With a screen reader (whether the result count is announced), at 200% zoom, or on a real phone's keyboard; the 320 px check and axe ran in Playwright only.
+- Plans at production scale; the measurement is one run on this machine.
+- A database other than the compose image's; the migration now refuses one whose `lower()` would break search, tested with the C locale only.
+
 ## Follow-ups
 
 - **M4 slice 2 (Settings):** the user's own lead-in and timezone. Until then the date filter uses the instance's timezone while the page formats dates in the browser's, so near midnight a date shown and a date filtered can differ by one day.
