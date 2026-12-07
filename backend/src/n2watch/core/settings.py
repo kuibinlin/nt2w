@@ -1,7 +1,7 @@
 """The backend's settings, read once from the environment and checked at start-up.
 
-Every setting is an environment variable named N2WATCH_<FIELD>, listed with a
-placeholder in .env.example. Nothing else in the backend reads the environment:
+Every setting is an environment variable named N2WATCH_<FIELD>, listed in
+.env.example. Nothing else in the backend reads the environment:
 code is given a Settings object.
 """
 
@@ -32,7 +32,8 @@ class Settings(BaseSettings):
     def _must_be_a_psycopg_postgres_address(cls, value: SecretStr) -> SecretStr:
         try:
             url = make_url(value.get_secret_value())
-        except ArgumentError:
+        except ArgumentError, ValueError:
+            # SQLAlchemy's own message can quote part of the address, password included.
             raise ValueError("is not a database address") from None
         if url.drivername != DATABASE_DRIVER:
             raise ValueError(f"must start with {DATABASE_DRIVER}://")

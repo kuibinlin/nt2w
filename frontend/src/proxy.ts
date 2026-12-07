@@ -9,12 +9,23 @@ import { readServerConfig } from "@/shared/lib/config";
  */
 export function proxy(request: NextRequest) {
   const { apiInternalUrl } = readServerConfig(process.env);
-  const apiPath = request.nextUrl.pathname.replace(/^\/api/, "") || "/";
-  return NextResponse.rewrite(
-    new URL(apiPath + request.nextUrl.search, apiInternalUrl),
-  );
+  return NextResponse.rewrite(apiAddressFor(request.nextUrl, apiInternalUrl));
 }
 
 export const config = {
   matcher: "/api/:path*",
 };
+
+/**
+ * The API address for a request to /api/<path>.
+ *
+ * Only the path and query are taken from the request, and they are set on a
+ * copy of the API's address, so no request (such as /api//other-host/) can
+ * change the scheme, host or port the server connects to.
+ */
+export function apiAddressFor(requestUrl: URL, apiInternalUrl: URL): URL {
+  const target = new URL(apiInternalUrl);
+  target.pathname = requestUrl.pathname.replace(/^\/api/, "") || "/";
+  target.search = requestUrl.search;
+  return target;
+}

@@ -15,7 +15,7 @@ export N2WATCH_PORT=3901
 
 clean_up() {
   (cd "$work" && docker compose down --volumes --remove-orphans >/dev/null 2>&1) || true
-  rm -rf "$work"
+  rm -rf "$work" "$work.log"
 }
 trap clean_up EXIT
 
@@ -24,11 +24,19 @@ fail() {
   exit 1
 }
 
+# Run a make target quietly; on failure show the end of its output.
+run_quietly() {
+  if ! make "$1" >"$work.log" 2>&1; then
+    tail -n 40 "$work.log" >&2
+    fail "make $1"
+  fi
+}
+
 echo "Cloning the committed tree into $work"
 git clone --quiet --no-hardlinks "$root" "$work"
 cd "$work"
-make install >/dev/null 2>&1
-make up >/dev/null 2>&1 || fail "make up did not bring every service to healthy"
+run_quietly install
+run_quietly up
 
 echo "C1: health through the frontend"
 health=$(curl --silent --show-error --max-time 10 "http://127.0.0.1:$N2WATCH_PORT/api/health")
@@ -36,11 +44,9 @@ health=$(curl --silent --show-error --max-time 10 "http://127.0.0.1:$N2WATCH_POR
 
 echo "C4: migrate ran to the head revision before the API started"
 migrate=$(docker compose ps --all --quiet migrate)
-api=$(docker compose ps --quiet api)
 [ "$(docker inspect --format '{{.State.ExitCode}}' "$migrate")" = 0 ] || fail "migrate did not exit 0"
-migrate_finished=$(docker inspect --format '{{.State.FinishedAt}}' "$migrate")
-api_started=$(docker inspect --format '{{.State.StartedAt}}' "$api")
-[ "$migrate_finished" \< "$api_started" ] || fail "api started ($api_started) before migrate finished ($migrate_finished)"
+api_waits_for=$(docker compose config --format json | jq --raw-output '.services.api.depends_on.migrate.condition')
+[ "$api_waits_for" = service_completed_successfully ] || fail "api does not wait for migrate to succeed"
 head=$(cd backend && uv run --locked --quiet alembic heads | cut -d' ' -f1)
 current=$(docker compose exec -T postgres psql --username=n2watch --dbname=n2watch --tuples-only --no-align \
   --command='SELECT version_num FROM alembic_version')

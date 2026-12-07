@@ -1,5 +1,5 @@
 {
-  "name": "n2watch-web",
+  "name": "n2watch-frontend",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.26.0",
@@ -9,7 +9,6 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint --max-warnings=0 .",

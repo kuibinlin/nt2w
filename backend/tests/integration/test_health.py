@@ -1,5 +1,6 @@
 """WI-001 C2 and C3: /health reports whether the database answers, and never hangs."""
 
+import socket
 import time
 
 from fastapi.testclient import TestClient
@@ -34,12 +35,14 @@ def test_health_is_unavailable_when_the_database_refuses_connections() -> None:
 
 
 def test_health_gives_up_on_a_database_that_never_answers() -> None:
-    # 10.255.255.1 is a private address that normally drops packets without a reply,
-    # so the connection attempt hangs until the health check's own timeout.
-    status_code, body, elapsed_seconds = _get_health(
-        "postgresql+psycopg://n2watch@10.255.255.1:5432/n2watch"
-    )
+    # The operating system accepts the connection on this socket's behalf, but
+    # nothing ever reads from it or answers, so only the check's own timeout ends it.
+    with socket.create_server(("127.0.0.1", 0)) as silent_server:
+        port = silent_server.getsockname()[1]
+        status_code, body, elapsed_seconds = _get_health(
+            f"postgresql+psycopg://n2watch@127.0.0.1:{port}/n2watch"
+        )
 
     assert status_code == 503
     assert body == {"status": "unavailable", "database": "unavailable"}
-    assert elapsed_seconds < DATABASE_CHECK_TIMEOUT_SECONDS + 1
+    assert DATABASE_CHECK_TIMEOUT_SECONDS <= elapsed_seconds < DATABASE_CHECK_TIMEOUT_SECONDS + 1

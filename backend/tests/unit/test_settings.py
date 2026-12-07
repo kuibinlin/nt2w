@@ -20,6 +20,9 @@ def test_missing_database_address_names_the_variable(monkeypatch: pytest.MonkeyP
         "postgresql://n2watch:do-not-print-me@postgres:5432/n2watch",
         "mysql+pymysql://n2watch:do-not-print-me@postgres/n2watch",
         "do-not-print-me",
+        # An unencoded @ and : in the password: SQLAlchemy fails on the "port".
+        "postgresql+psycopg://n2watch:do@not:print-me@postgres:5432/n2watch",
+        "postgresql+psycopg://n2watch:do-not-print-me",
     ],
 )
 def test_malformed_database_address_is_rejected_without_repeating_it(

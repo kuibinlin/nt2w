@@ -61,8 +61,7 @@ down: ## Stop the stack, keeping the database
 	docker compose down
 
 db-reset: ## Delete the local database and start again from the migration (ADR-0004)
-	docker compose down
-	docker volume rm --force n2watch_postgres-data
+	docker compose down --volumes
 	docker compose up --build --detach --wait
 
 stack-test: ## End to end: a clean copy of the committed tree, installed, started and checked

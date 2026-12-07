@@ -18,7 +18,12 @@ def create_app(settings: Settings) -> FastAPI:
         yield
         await engine.dispose()
 
-    app = FastAPI(title="N2Watch", lifespan=lifespan)
+    # No /docs, /redoc or /openapi.json: they would be served on the app's own
+    # origin through /api, load scripts from a CDN, and list every route to anyone.
+    # The frontend's types are generated from app.openapi() instead (M1 slice 3).
+    app = FastAPI(
+        title="N2Watch", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
+    )
     app.state.engine = engine
     app.include_router(health_routes.router)
     return app

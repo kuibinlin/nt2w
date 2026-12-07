@@ -16,12 +16,8 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
-# Web application (web/): dependencies, build output and caches.
+# Frontend: dependencies, build output and caches.
 node_modules/
 .next/
-out/
 next-env.d.ts
 *.tsbuildinfo
-coverage/
-test-results/
-playwright-report/

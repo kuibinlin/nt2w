@@ -101,7 +101,7 @@ Area rules load from `.claude/rules/` when files in that area are opened. These 
 
 ## Commands
 
-Prerequisites: uv, fnm (with `fnm env --use-on-cd`), pnpm, Docker with `docker compose` v2. Versions: `docs/dependency-baseline.md`. Run everything from the repository root; `make help` lists the targets.
+Prerequisites: uv, fnm (with `fnm env --use-on-cd`), pnpm, Docker with `docker compose` v2, and jq (for the stack test). Versions: `docs/dependency-baseline.md`. Run everything from the repository root; `make help` lists the targets.
 
 - **After cloning, once:** `git config user.email <id>+<name>@users.noreply.github.com`, then `make install` (locked installs, `core.hooksPath` set to `.githooks`, and a `.env` with a random database password). The `commit-msg` hook rejects a message that is not one line, any co-author line, and an author address that is not a GitHub noreply one; the `pre-commit` hook runs `.pre-commit-config.yaml` (file hygiene, gitleaks, Ruff, Prettier) on the staged files.
 - **The check, before every commit:** `make check` (format check, lint with import boundaries, strict types, all tests). Separately: `make format-check`, `make lint`, `make types`, `make test`. `make format` formats everything.
