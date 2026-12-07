@@ -1,0 +1,160 @@
+"""The notification message about one video: plain text, enough to decide, within the platform's limit.
+
+On many days the chat message is all a user sees of N2Watch (design brief,
+task T9). Its first line says what the video is (channel and title) and its
+second why it matters (the summary's overview); the key takeaways, when it
+was published, and the links follow (FR-16, AC-32):
+
+    AI Technology: The Future of AI in Singapore
+    The speaker argues that Singapore has invested heavily in AI.
+
+    Key takeaways
+    - Investment is rising.
+
+    Published 7 Dec 2026, 10:30 (Singapore time). Summary written by a machine; it may contain errors.
+    Watch on YouTube: https://www.youtube.com/watch?v=…
+    Read the full summary in N2Watch: https://…/videos/…
+
+The title, the channel's name and the summary come from outside and are
+untrusted: control and text-direction characters are removed, and every `@`
+is followed by an invisible word joiner, so that no text can mention
+`@channel` or a person. The platform's notifier then escapes the whole text
+for its own markup (`Notifier.escaped`).
+
+One message per video and destination (ADR-0018): when it is too long for the
+platform, takeaways are dropped from the end, then the overview is cut;
+the first line and the links always stay. Pure: no database, web or queue.
+"""
+
+import re
+from dataclasses import dataclass
+from datetime import date
+from zoneinfo import ZoneInfo
+
+from n2watch.discovery.windows import Publication
+from n2watch.notifications.notifier import Notifier
+from n2watch.notifications.summary_text import summary_parts
+
+# Long enough for any YouTube title (100 characters) or channel name; text
+# from outside is clipped so that the first line and the links always fit.
+MAX_TITLE_LENGTH = 200
+MAX_CHANNEL_NAME_LENGTH = 100
+
+WORD_JOINER = "⁠"
+ELLIPSIS = "…"
+
+# C0 and C1 controls, and the marks and overrides that change the direction of
+# text, which could make a title read differently from what it is. Newlines
+# are handled apart.
+_INVISIBLE = re.compile(r"[\x00-\x09\x0b-\x1f\x7f-\x9f؜‎‏‪-‮⁦-⁩]")
+
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+@dataclass(frozen=True)
+class VideoNotice:
+    """What a message says about a video."""
+
+    title: str | None
+    channel_name: str | None
+    publication: Publication
+    summary_text: str
+    youtube_url: str
+    n2watch_url: str | None
+    """The video's page in N2Watch, when the instance's public address is set (AC-32)."""
+
+
+def message_text(notice: VideoNotice, timezone: ZoneInfo, notifier: Notifier) -> str:
+    """The message as `notifier`'s platform must receive it, within its limit.
+
+    Times are written in `timezone`, the user's.
+    """
+    title = _clipped(_one_line(notice.title or "Untitled video"), MAX_TITLE_LENGTH)
+    channel = _clipped(
+        _one_line(notice.channel_name or "A YouTube channel"), MAX_CHANNEL_NAME_LENGTH
+    )
+    first_line = f"{channel}: {title}"
+    footer = [
+        f"Published {_published(notice.publication, timezone)}. "
+        "Summary written by a machine; it may contain errors.",
+        f"Watch on YouTube: {notice.youtube_url}",
+    ]
+    if notice.n2watch_url is not None:
+        footer.append(f"Read the full summary in N2Watch: {notice.n2watch_url}")
+
+    parts = summary_parts(_untrusted(notice.summary_text))
+    overview = " ".join(parts[0].lines) if parts else ""
+    takeaways = parts[1] if len(parts) > 1 else None
+    heading = takeaways.heading if takeaways is not None else None
+    items = takeaways.lines if takeaways is not None else []
+
+    def compose(overview: str, item_count: int) -> str:
+        blocks = [f"{first_line}\n{overview}" if overview else first_line]
+        if heading is not None and item_count > 0:
+            shown = [f"- {item}" for item in items[:item_count]]
+            if item_count < len(items):
+                shown.append(f"- {ELLIPSIS}")
+            blocks.append("\n".join([heading, *shown]))
+        blocks.append("\n".join(footer))
+        return notifier.escaped("\n\n".join(blocks))
+
+    def fits(text: str) -> bool:
+        return _utf16_length(text) <= notifier.max_message_length
+
+    for item_count in range(len(items), 0, -1):
+        text = compose(overview, item_count)
+        if fits(text):
+            return text
+    text = compose(overview, 0)
+    if fits(text):
+        return text
+    # The longest start of the overview that fits, found by halving.
+    shortest, longest = 0, len(overview)
+    while shortest < longest:
+        middle = (shortest + longest + 1) // 2
+        if fits(compose(overview[:middle].rstrip() + ELLIPSIS, 0)):
+            shortest = middle
+        else:
+            longest = middle - 1
+    return compose(overview[:shortest].rstrip() + ELLIPSIS, 0)
+
+
+def _untrusted(text: str) -> str:
+    """Text from outside with nothing invisible in it, and no `@` that could mention anyone."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n").replace(" ", "\n")
+    text = _INVISIBLE.sub("", text.replace(" ", "\n"))
+    return text.replace("@", "@" + WORD_JOINER)
+
+
+def _one_line(text: str) -> str:
+    return " ".join(_untrusted(text).split())
+
+
+def _clipped(text: str, max_length: int) -> str:
+    return text if len(text) <= max_length else text[: max_length - 1].rstrip() + ELLIPSIS
+
+
+def _published(publication: Publication, timezone: ZoneInfo) -> str:
+    """ "7 Dec 2026, 10:30 (Singapore time)"; a date alone when YouTube gave no time (ADR-0011)."""
+    if publication.published_at is None:
+        return _date(publication.publication_date)
+    local = publication.published_at.astimezone(timezone)
+    return f"{_date(local)}, {local:%H:%M} ({_zone_name(timezone)})"
+
+
+def _date(day: date) -> str:
+    """ "7 Dec 2026", in English whatever the server's locale."""
+    return f"{day.day} {_MONTHS[day.month - 1]} {day.year}"
+
+
+def _zone_name(timezone: ZoneInfo) -> str:
+    """ "Singapore time" for Asia/Singapore, "New York time" for America/New_York; "UTC"."""
+    if timezone.key == "UTC":
+        return "UTC"
+    place = timezone.key.rsplit("/", 1)[-1].replace("_", " ")
+    return f"{place} time"
+
+
+def _utf16_length(text: str) -> int:
+    """The length as Telegram counts it, in UTF-16 code units: an emoji counts two."""
+    return len(text.encode("utf-16-le")) // 2

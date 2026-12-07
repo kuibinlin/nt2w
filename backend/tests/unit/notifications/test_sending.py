@@ -172,6 +172,38 @@ async def test_c5_retry_after_is_passed_on_when_it_is_a_number_of_seconds() -> N
     assert huge.retry_after_seconds == 24 * 60 * 60
 
 
+async def test_c3_telegrams_retry_after_in_the_body_is_passed_on_when_no_header_gives_one() -> None:
+    """WI-022 C3: Telegram answers a 429 with {"parameters": {"retry_after": 35}}, often without a header."""
+
+    def answer(
+        body: object, headers: dict[str, str] | None = None
+    ) -> Callable[..., httpx2.Response]:
+        return lambda _: httpx2.Response(429, json=body, headers=headers)
+
+    from_body, _ = await sent_with(
+        NOTIFIERS["telegram"], answer({"ok": False, "parameters": {"retry_after": 35}})
+    )
+    header_first, _ = await sent_with(
+        NOTIFIERS["telegram"],
+        answer({"ok": False, "parameters": {"retry_after": 35}}, {"retry-after": "7"}),
+    )
+    unreadable, _ = await sent_with(
+        NOTIFIERS["telegram"], answer({"ok": False, "parameters": {"retry_after": "soon"}})
+    )
+    not_telegram, _ = await sent_with(
+        NOTIFIERS["slack"], answer({"ok": False, "parameters": {"retry_after": 35}})
+    )
+
+    assert isinstance(from_body, RetryableFailure)
+    assert from_body.retry_after_seconds == 35
+    assert isinstance(header_first, RetryableFailure)
+    assert header_first.retry_after_seconds == 7
+    assert isinstance(unreadable, RetryableFailure)
+    assert unreadable.retry_after_seconds is None
+    assert isinstance(not_telegram, RetryableFailure)
+    assert not_telegram.retry_after_seconds is None
+
+
 @pytest.mark.parametrize(
     "error",
     [

@@ -81,7 +81,7 @@ async def send(notifier: Notifier, text: str, client: httpx2.AsyncClient) -> Sen
     if status in (HTTPStatus.REQUEST_TIMEOUT, HTTPStatus.TOO_MANY_REQUESTS) or status >= 500:
         return RetryableFailure(
             f"{platform} is busy or failing (HTTP {status}). Try again in a few minutes.",
-            _retry_after_seconds(response),
+            _retry_after_seconds(response, notifier),
         )
     provider_text = _shown_safely(notifier.provider_says(response), notifier.secrets())
     said = f": “{provider_text}”." if provider_text else "."
@@ -93,12 +93,14 @@ async def send(notifier: Notifier, text: str, client: httpx2.AsyncClient) -> Sen
     )
 
 
-def _retry_after_seconds(response: httpx2.Response) -> int | None:
-    """The wait the platform asked for in Retry-After, when it gave a number of seconds."""
+def _retry_after_seconds(response: httpx2.Response, notifier: Notifier) -> int | None:
+    """The wait the platform asked for: Retry-After in seconds, or else what its answer's body says."""
     value = response.headers.get("retry-after", "")
-    if not value.isascii() or not value.isdigit():
-        return None
-    return min(int(value), MAX_RETRY_AFTER_SECONDS)
+    if value.isascii() and value.isdigit():
+        seconds: int | None = int(value)
+    else:
+        seconds = notifier.retry_after_seconds(response)
+    return None if seconds is None else min(seconds, MAX_RETRY_AFTER_SECONDS)
 
 
 def _shown_safely(provider_text: str, secrets: list[str]) -> str:

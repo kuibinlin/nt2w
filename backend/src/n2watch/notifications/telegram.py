@@ -1,6 +1,7 @@
 """The Telegram Bot API: POST {"chat_id", "text"} to https://api.telegram.org/bot<token>/sendMessage (FR-15).
 
-The bot token is the secret, and it is part of the URL.
+The bot token is the secret, and it is part of the URL. Messages are sent
+without `parse_mode`, so Telegram reads no markup or entities in them.
 """
 
 import re
@@ -32,6 +33,8 @@ class TelegramNotifier:
 
     platform_name = "Telegram"
     host = HOST
+    # Telegram's documented limit for a message's text.
+    max_message_length = 4096
 
     @classmethod
     def from_fields(cls, fields: Mapping[str, str]) -> TelegramNotifier:
@@ -62,6 +65,11 @@ class TelegramNotifier:
     def hint(self) -> str:
         return f"Chat {self.chat_id}, bot token ending {ending(self.bot_token)}"
 
+    def escaped(self, text: str) -> str:
+        # Without a parse mode nothing is markup; a mention needs an @ that
+        # `message.py` has already joined to an invisible character.
+        return text
+
     def message_request(self, text: str) -> PlatformRequest:
         url = httpx2.URL(f"https://{HOST}/bot{self.bot_token}/sendMessage")
         return PlatformRequest(url, {"chat_id": self.chat_id, "text": text})
@@ -73,3 +81,11 @@ class TelegramNotifier:
         except ValueError, KeyError, TypeError:
             return response.text
         return description if isinstance(description, str) else response.text
+
+    def retry_after_seconds(self, response: httpx2.Response) -> int | None:
+        # A 429 says {"ok": false, "parameters": {"retry_after": 35}}, often without a header.
+        try:
+            seconds = response.json()["parameters"]["retry_after"]
+        except ValueError, KeyError, TypeError:
+            return None
+        return seconds if type(seconds) is int and seconds >= 0 else None

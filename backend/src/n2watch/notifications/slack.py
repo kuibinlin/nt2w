@@ -1,4 +1,9 @@
-"""Slack incoming webhooks: POST {"text": …} to https://hooks.slack.com/services/T…/B…/… (FR-15)."""
+"""Slack incoming webhooks: POST {"text": …} to https://hooks.slack.com/services/T…/B…/… (FR-15).
+
+Slack reads `<…>` in a message's text as a mention (`<!here>`, `<@U…>`) or a
+link, and `&`, `<` and `>` must be escaped to be shown as written; its
+formatting (`*bold*`, `_italic_`) is switched off with `mrkdwn: false`.
+"""
 
 import re
 from collections.abc import Mapping
@@ -29,6 +34,8 @@ class SlackNotifier:
 
     platform_name = "Slack"
     host = HOST
+    # Slack recommends at most 4,000 characters in a message's text.
+    max_message_length = 4000
 
     @classmethod
     def from_fields(cls, fields: Mapping[str, str]) -> SlackNotifier:
@@ -57,9 +64,15 @@ class SlackNotifier:
     def hint(self) -> str:
         return f"Webhook ending {ending(self.secret)}"
 
+    def escaped(self, text: str) -> str:
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
     def message_request(self, text: str) -> PlatformRequest:
-        return PlatformRequest(httpx2.URL(self._url()), {"text": text})
+        return PlatformRequest(httpx2.URL(self._url()), {"text": text, "mrkdwn": False})
 
     def provider_says(self, response: httpx2.Response) -> str:
         # Slack answers a refusal with a short code in plain text: "invalid_payload", "no_service".
         return response.text
+
+    def retry_after_seconds(self, response: httpx2.Response) -> int | None:
+        return None  # Slack says it in the Retry-After header only.

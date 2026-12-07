@@ -3,6 +3,11 @@
 The URL Google Chat gives is
 https://chat.googleapis.com/v1/spaces/<space>/messages?key=<key>&token=<token>;
 the token is the secret.
+
+Google Chat reads `<users/all>` and `<users/…>` in a message's text as
+mentions and `<url|text>` as a link. It documents no escape for them, so an
+invisible word joiner is put after every `<`, which no such syntax allows.
+Its emphasis (`*bold*`, `_italic_`) cannot reach anyone and is left alone.
 """
 
 import re
@@ -40,6 +45,8 @@ class GoogleChatNotifier:
 
     platform_name = "Google Chat"
     host = HOST
+    # Kept under 4,000 characters, within what Google Chat takes in a message's text.
+    max_message_length = 4000
 
     @classmethod
     def from_fields(cls, fields: Mapping[str, str]) -> GoogleChatNotifier:
@@ -76,6 +83,9 @@ class GoogleChatNotifier:
     def hint(self) -> str:
         return f"Space {self.space}, webhook ending {ending(self.token)}"
 
+    def escaped(self, text: str) -> str:
+        return text.replace("<", "<\u2060")
+
     def message_request(self, text: str) -> PlatformRequest:
         return PlatformRequest(httpx2.URL(self._url()), {"text": text})
 
@@ -86,3 +96,6 @@ class GoogleChatNotifier:
         except ValueError, KeyError, TypeError:
             return response.text
         return message if isinstance(message, str) else response.text
+
+    def retry_after_seconds(self, response: httpx2.Response) -> int | None:
+        return None  # Google says it in the Retry-After header, if at all.
