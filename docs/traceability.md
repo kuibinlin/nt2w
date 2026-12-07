@@ -56,7 +56,7 @@ Section 17.8 of the spec lists further gate tests "in addition to all prior ACs"
 | Username and email unique without regard to case | FR-01 | M1 | |
 | Suspension and password reset revoke sessions | FR-01, §17.2 | M1 | |
 | Last active administrator cannot be removed; no default password | §17.2 | M1 | |
-| CSRF protection on state-changing requests | §17.2 | M1 | |
+| CSRF protection on state-changing requests | §17.2 | M1 | The guard: `backend/tests/unit/test_cross_site.py`. Subscriptions: `backend/tests/integration/test_subscriptions.py::test_c8_a_change_sent_from_another_site_is_refused_and_changes_nothing` (WI-009) |
 | IDOR and role-escalation tests on every resource | FR-01, §17.2 | M1, then every milestone | Subscriptions: `backend/tests/integration/test_subscriptions.py`, the `test_c2_…` and `test_c3_…` tests, with the two-user fixture in `backend/tests/integration/conftest.py` (WI-009) |
 | Webhook SSRF: only approved hosts, no redirects, no private addresses | FR-15, §17.7 | M5 | |
 | Duplicate stream delivery is a no-op | FR-08, §17.3 | M2 | `backend/tests/integration/jobs/test_queue_gate.py`: `test_gate_one_job_published_three_times_to_two_workers_runs_once_and_all_are_acknowledged`, `test_gate_a_duplicate_arriving_while_the_job_runs_is_acknowledged_and_dropped`, `test_gate_a_worker_takes_from_the_stream_only_the_message_it_starts`; claim race in `test_job_lifecycle.py::test_c2_two_workers_claiming_one_job_at_once_get_one_lease` (WI-008, no-op job) |
