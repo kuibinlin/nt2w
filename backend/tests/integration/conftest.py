@@ -159,10 +159,12 @@ class SignedInUser:
     session_token: str
     client: TestClient
 
-    def request(self, method: str, path: str, **options: Any) -> httpx2.Response:
+    def request(
+        self, method: str, path: str, headers: dict[str, str] | None = None, **options: Any
+    ) -> httpx2.Response:
         # The client keeps no cookies of its own (nobody signs in through it),
         # so each request carries exactly this user's session.
-        headers = {"cookie": f"{SESSION_COOKIE}={self.session_token}"}
+        headers = {**(headers or {}), "cookie": f"{SESSION_COOKIE}={self.session_token}"}
         return self.client.request(method, path, headers=headers, **options)
 
     def get(self, path: str, **options: Any) -> httpx2.Response:

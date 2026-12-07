@@ -185,9 +185,11 @@ def test_c3_every_page_of_a_list_holds_only_the_users_own_subscriptions(
     assert sorted(channel_ids_listed(second, page_size=2)) == sorted(seconds)
 
 
-def test_c3_following_a_channel_someone_else_follows_looks_like_following_a_new_one(
+def test_c3_following_a_channel_someone_else_follows_reveals_no_count_and_no_person(
     two_users: TwoUsers,
 ) -> None:
+    # The answer has the same fields either way. A channel's name, once known,
+    # is shared content (FR-02), so it may show that the channel is known here.
     first, second = two_users
     followed(first, CHANNEL_ID)
 
@@ -283,6 +285,7 @@ def test_c5_a_failed_lookup_is_reported_without_a_row(
 
     assert response.status_code == HTTPStatus.BAD_GATEWAY
     assert response.json()["code"] == "youtube_unavailable"
+    assert table_rows(api_settings, "SELECT id FROM channels") == []
     assert table_rows(api_settings, "SELECT id FROM subscriptions") == []
 
 
@@ -357,11 +360,12 @@ def test_c7_a_page_size_out_of_bounds_and_a_malformed_cursor_are_refused(
 def test_c7_a_malformed_subscription_id_answers_like_a_missing_one(two_users: TwoUsers) -> None:
     first = two_users.first
 
-    malformed = first.delete("/subscriptions/not-a-uuid")
-    missing = first.delete(f"/subscriptions/{uuid.uuid4()}")
+    for method, body in (("PATCH", {"enabled": False}), ("DELETE", None)):
+        malformed = first.request(method, "/subscriptions/not-a-uuid", json=body)
+        missing = first.request(method, f"/subscriptions/{uuid.uuid4()}", json=body)
 
-    assert malformed.status_code == missing.status_code == HTTPStatus.NOT_FOUND
-    assert without_request_id(malformed) == without_request_id(missing)
+        assert malformed.status_code == missing.status_code == HTTPStatus.NOT_FOUND, method
+        assert without_request_id(malformed) == without_request_id(missing), method
 
 
 # C8: signed out
@@ -380,3 +384,46 @@ def test_c8_every_subscription_route_needs_a_signed_in_user(api_client: TestClie
         response = api_client.request(method, path, json=body)
         assert response.status_code == HTTPStatus.UNAUTHORIZED, (method, path)
         assert response.json()["code"] == "not_authenticated"
+
+
+def test_c8_a_suspended_account_loses_its_subscriptions_at_once(
+    two_users: TwoUsers, api_settings: Settings
+) -> None:
+    first = two_users.first
+    subscription = followed(first, CHANNEL_ID)
+    engine = create_engine(api_settings.database_url.get_secret_value())
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text("UPDATE users SET status = 'suspended' WHERE id = :id"), {"id": first.id}
+            )
+    finally:
+        engine.dispose()
+
+    for method, path, body in (
+        ("GET", "/subscriptions", None),
+        ("POST", "/subscriptions", {"channel": OTHER_CHANNEL_ID}),
+        ("PATCH", f"/subscriptions/{subscription['id']}", {"enabled": False}),
+        ("DELETE", f"/subscriptions/{subscription['id']}", None),
+    ):
+        response = first.request(method, path, json=body)
+        assert response.status_code == HTTPStatus.UNAUTHORIZED, method
+
+
+def test_c8_a_change_sent_from_another_site_is_refused_and_changes_nothing(
+    two_users: TwoUsers,
+) -> None:
+    first = two_users.first
+    subscription = followed(first, CHANNEL_ID)
+    from_another_site = {"sec-fetch-site": "cross-site"}
+
+    for method, path, body in (
+        ("POST", "/subscriptions", {"channel": OTHER_CHANNEL_ID}),
+        ("PATCH", f"/subscriptions/{subscription['id']}", {"enabled": False}),
+        ("DELETE", f"/subscriptions/{subscription['id']}", None),
+    ):
+        response = first.request(method, path, json=body, headers=from_another_site)
+        assert response.status_code == HTTPStatus.FORBIDDEN, method
+        assert response.json()["code"] == "cross_site_request", method
+
+    assert first.get("/subscriptions").json()["items"] == [subscription]

@@ -47,6 +47,8 @@ def decode_cursor(cursor: str) -> ListPosition:
     try:
         padded = cursor + "=" * (-len(cursor) % 4)
         time_text, id_text = json.loads(base64.urlsafe_b64decode(padded))
+        if not isinstance(time_text, str) or not isinstance(id_text, str):
+            raise InvalidCursor
         position = ListPosition(datetime.fromisoformat(time_text), uuid.UUID(id_text))
     except (binascii.Error, UnicodeDecodeError, TypeError, ValueError) as error:
         raise InvalidCursor from error

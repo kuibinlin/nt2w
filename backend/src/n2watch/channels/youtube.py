@@ -59,6 +59,10 @@ class YtDlpChannelResolver:
             "skip_download": True,
             "extract_flat": True,
             "noplaylist": True,
+            # Without it, a channel page with Live or Shorts tabs is fetched
+            # once per tab (yt-dlp's extractor/youtube/_tab.py); "0" asks for
+            # the first page only. Read in the source, not yet seen against YouTube.
+            "playlist_items": "0",
             "socket_timeout": timeout_seconds,
             "retries": 0,
             "extractor_retries": 0,

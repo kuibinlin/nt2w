@@ -64,6 +64,7 @@ def test_the_page_is_read_without_downloading_and_its_channel_id_and_name_return
     assert url == PAGE.url
     assert call == {"download": False, "process": False}
     assert options["skip_download"] is True
+    assert options["playlist_items"] == "0"
     assert options["socket_timeout"] == 7
 
 

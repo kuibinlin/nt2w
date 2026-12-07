@@ -36,6 +36,8 @@ def _cursor_of(text: str) -> str:
         _cursor_of('["2026-12-08T09:30:00", "0b6f2c64-8a52-4c3e-9f55-1d8d5e0f7a10"]'),
         _cursor_of('{"time": 1}'),
         _cursor_of("[1, 2]"),
+        _cursor_of('["2026-12-08T09:30:00+00:00", 5]'),
+        _cursor_of('["2026-12-08T09:30:00+00:00", [1]]'),
     ],
 )
 def test_anything_not_made_by_encode_cursor_is_refused(cursor: str) -> None:
