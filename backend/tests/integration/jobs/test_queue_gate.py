@@ -15,7 +15,7 @@ from pathlib import Path
 from pydantic import SecretStr
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from testcontainers.redis import RedisContainer
+from testcontainers.community.redis import RedisContainer
 
 from n2watch.core.settings import JobSettings
 from n2watch.jobs.broker import CONSUMER_GROUP, create_broker, publish_job
@@ -173,7 +173,7 @@ async def test_gate_crash_before_commit_the_job_is_reclaimed_and_finished_on_the
         )
 
     assert (job.attempts, job.fencing_token) == (2, 2)
-    assert job.last_error == "lease expired"
+    assert job.last_error is None  # success clears the note the reclaim left
 
 
 async def test_gate_crash_after_commit_the_redelivered_message_is_a_no_op(

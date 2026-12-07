@@ -1,0 +1,46 @@
+"""The Redis stream that carries job messages, through Taskiq's RedisStreamBroker (OD-05, ADR-0005).
+
+A message is a job's ID and nothing else. Redis only wakes a worker; the job's
+row in PostgreSQL decides whether it runs. So Redis may lose, repeat or
+redeliver a message: the job is delayed, never run twice at once and never lost.
+"""
+
+import uuid
+
+from taskiq import AsyncBroker
+from taskiq.kicker import AsyncKicker
+from taskiq_redis import RedisStreamBroker
+
+from n2watch.core.settings import JobSettings
+
+JOB_STREAM = "n2watch:jobs"
+CONSUMER_GROUP = "n2watch-workers"
+RUN_JOB_TASK = "n2watch.run_job"
+
+# Longer than the 2-second block of the worker's stream read, short enough that
+# a Redis that stopped answering does not hold up the dispatcher's transaction.
+REDIS_TIMEOUT_SECONDS = 5
+
+
+def create_broker(settings: JobSettings, stream: str = JOB_STREAM) -> RedisStreamBroker:
+    """A broker for publishing to, and reading from, the job stream (tests give each their own)."""
+    return RedisStreamBroker(
+        url=settings.redis_url.get_secret_value(),
+        queue_name=stream,
+        consumer_group_name=CONSUMER_GROUP,
+        # Read from the start of the stream when the group is created. Taskiq's
+        # default, "$", skips every message published before the group exists,
+        # which after Redis has lost its data is every message sent since.
+        consumer_id="0",
+        # A message delivered to a worker that never acknowledged it (it died) is
+        # handed to another worker after this long.
+        idle_timeout=settings.job_redelivery_seconds * 1000,
+        socket_timeout=REDIS_TIMEOUT_SECONDS,
+        socket_connect_timeout=REDIS_TIMEOUT_SECONDS,
+    )
+
+
+async def publish_job(broker: AsyncBroker, job_id: uuid.UUID) -> None:
+    """Add a message for the job to the stream. Raises SendTaskError if Redis does not take it."""
+    kicker: AsyncKicker[[str], None] = AsyncKicker(RUN_JOB_TASK, broker, labels={})
+    await kicker.kiq(str(job_id))

@@ -60,7 +60,12 @@ async def test_c3_work_is_cancelled_and_nothing_written_when_another_worker_take
 
     assert work.was_cancelled
     job = await load_job(sessions, job_id)
-    assert (job.status, job.fencing_token, job.last_error) == (JobStatus.RUNNING, 2, None)
+    # Only the reclaim wrote to the job; the stale worker wrote nothing.
+    assert (job.status, job.fencing_token, job.last_error) == (
+        JobStatus.RUNNING,
+        2,
+        "lease expired",
+    )
 
 
 async def test_c4_the_heartbeat_extends_the_lease_while_the_work_runs(

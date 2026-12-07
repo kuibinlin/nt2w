@@ -1,0 +1,105 @@
+"""The job and outbox tables: PostgreSQL's record of what must run, and of what has been sent to Redis."""
+
+import uuid
+from datetime import datetime
+from enum import StrEnum
+
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Text, func, text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from n2watch.core.database import Base
+
+
+class JobStage(StrEnum):
+    NOOP = "noop"
+    """Does nothing: proves the queue (WI-008). The pipeline stages join it in M3."""
+
+
+class JobStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    RETRY_WAIT = "retry_wait"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+WAITING_STATUSES = (JobStatus.QUEUED, JobStatus.RETRY_WAIT)
+
+# Literal SQL, not bound parameters: PostgreSQL matches `INSERT … ON CONFLICT`
+# to a partial unique index only when the conditions are written the same way.
+ACTIVE_JOB_CONDITION = text("status IN ('queued', 'running', 'retry_wait')")
+
+
+def _one_of(column: str, values: type[StrEnum]) -> str:
+    return f"{column} IN ({', '.join(repr(value.value) for value in values)})"
+
+
+class ProcessingJob(Base):
+    """One unit of work. Its row, not a Redis message, decides whether and by whom it runs."""
+
+    __tablename__ = "processing_jobs"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    job_key: Mapped[str] = mapped_column(Text)
+    """What the job is for; only one job per key may be active (queued, running or waiting)."""
+    stage: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, default=JobStatus.QUEUED)
+    attempts: Mapped[int] = mapped_column(default=0)
+    """Claims so far; a lease that expired counts as one."""
+    fencing_token: Mapped[int] = mapped_column(default=0)
+    """Increased by every claim; a worker's writes count only while it still holds the latest."""
+    available_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    """The job may not be claimed before this time (its retry delay)."""
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint(_one_of("stage", JobStage), name="stage"),
+        CheckConstraint(_one_of("status", JobStatus), name="status"),
+        Index(
+            "uq_processing_jobs_active_job_key",
+            "job_key",
+            unique=True,
+            postgresql_where=ACTIVE_JOB_CONDITION,
+        ),
+        # The dispatcher looks for running jobs whose lease has expired.
+        Index(
+            "ix_processing_jobs_running_lease_expires_at",
+            "lease_expires_at",
+            postgresql_where=text("status = 'running'"),
+        ),
+    )
+
+
+class OutboxEvent(Base):
+    """A job's message to Redis, waiting to be published or already sent.
+
+    One row per job. A retry, a reclaimed lease or a replay after Redis lost the
+    message clears `published_at` again, so that the dispatcher sends it anew.
+    """
+
+    __tablename__ = "outbox_events"
+
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("processing_jobs.id", ondelete="CASCADE"), primary_key=True
+    )
+    available_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    """Not published before this time, which is the job's own."""
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When Redis accepted the message; empty while the event waits to be sent."""
+
+    __table_args__ = (
+        Index(
+            "ix_outbox_events_unpublished_available_at",
+            "available_at",
+            postgresql_where=text("published_at IS NULL"),
+        ),
+    )

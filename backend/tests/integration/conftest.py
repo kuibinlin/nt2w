@@ -18,7 +18,7 @@ from pydantic import SecretStr
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from testcontainers.community.postgres import PostgresContainer
-from testcontainers.redis import RedisContainer
+from testcontainers.community.redis import RedisContainer
 
 from n2watch.core.settings import Settings
 
