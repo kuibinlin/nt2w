@@ -5,6 +5,8 @@ Every setting is an environment variable named N2WATCH_<FIELD>, listed in
 code is given a Settings object.
 """
 
+from typing import Literal
+
 from pydantic import SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
@@ -26,6 +28,11 @@ class Settings(BaseSettings):
 
     database_url: SecretStr
     """For example postgresql+psycopg://user:password@host:5432/name."""
+
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    log_format: Literal["json", "console"] = "json"
+    """json for the running stack; console for reading by eye during development."""
 
     @field_validator("database_url")
     @classmethod

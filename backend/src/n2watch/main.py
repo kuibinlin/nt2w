@@ -6,6 +6,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from n2watch.core.database import create_database_engine
+from n2watch.core.logging import configure_logging
+from n2watch.core.request_context import RequestContextMiddleware
 from n2watch.core.settings import Settings, load_settings
 from n2watch.health import routes as health_routes
 
@@ -25,10 +27,13 @@ def create_app(settings: Settings) -> FastAPI:
         title="N2Watch", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
     )
     app.state.engine = engine
+    app.add_middleware(RequestContextMiddleware)
     app.include_router(health_routes.router)
     return app
 
 
 def create_app_from_environment() -> FastAPI:
     """Build the application with settings from the environment (uvicorn --factory)."""
-    return create_app(load_settings())
+    settings = load_settings()
+    configure_logging(settings)
+    return create_app(settings)

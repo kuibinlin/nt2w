@@ -1,6 +1,6 @@
 # WI-002: The backend writes structured, redacted logs in which every line of a request carries its request ID
 
-- **Status:** Ready
+- **Status:** In review
 - **Milestone:** M1
 - **Requirements:** §12 (operations, security), §17.8
 - **Spec sections:** §12, §17.8, §18.1 (structlog)
@@ -42,7 +42,7 @@ Failure cases: bad input (C3, C6); hostile input in a header (C3: a newline must
 
 ## Approach
 
-structlog's standard-library integration: `structlog.stdlib.ProcessorFormatter` on the root handler, so that records from uvicorn and SQLAlchemy are formatted by the same chain as our own. `structlog.contextvars` carries the request ID. The middleware is plain ASGI-level Starlette middleware in `core/`, registered in `main.py`. The redaction processor is a pure function with its own unit tests. Uvicorn is started with `--no-access-log`, and the application configures logging in `create_app_from_environment`, before the first request.
+structlog's standard-library integration: `structlog.stdlib.ProcessorFormatter` on the root handler, so that records from uvicorn and SQLAlchemy are formatted by the same chain as our own. `structlog.contextvars` carries the request ID. The middleware is plain ASGI-level Starlette middleware in `core/`, registered in `main.py`. The redaction processor is a pure function with its own unit tests. The application configures logging in `create_app_from_environment`, before the first request, and disables the `uvicorn.access` logger itself (uvicorn's `--no-access-log` flag works by detaching that logger, which reattaching uvicorn's loggers to ours would undo). HTTP client loggers are held at WARNING, because they log full request URLs at INFO.
 
 ## Steps
 
@@ -53,6 +53,8 @@ structlog's standard-library integration: `structlog.stdlib.ProcessorFormatter` 
 5. Wire into `main.py` and the Dockerfile command; `.env.example`; check the running stack (C7).
 
 ## Progress
+
+2026-12-07: built and checked; handed over as In review.
 
 ## Done checklist
 
@@ -67,4 +69,18 @@ structlog's standard-library integration: `structlog.stdlib.ProcessorFormatter` 
 
 ## Evidence
 
+2026-12-07, macOS (Apple Silicon), Rancher Desktop.
+
+- `make check`: Ruff clean; import-linter 1 kept; mypy "no issues found in 20 source files"; pytest 31 passed; ESLint, `tsc`, Vitest 11 passed.
+- C1: `tests/unit/test_logging.py::test_each_line_is_a_json_object_with_timestamp_level_logger_and_event` and `test_standard_library_records_get_the_same_shape`.
+- C2: `tests/unit/test_request_context.py::test_every_line_of_a_request_carries_its_id_and_the_response_returns_it` (the health warning and the access line share the ID returned in `X-Request-ID`).
+- C3: `test_a_well_formed_incoming_request_id_is_kept`, `test_a_missing_or_malformed_request_id_is_replaced` (empty, 65 characters, space, newline, quote, semicolon).
+- C4: `test_sensitive_values_are_redacted_at_any_depth`; also `test_http_clients_do_not_log_request_urls`.
+- C5: `test_one_access_line_per_request_without_the_query_string`; `test_uvicorn_access_lines_are_not_written`.
+- C6: `tests/unit/test_settings.py::test_invalid_log_setting_names_the_variable`.
+- C7, by hand: `make up`, then requests through `http://127.0.0.1:3000/api/health`. The first attempt showed uvicorn's own access lines next to ours, with `?q=private` in them: `--no-access-log` had been undone by `configure_logging`. Fixed as described under Approach. After the fix the API's log holds JSON lines only, one `request` line per request with `request_id`, path `/health`, status and duration, and no query string. A request sent with `X-Request-ID: wi002-check` came back with that header and that ID in its line.
+- While testing C5, the test client's own `httpx2` logger wrote the full URL with its query string at INFO. That led to holding HTTP client loggers at WARNING.
+
 ## Follow-ups
+
+- Uvicorn's "Exception in ASGI application" trace is written outside the request's context, so it has no `request_id`. Revisit if unhandled errors become hard to match with requests; the API conventions slice adds a handler of last resort that could log inside the context.

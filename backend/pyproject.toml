@@ -10,6 +10,7 @@ dependencies = [
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
     "sqlalchemy[asyncio]==2.1.10",
+    "structlog==26.1.0",
     "uvicorn==0.55.0",
 ]
 
@@ -47,6 +48,10 @@ ignore = ["E501"]
 strict = true
 plugins = ["pydantic.mypy"]
 files = ["src", "tests", "migrations"]
+# Tests have no __init__.py (pytest runs them with --import-mode=importlib); name
+# modules from their paths, so that the two conftest.py files are told apart.
+explicit_package_bases = true
+mypy_path = ["src", "."]
 
 [tool.importlinter]
 root_package = "n2watch"

@@ -10,6 +10,8 @@ x-backend: &backend
   image: n2watch-backend:local
   environment:
     N2WATCH_DATABASE_URL: postgresql+psycopg://n2watch:${N2WATCH_POSTGRES_PASSWORD:?run make install to create .env}@postgres:5432/n2watch
+    N2WATCH_LOG_LEVEL: ${N2WATCH_LOG_LEVEL:-INFO}
+    N2WATCH_LOG_FORMAT: ${N2WATCH_LOG_FORMAT:-json}
 
 services:
   postgres:

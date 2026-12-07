@@ -43,3 +43,18 @@ def test_psycopg_database_address_is_accepted(monkeypatch: pytest.MonkeyPatch) -
     settings = load_settings()
 
     assert settings.database_url.get_secret_value() == address
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [("N2WATCH_LOG_LEVEL", "LOUD"), ("N2WATCH_LOG_FORMAT", "xml")],
+)
+def test_invalid_log_setting_names_the_variable(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    """WI-002 C6."""
+    monkeypatch.setenv(VARIABLE, "postgresql+psycopg://n2watch@postgres:5432/n2watch")
+    monkeypatch.setenv(variable, value)
+
+    with pytest.raises(SettingsError, match=variable):
+        load_settings()

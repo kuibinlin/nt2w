@@ -5,9 +5,9 @@ operator through the web address (/api/health).
 """
 
 import asyncio
-import logging
 from typing import Annotated, Literal
 
+import structlog
 from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -19,7 +19,7 @@ from n2watch.core.dependencies import database_engine
 # Short enough that a health check never hangs on an unreachable database.
 DATABASE_CHECK_TIMEOUT_SECONDS = 2
 
-logger = logging.getLogger(__name__)
+logger = structlog.stdlib.get_logger(__name__)
 router = APIRouter()
 
 
@@ -44,6 +44,6 @@ async def _database_answers(engine: AsyncEngine) -> bool:
             await connection.execute(text("SELECT 1"))
     except (OSError, SQLAlchemyError, TimeoutError) as error:
         # The error's text can name the host; its type is enough to act on.
-        logger.warning("Database health check failed: %s", type(error).__name__)
+        logger.warning("database health check failed", error_type=type(error).__name__)
         return False
     return True

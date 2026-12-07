@@ -25,6 +25,7 @@ Pinned exactly in `backend/pyproject.toml`; the whole tree in `backend/uv.lock`.
 | sqlalchemy[asyncio] | 2.1.10 | Database engine; async with greenlet | MIT | PyPI, 2026-12-07 | As above | Same as spec §18. The `asyncio` extra brings greenlet 3.5.6 (MIT and PSF-2.0), which has CPython 3.15 wheels |
 | alembic | 1.20.1 | Migrations, the `migrate` job | MIT | PyPI, 2026-12-07 | Upgrade and downgrade test from empty | |
 | psycopg[binary] | 3.3.9 | PostgreSQL driver, async for the API and sync for Alembic | LGPL-3.0-only | PyPI, 2026-12-07 | As above | The binary extra bundles libpq. LGPL: used unmodified as a library; note for the licence review (OD-25) |
+| structlog | 26.1.0 | Structured logs (`core/logging.py`) | MIT or Apache-2.0 | PyPI, 2026-12-07 (released 2026-06-06) | Logging unit tests and the running stack (WI-002) | Spec §17.8 and §18.1 |
 | pydantic | 2.14.4 | HTTP schemas, settings | MIT | PyPI, 2026-12-07 | As above | Its mypy plugin is enabled |
 | pydantic-settings | 2.16.4 | `core/settings.py` | MIT | PyPI, 2026-12-07 | As above | |
 | httpx2 | 2.18.0 (dev) | Starlette's test client | BSD-3-Clause | PyPI, 2026-12-07 (released 2026-12-04; 2.18.1 was too young) | As above | Spec §18.1 lists httpx. Starlette 1.10 deprecates httpx for its test client in favour of httpx2, so the tests use httpx2. Which client the backend uses for its own outgoing calls is settled when the first one is written |
