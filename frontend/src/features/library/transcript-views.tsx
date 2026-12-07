@@ -89,7 +89,7 @@ export function TimestampedTranscript({
                 target="_blank"
                 rel="noopener noreferrer"
                 lang="en"
-                className="inline-flex min-h-11 shrink-0 items-start pt-0.5 font-medium text-primary tabular-nums underline-offset-4 hover:underline"
+                className="inline-flex min-h-11 min-w-14 shrink-0 items-start pt-0.5 font-medium text-primary tabular-nums underline-offset-4 hover:underline"
               >
                 <span className="sr-only">Play from</span>{" "}
                 {formatTimestamp(segment.start_ms)}
