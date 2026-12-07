@@ -71,7 +71,7 @@ Exit gate: AC-07 to AC-11, AC-23, AC-25 to AC-31.
 | # | Slice | Delivers | Blocked by | Status |
 |---|---|---|---|---|
 | 1 | Feed and video details | The **Feed**, **Videos** and **Video details** pages: Summary / Full transcript / Timestamped transcript, with processing state shown where the content is (spec §11; brief tasks T1, T4, T5) | | In review (WI-018) |
-| 2 | Playback links | Lead-in, clamp to zero; the **Settings page** with timezone and lead-in (FR-14; AC-16, AC-17) | | Not started |
+| 2 | Playback links | Lead-in, clamp to zero; the **Settings page** with timezone and lead-in (FR-14; AC-16, AC-17) | | In progress (WI-021) |
 | 3 | Literal search | Case-insensitive substring, escaping, normalisation (FR-12; AC-12, AC-13, AC-15) | OD-19 | In review (WI-020) |
 | 4 | Cross-segment search | Joined text with an offset-to-segment map (FR-12; AC-14) | | In review (WI-020) |
 | 5 | Results | The **Search page**: authorisation inside the query, grouping, ordering, pagination, safe highlighting, filters (FR-13; AC-18; brief task T2) | OD-20 | In review (WI-020) |
