@@ -225,7 +225,10 @@ async def test_c5_an_unreachable_or_slow_platform_is_worth_trying_again(error: E
     result, _ = await sent_with(NOTIFIERS["telegram"], fail)
 
     assert isinstance(result, RetryableFailure)
-    assert "Try again" in result.reason
+    # Our own words, which name the platform; the error's text may quote the address.
+    # Whether to try again is the caller's to say (the test message route does).
+    assert result.reason.startswith("Telegram ")
+    assert str(error) not in result.reason
 
 
 @pytest.mark.parametrize(
