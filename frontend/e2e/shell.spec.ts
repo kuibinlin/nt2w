@@ -243,6 +243,7 @@ test("C8: nothing scrolls sideways at 320 px", async ({ page }, testInfo) => {
     "/channels",
     "/schedule",
     "/notifications",
+    "/settings",
     "/search",
     "/videos",
     "/videos/e2eEnglish1?tab=timestamps",

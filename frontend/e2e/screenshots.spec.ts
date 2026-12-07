@@ -640,6 +640,49 @@ for (const colourScheme of ["light", "dark"] as const) {
     },
   );
 
+  // The Settings page (WI-021), on a device in another zone, so that the
+  // suggestion shows; a save is answered here, so that the user's real
+  // settings, which other tests read, never change.
+  test.describe(`settings in ${colourScheme}`, () => {
+    test.use({ timezoneId: "Europe/London" });
+
+    test(
+      `settings in ${colourScheme}`,
+      { tag: "@screenshot" },
+      async ({ page }, testInfo) => {
+        const prefix = `settings-${testInfo.project.name}-${colourScheme}`;
+        await page.emulateMedia({ colorScheme: colourScheme });
+        await page.route("**/api/preferences", async (route) => {
+          if (route.request().method() !== "PUT") return route.fallback();
+          const current = (await (
+            await route.fetch({ method: "GET" })
+          ).json()) as Record<string, unknown>;
+          const sent = route.request().postDataJSON() as Record<
+            string,
+            unknown
+          >;
+          return route.fulfill({ json: { ...current, ...sent } });
+        });
+
+        await page.goto("/settings");
+        await page.getByText("This device is set to Europe/London.").waitFor();
+        await capture(page, `${prefix}-top`);
+
+        const leadIn = page.getByLabel("Start before the moment, in seconds");
+        await leadIn.fill("31");
+        await page.getByRole("button", { name: "Save settings" }).click();
+        await page.getByText("Enter whole seconds, from 0 to 30.").waitFor();
+        await capture(page, `${prefix}-refused`);
+
+        await leadIn.fill("10");
+        await page.getByRole("button", { name: "Use London" }).click();
+        await page.getByRole("button", { name: "Save settings" }).click();
+        await page.getByText(/^Settings saved\./).waitFor();
+        await capture(page, `${prefix}-saved`);
+      },
+    );
+  });
+
   test(
     `video details in ${colourScheme}`,
     { tag: "@screenshot" },
