@@ -6,6 +6,7 @@ requires-python = "==3.15.*"
 dependencies = [
     "alembic==1.20.1",
     "fastapi==0.165.2",
+    "httpx2==2.18.0",
     "psycopg[binary]==3.3.9",
     "pwdlib[argon2]==0.4.2",
     "pydantic==2.14.4",
@@ -16,11 +17,11 @@ dependencies = [
     "taskiq==0.13.0",
     "taskiq-redis==1.2.4",
     "uvicorn==0.55.0",
+    "yt-dlp[default,deno]==2026.12.6",
 ]
 
 [dependency-groups]
 dev = [
-    "httpx2==2.18.0",
     "import-linter==2.17",
     "mypy==2.4.1",
     "pre-commit==4.7.0",
@@ -63,23 +64,33 @@ files = ["src", "tests", "migrations"]
 explicit_package_bases = true
 mypy_path = ["src", "."]
 
+# yt-dlp ships no type information; what it returns is checked where it is read
+# (download/youtube.py).
+[[tool.mypy.overrides]]
+module = ["yt_dlp", "yt_dlp.*"]
+ignore_missing_imports = true
+
 [tool.importlinter]
 root_package = "n2watch"
 
-# One direction of imports (ADR-0003): main → features → accounts → core.
+# One direction of imports (ADR-0003): main → features → transcription → accounts → core.
 # Every module directly under n2watch must be listed (exhaustive), so a new
 # feature cannot skip the check. Features go on the "health" line, separated by
 # " | ", which also forbids them from importing each other; when a feature must
 # call another feature's service.py, add an ignore for exactly that import.
+# transcription is pure text-and-time logic that features build on (transcript
+# storage, the transcription worker, search); its purity test keeps it free of
+# the database, the web and the queue (WI-013).
 # accounts has a layer of its own because every feature takes its CurrentUser.
 [[tool.importlinter.contracts]]
-name = "main imports features, features import accounts and core, core imports none of them"
+name = "main imports features, features import transcription, accounts and core, core imports none of them"
 type = "layers"
 containers = ["n2watch"]
 layers = [
     "openapi | all_tables",
     "main",
-    "health | jobs | transcription",
+    "download | health | jobs | summaries | videos",
+    "transcription",
     "accounts",
     "core",
 ]
