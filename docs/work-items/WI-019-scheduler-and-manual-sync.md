@@ -1,6 +1,6 @@
 # WI-019: Channels are checked at the times each user chooses, catch up after downtime, and can be checked for any past date on request
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M2 (slices 5 and 6)
 - **Requirements:** FR-05, FR-06, FR-02 (private schedules, shared discovery), FR-01 (authorisation of manual sync), FR-08
 - **Spec sections:** §4, §10 (`schedules`, `sync_history`), §11 (Schedule page; schedule and sync routes), §13, §16, §17.3, §17.4
@@ -77,8 +77,63 @@ Shared discovery: one job per channel and window per tick. `sync_history.job_id`
 
 ## Progress
 
-- 2026-12-08: started.
+2026-12-08: built as planned. Failure tests first for the tick (two schedulers, a crash before commit), catch-up, duplicates, refusals and the wrong user; then the tick, the scheduler process, manual sync, the schedule routes and the Schedule page. Done-check: four reviews (below); their findings changed the coalescing, the catch-up, first-sync retries, the default schedule, the re-queueing of failed videos and much of the page's wording. `m1-integration` (with WI-018) merged in at 0982615; every check below was run after that merge and the last code change.
+
+### Decisions taken (under the owner's delegation; owner to confirm)
+
+- **OD-06 (ADR-0015): no APScheduler.** A small process ticks every 60 s; each tick is one transaction under `pg_try_advisory_xact_lock`, so a second scheduler idles. Spec §2, §10, §11, §16, §17.1, §17.4 and §18 say so.
+- **One schedule per user**, `GET`/`PUT /schedule`, not §11's illustrative `/schedules` collection: several daily times or one interval, which FR-05's "times or intervals" allows. A user who never saved one has the operator's default; the scheduler writes it down marked `is_default`, and it follows the operator's default times.
+- **`/sync-requests`, not §11's illustrative `/sync-runs`**: a request (initial sync, scheduled check of a user, or manual) groups one run per channel, in a new `sync_requests` table; `trigger_type` moved there. Status is derived when read, so a pending run whose job failed shows as failed (the WI-015 follow-up).
+- **Coalescing only for the same window**: in one tick, users' runs on one channel with the same window share a job (every check on time has the same three-date lookback); a catch-up has its own, so that one user's long walk cannot fail another's check (security and reliability reviews).
+- **A catch-up too long for YouTube to list** (more uploads than the history walk lists) is checked from the usual lookback instead, marked shortened, and the page says so and suggests a check of the earlier dates. The watermark then moves past the gap, as a window cut to `N2WATCH_SYNC_MAX_DAYS` does.
+- **A failed first sync is started again at the user's next scheduled check**, with the same key as following anew; before, only pausing and resuming retried it.
+- **Manual runs never move the watermark** nor mark the first sync: they cover dates the user chose.
+- **A video's processing is queued again after it failed, at most three failed jobs per video** (`MAX_FAILED_PROCESSING_JOBS`): scheduled checks find the same videos again and again (FR-08, bounded retries). WI-015 re-queued without a bound.
+- **A saved schedule's next check is at least the minimum interval after the last scheduled check**, so that saving again and again cannot check more often than the operator allows.
+- **Manual dates before 2005 are refused** (YouTube has no older videos); `0001-01-01` was a 500.
+- **Limits are settings** (OD-24 stays open): `N2WATCH_SCHEDULE_DEFAULT_TIMES`, `N2WATCH_SCHEDULE_MIN_INTERVAL_MINUTES` (5), `N2WATCH_SCHEDULER_TICK_SECONDS` (60), `N2WATCH_SYNC_MAX_DAYS` (31), `N2WATCH_MANUAL_SYNCS_PER_HOUR` (10).
+- **Run errors are not shown to users** (they can hold paths); the page says a channel could not be checked and what tries again, and claims no cause.
+- Everyone has `N2WATCH_DEFAULT_TIMEZONE` until M4 slice 2; the page names it as N2Watch's time zone.
+- `compose.yaml` now passes `N2WATCH_DEFAULT_TIMEZONE` to the backend services; it did not before.
+
+## Done checklist
+
+- [x] Every criterion has a passing test, recorded in `docs/traceability.md` for `AC-` criteria
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] A second user cannot see what is not theirs
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [x] Pages were looked at: screenshots at phone and desktop widths, light and dark
+- [x] No secret, credential or transcript text in logs, fixtures or commits
+- [x] Specification, ADRs, open decisions and code agree
+- [x] Independent review done; findings handled
+- [x] What was not verified is stated
 
 ## Evidence
 
+All run in this session after the last code change and after merging `m1-integration` (0982615).
+
+- `make check`: exit 0. "195 files already formatted", "All matched files use Prettier code style!", "All checks passed!", "Contracts: 1 kept, 0 broken.", "Success: no issues found in 195 source files", "1119 passed in 86.98s (0:01:26)", Vitest "Test Files 17 passed (17)", "Tests 165 passed (165)".
+- `make browser-test`: first run "1 failed", "122 passed (17.1s)": `accessibility.spec.ts` "the open account menu passes axe in light" (phone), `AbortError` from `animation.finished` in `finishAnimations`, a test this item does not touch. Second run, nothing changed: exit 0, "123 passed (17.0s)", "4 skipped" (width-specific tests).
+- `make screenshots`: exit 0, "49 passed (13.2s)". Looked at: Schedule top, empty, checks, checks with a channel list open, end of the list, a refused time and refused dates, phone and desktop, light and dark.
+- `make stack-test`: exit 0, "stack-test passed" (the new `scheduler` service among the non-root, health-checked services).
+- Mutation checks (changed by hand, tests run, change undone): the coalescing key without the window, `test_c4_a_catch_up_has_a_job_of_its_own_and_its_failure_fails_no_one_else` failed; the focus move after removing a time, the component test "keeps the focus where a removed time was" failed.
+- AC-04, AC-05 and the scheduler gate: recorded in `docs/traceability.md`.
+- Reviews:
+  - reliability-reviewer: two blockers, two should-fix, four notes. Fixed: one run's `TooManyUploads` failed every coalesced run, for good (coalescing by window, and the catch-up fallback); failed videos re-queued by every check (bounded at three failed jobs); a failed first sync never checked again (restarted by the tick); a shared job saving a paused run's window (moot: shared runs now have one window); a paused run failed rather than cancelled on the last attempt; manual de-duplication matching a removed channel's request (channels compared run by run); tick duration not logged (logged, with a warning past the interval). Left: a SIGTERM while the last attempt records failure can leave a job succeeded with its runs failed (narrow; the next check recovers); 500 schedules a tick at one moment slip a tick per 500.
+  - security-reviewer: no access-control finding. Fixed: a long catch-up failing other users' checks (as above); saving the schedule repeatedly to check every tick; a year-1 date answering 500. Tests added: run error text not in the API, cross-site `PUT /schedule`, early dates.
+  - change-reviewer: ready after small fixes. Fixed: a scheduler-written default stopped being shown as the default; a failed first sync said the next check tries again when none would (now true); tick duration; the meaning of `N2WATCH_SYNC_MAX_DAYS`; ADR and work-item DST wording; §17.4's cron sentence; three readability spots; the weak paused-schedule and scheduler-process tests (C3, C11).
+  - ux-reviewer: eight findings, recorded as UX-050 to UX-057 in `docs/ux/findings.md`; UX-050 (severity 3, a one-channel check never named its channel) and five more fixed; UX-054 (forms offered with no channels), UX-055 (a time zone of one's own) and UX-057 (small details) partly fixed and left open.
+
+Not verified: real YouTube or yt-dlp (all sources faked; how often a 31-day catch-up exceeds the history walk's limit is reasoned, not measured); the tick's duration at scale; native date and time pickers on iOS and Android; a real screen reader (axe and accessible names only); two scheduler containers at once (two sessions in one process are tested).
+
 ## Follow-ups
+
+- A user's own time zone (M4 slice 2): schedules, windows and the page use `N2WATCH_DEFAULT_TIMEZONE` until then.
+- Notifications for scheduled and manual runs, and §11's `notify` flag (M5 slices 2 and 3).
+- Explicit reprocessing of a video that failed three times, and an administrator's view of runs and jobs (M6 slice 2).
+- OD-24: per-user quotas and fair admission; a manual "all channels" range fans out to every subscription, bounded only by the hourly limit and the range.
+- Coalescing across ticks, and of manual runs with scheduled ones.
+- `accessibility.spec.ts`'s `finishAnimations` rejects when an animation is cancelled (one flaky run here).
+- The browser-test stack runs the worker and now the scheduler. Made-up channels followed in browser tests may make the worker ask YouTube (unchanged since WI-009); if a default check time (08:00, 12:00, 20:00 in the stack's zone) falls during a run, the scheduler also restarts their failed first syncs. The browser tests answer every manual check themselves.
+- UX-054, UX-055 and UX-057 for the next change to this page.
+- Owner to confirm: ADR-0015 and the decisions above.
