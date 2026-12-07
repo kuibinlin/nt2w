@@ -226,6 +226,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/feed": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Feed
+     * @description The videos of the last seven days from the channels the user follows, newest first.
+     */
+    get: operations["read_feed_feed_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/health": {
     parameters: {
       query?: never;
@@ -367,6 +387,60 @@ export interface paths {
     head?: never;
     /** Update Subscription */
     patch: operations["update_subscription_subscriptions__subscription_id__patch"];
+    trace?: never;
+  };
+  "/videos": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Videos
+     * @description All the videos of the channels the user follows, newest first.
+     */
+    get: operations["list_videos_videos_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/videos/{youtube_video_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Video */
+    get: operations["read_video_videos__youtube_video_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/videos/{youtube_video_id}/transcript": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Transcript */
+    get: operations["read_transcript_videos__youtube_video_id__transcript_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
 }
@@ -606,6 +680,13 @@ export interface components {
       | "validation_failed"
       | "internal_error";
     /**
+     * ProcessingState
+     * @description How far the pipeline has come with a video, as its reader is told (design brief, T4).
+     * @enum {string}
+     */
+    ProcessingState:
+      "queued" | "transcribing" | "summarising" | "ready" | "failed";
+    /**
      * PublicationPrecision
      * @description How much of a video's publication YouTube told us (ADR-0011).
      * @enum {string}
@@ -685,6 +766,19 @@ export interface components {
       /** Youtube Video Id */
       youtube_video_id: string;
     };
+    /** SegmentResponse */
+    SegmentResponse: {
+      /** End Ms */
+      end_ms: number;
+      /** Index */
+      index: number;
+      /** Playback Url */
+      playback_url: string;
+      /** Start Ms */
+      start_ms: number;
+      /** Text */
+      text: string;
+    };
     /** SignInRequest */
     SignInRequest: {
       /** Password */
@@ -722,10 +816,30 @@ export interface components {
       /** Enabled */
       enabled: boolean;
     };
+    /** SummaryResponse */
+    SummaryResponse: {
+      /** Language */
+      language: string;
+      /** Text */
+      text: string;
+    };
     /** TemporaryPassword */
     TemporaryPassword: {
       /** Temporary Password */
       temporary_password: string;
+    };
+    /** TranscriptResponse */
+    TranscriptResponse: {
+      /** Language */
+      language: string | null;
+      /** Paragraphs */
+      paragraphs: string[];
+      /** Segments */
+      segments: components["schemas"]["SegmentResponse"][];
+      /** Truncated */
+      truncated: boolean;
+      /** Youtube Video Id */
+      youtube_video_id: string;
     };
     /**
      * UserRole
@@ -738,6 +852,63 @@ export interface components {
      * @enum {string}
      */
     UserStatus: "pending" | "active" | "rejected" | "suspended";
+    /** VideoDetails */
+    VideoDetails: {
+      channel: components["schemas"]["ChannelResponse"];
+      /** Duration Seconds */
+      duration_seconds: number | null;
+      /** Language */
+      language: string | null;
+      processing_state: components["schemas"]["ProcessingState"];
+      /**
+       * Publication Date
+       * Format: date
+       */
+      publication_date: string;
+      publication_precision: components["schemas"]["PublicationPrecision"];
+      /** Published At */
+      published_at: string | null;
+      summary: components["schemas"]["SummaryResponse"] | null;
+      /** Title */
+      title: string | null;
+      /** Transcript Truncated */
+      transcript_truncated: boolean;
+      /** Youtube Url */
+      youtube_url: string;
+      /** Youtube Video Id */
+      youtube_video_id: string;
+    };
+    /** VideoList */
+    VideoList: {
+      /** Items */
+      items: components["schemas"]["VideoResponse"][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
+    /** VideoResponse */
+    VideoResponse: {
+      channel: components["schemas"]["ChannelResponse"];
+      /** Duration Seconds */
+      duration_seconds: number | null;
+      /** Language */
+      language: string | null;
+      processing_state: components["schemas"]["ProcessingState"];
+      /**
+       * Publication Date
+       * Format: date
+       */
+      publication_date: string;
+      publication_precision: components["schemas"]["PublicationPrecision"];
+      /** Published At */
+      published_at: string | null;
+      summary: components["schemas"]["SummaryResponse"] | null;
+      /** Title */
+      title: string | null;
+      /** Youtube Url */
+      youtube_url: string;
+      /** Youtube Video Id */
+      youtube_video_id: string;
+    };
   };
   responses: never;
   parameters: never;
@@ -1170,6 +1341,40 @@ export interface operations {
       };
     };
   };
+  read_feed_feed_get: {
+    parameters: {
+      query?: {
+        cursor?: string | null;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VideoList"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   health_health_get: {
     parameters: {
       query?: never;
@@ -1573,6 +1778,108 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SubscriptionResponse"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  list_videos_videos_get: {
+    parameters: {
+      query?: {
+        cursor?: string | null;
+        limit?: number;
+        /** @description Only this channel's videos (its YouTube ID). */
+        channel?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VideoList"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  read_video_videos__youtube_video_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        youtube_video_id: string;
+      };
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VideoDetails"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  read_transcript_videos__youtube_video_id__transcript_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        youtube_video_id: string;
+      };
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TranscriptResponse"];
         };
       };
       /** @description An error, as RFC 9457 problem details */

@@ -10,6 +10,12 @@ from tests.integration.conftest import TwoUsers
 from tests.integration.search.conftest import Library
 
 
+@pytest.fixture
+def library(migrated_database_url: str, two_users: TwoUsers) -> Library:
+    """Searched through the API by the first of the two users."""
+    return Library(migrated_database_url, two_users.first.id)
+
+
 def test_the_results_carry_places_with_playback_links_and_highlighted_runs(
     library: Library, two_users: TwoUsers
 ) -> None:

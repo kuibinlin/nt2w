@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from n2watch.search.matching import TextRun, TranscriptPlace
 from n2watch.search.service import VideoResult
-from n2watch.videos.playback import DEFAULT_LEAD_IN_SECONDS, playback_url
+from n2watch.videos.playback import playback_url
 from n2watch.videos.tables import PublicationPrecision
 
 
@@ -74,7 +74,7 @@ class SearchVideo(BaseModel):
             publication_precision=video.publication_precision,
             language=video.language,
             occurrence_count=video.transcript.occurrence_count,
-            places=[_place(video.youtube_url, place) for place in video.transcript.places],
+            places=[_place(video.youtube_video_id, place) for place in video.transcript.places],
             summary_excerpt=(
                 _runs(video.summary_excerpt) if video.summary_excerpt is not None else None
             ),
@@ -82,12 +82,12 @@ class SearchVideo(BaseModel):
         )
 
 
-def _place(youtube_url: str, place: TranscriptPlace) -> Place:
+def _place(youtube_video_id: str, place: TranscriptPlace) -> Place:
     return Place(
         segment_index=place.segment_index,
         start_ms=place.start_ms,
         end_ms=place.end_ms,
-        playback_url=playback_url(youtube_url, place.start_ms, DEFAULT_LEAD_IN_SECONDS),
+        playback_url=playback_url(youtube_video_id, place.start_ms),
         text=_runs(place.runs),
     )
 

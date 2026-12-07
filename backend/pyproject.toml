@@ -95,9 +95,10 @@ root_package = "n2watch"
 # storage, the transcription worker, search); its purity test keeps it free of
 # the database, the web and the queue (WI-013).
 # accounts has a layer of its own because every feature takes its CurrentUser.
-# search sits above the features whose tables it reads (videos, channels,
-# summaries): the access rule, the match and the page must be one query
-# (spec §17.6), so it cannot go through their service functions (WI-020).
+# library reads shared content as one user (feed, videos, video details), so it
+# sits above the features whose tables it joins (channels for the access rule,
+# summaries, and below them jobs and videos); search sits beside it for the same
+# reason: the access rule, the match and the page are one query (spec §17.6).
 [[tool.importlinter.contracts]]
 name = "main imports features, features import transcription, accounts and core, core imports none of them"
 type = "layers"
@@ -105,7 +106,7 @@ containers = ["n2watch"]
 layers = [
     "openapi | worker_main",
     "main | all_tables",
-    "search",
+    "library | search",
     "asr | channels | health | notifications | summaries",
     "discovery",
     "download | jobs | videos",

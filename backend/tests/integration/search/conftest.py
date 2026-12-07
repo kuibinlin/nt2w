@@ -1,8 +1,11 @@
 """A small library of channels, videos, transcripts and summaries to search, on a migrated database of the test's own.
 
-The text is synthetic. Segments are ten seconds apart, the first at 0 ms.
+The searching user follows every channel added (the access rule's own tests
+are in test_search_access.py, on WI-018's two-user library). The text is
+synthetic. Segments are ten seconds apart, the first at 0 ms.
 """
 
+import asyncio
 import itertools
 import uuid
 from collections.abc import AsyncIterator, Sequence
@@ -16,7 +19,8 @@ from pydantic import SecretStr
 from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from n2watch.channels.tables import Channel
+from n2watch.accounts.tables import User, UserRole, UserStatus
+from n2watch.channels.tables import Channel, Subscription
 from n2watch.core.database import create_database_engine
 from n2watch.core.pagination import ListPosition
 from n2watch.core.settings import Settings
@@ -49,12 +53,18 @@ class Library:
     user_id: uuid.UUID
 
     async def add_channel(self, name: str = "A channel") -> uuid.UUID:
+        """A channel the searching user follows."""
         youtube_channel_id = "UC" + uuid.uuid4().hex[:22]
         async with database(self.database_url) as engine, engine.begin() as connection:
             channel_id: uuid.UUID | None = await connection.scalar(
                 insert(Channel)
                 .values(id=uuid.uuid4(), youtube_channel_id=youtube_channel_id, name=name)
                 .returning(Channel.id)
+            )
+            await connection.execute(
+                insert(Subscription).values(
+                    id=uuid.uuid4(), user_id=self.user_id, channel_id=channel_id
+                )
             )
         assert channel_id is not None
         return channel_id
@@ -147,4 +157,22 @@ class Library:
 
 @pytest.fixture
 def library(migrated_database_url: str) -> Library:
-    return Library(migrated_database_url, uuid.uuid4())
+    """A library searched by an active user of its own, who is not signed in to any API."""
+
+    async def add_user() -> uuid.UUID:
+        async with database(migrated_database_url) as engine, engine.begin() as connection:
+            user_id: uuid.UUID | None = await connection.scalar(
+                insert(User)
+                .values(
+                    username="searcher",
+                    email="searcher@example.org",
+                    password_hash="not a hash: this user never signs in",
+                    role=UserRole.USER,
+                    status=UserStatus.ACTIVE,
+                )
+                .returning(User.id)
+            )
+        assert user_id is not None
+        return user_id
+
+    return Library(migrated_database_url, asyncio.run(add_user()))

@@ -20,6 +20,7 @@ from n2watch.core.request_context import RequestContextMiddleware
 from n2watch.core.settings import Settings, load_settings
 from n2watch.core.sliding_window import SlidingWindowLimit
 from n2watch.health import routes as health_routes
+from n2watch.library import routes as library_routes
 from n2watch.notifications import routes as notifications_routes
 from n2watch.notifications.credentials import CredentialCipher
 from n2watch.notifications.sending import platform_client
@@ -85,6 +86,7 @@ def create_app(
     app.include_router(accounts_routes.router)
     app.include_router(admin_routes.router)
     app.include_router(channels_routes.router)
+    app.include_router(library_routes.router)
     app.include_router(notifications_routes.router)
     app.include_router(search_routes.router)
     return app

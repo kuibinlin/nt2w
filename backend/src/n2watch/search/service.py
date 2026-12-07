@@ -35,6 +35,7 @@ from sqlalchemy import (
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from n2watch.channels.service import video_is_visible_to
 from n2watch.channels.tables import Channel
 from n2watch.core.pagination import ListPosition
 from n2watch.search.expressions import publication_time, searchable, shown
@@ -150,8 +151,10 @@ async def find_videos(
                     _matching_videos(user_id, search, user_timezone, pattern, limit, after)
                 )
             ).all()
-            segments = await _segments(session, [v.id for v in videos if v.has_transcript])
-            summaries = await _summaries(session, [video.id for video in videos], pattern)
+            segments = await _segments(
+                session, user_id, [video.id for video in videos if video.has_transcript]
+            )
+            summaries = await _summaries(session, user_id, [video.id for video in videos], pattern)
     except OperationalError as error:
         if isinstance(error.orig, QueryCanceled):
             raise SearchTimedOut from error
@@ -234,8 +237,7 @@ def _matching_videos(
             (Video.transcript_status == TranscriptStatus.COMPLETE).label("has_transcript"),
         )
         .join(Channel, Channel.id == Video.channel_id)
-        .where(Video.id.in_(matching_ids))
-        # TODO(WI-020, WI-018): the access rule's filter goes here, before the order and the page.
+        .where(Video.id.in_(matching_ids), video_is_visible_to(user_id, Video.channel_id))
         .order_by(ordered_by.desc(), Video.id.desc())
         .limit(limit)
     )
@@ -262,9 +264,9 @@ def _published_on_or_after(day: date, user_timezone: ZoneInfo) -> ColumnElement[
 
 
 async def _segments(
-    session: AsyncSession, video_ids: list[uuid.UUID]
+    session: AsyncSession, user_id: uuid.UUID, video_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, list[SegmentText]]:
-    """Each video's segments in order, as shown and as compared."""
+    """Each video's segments in order, as shown and as compared, read through the access rule too."""
     if not video_ids:
         return {}
     rows = await session.execute(
@@ -276,7 +278,11 @@ async def _segments(
             shown(TranscriptSegment.text).label("shown"),
             searchable(TranscriptSegment.text).label("compared"),
         )
-        .where(TranscriptSegment.video_id.in_(video_ids))
+        .join(Video, Video.id == TranscriptSegment.video_id)
+        .where(
+            TranscriptSegment.video_id.in_(video_ids),
+            video_is_visible_to(user_id, Video.channel_id),
+        )
         .order_by(TranscriptSegment.video_id, TranscriptSegment.segment_index)
     )
     segments: dict[uuid.UUID, list[SegmentText]] = defaultdict(list)
@@ -298,9 +304,12 @@ class _MatchingSummary(NamedTuple):
 
 
 async def _summaries(
-    session: AsyncSession, video_ids: list[uuid.UUID], pattern: str
+    session: AsyncSession, user_id: uuid.UUID, video_ids: list[uuid.UUID], pattern: str
 ) -> dict[uuid.UUID, _MatchingSummary]:
-    """For each video, the language and text of its newest summary that contains the search."""
+    """For each video, the language and text of its newest summary that contains the search.
+
+    Read through the access rule too.
+    """
     if not video_ids:
         return {}
     rows = await session.execute(
@@ -310,9 +319,11 @@ async def _summaries(
             shown(Summary.summary_text).label("shown"),
             Summary.searchable_text.label("compared"),
         )
+        .join(Video, Video.id == Summary.video_id)
         .where(
             Summary.video_id.in_(video_ids),
             Summary.searchable_text.like(pattern, escape=LIKE_ESCAPE),
+            video_is_visible_to(user_id, Video.channel_id),
         )
         .order_by(Summary.video_id, Summary.created_at.desc(), Summary.id)
     )

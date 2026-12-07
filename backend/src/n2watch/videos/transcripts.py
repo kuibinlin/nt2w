@@ -96,8 +96,8 @@ async def read_transcript(session: AsyncSession, video_id: uuid.UUID) -> Transcr
     """The video's complete transcript with its segments in order, or None if it has none yet.
 
     Applies no access rule: it is for the pipeline, which acts for no user.
-    TODO(M4 slice 1): the Video details page reads transcripts through the
-    access rule of M1 slice 7, in its query, not through this function.
+    What a user reads goes through `library.service.read_video_transcript`,
+    which has the access rule in its query.
     """
     # One statement, so that the video's columns and its segments come from one
     # snapshot even when a replacement commits while the transcript is read. A

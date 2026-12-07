@@ -7,7 +7,10 @@ afterwards.
 
 `two_users` gives a test two ordinary accounts, each signed in to the same
 running API, for the cross-user tests every resource needs (spec section 17.2):
-the second user tries to reach what the first one made.
+the second user tries to reach what the first one made. `two_user_library`
+gives those two users channels they share and channels of their own, with
+videos, transcripts and summaries (see library_support.py), for every test of
+what a user may see (FR-02).
 """
 
 import asyncio
@@ -44,6 +47,7 @@ from n2watch.core.database import create_database_engine
 from n2watch.core.settings import Settings
 from n2watch.main import create_app
 from n2watch.videos.tables import PublicationPrecision, TranscriptStatus, Video
+from tests.integration.library_support import TwoUserLibrary, build_two_user_library
 
 COMPOSE_FILE = Path(__file__).resolve().parents[3] / "compose.yaml"
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
@@ -265,6 +269,12 @@ def two_users(api_settings: Settings, api_client: TestClient) -> TwoUsers:
         first=_sign_in_new_user(api_settings, api_client, "first"),
         second=_sign_in_new_user(api_settings, api_client, "second"),
     )
+
+
+@pytest.fixture
+def two_user_library(api_settings: Settings, two_users: TwoUsers) -> TwoUserLibrary:
+    """The two users of `two_users`, following overlapping channels with videos in each state."""
+    return build_two_user_library(api_settings, two_users.first, two_users.second)
 
 
 def _sign_in_new_user(settings: Settings, client: TestClient, username: str) -> SignedInUser:
