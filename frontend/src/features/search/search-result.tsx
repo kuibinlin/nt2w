@@ -34,6 +34,7 @@ export function SearchResult({
     ? video.places
     : video.places.slice(0, PLACES_SHOWN_FIRST);
   const hidden = video.places.length - places.length;
+  const matched = whereItMatched(video);
 
   return (
     <li className="py-5">
@@ -58,10 +59,11 @@ export function SearchResult({
             )}
           </Link>
         </h2>
-        <p className="text-sm text-muted-foreground">{whereItMatched(video)}</p>
+        {matched && <p className="text-sm text-muted-foreground">{matched}</p>}
 
         {places.length > 0 && (
-          <ol className="space-y-1">
+          // One grid for the video's places, so that its times line up in one column.
+          <ol className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
             {places.map((place) => (
               <PlaceItem
                 key={place.segment_index}
@@ -131,13 +133,13 @@ function PlaceItem({
   language: string | null;
 }) {
   return (
-    <li className="flex gap-3">
+    <li className="col-span-2 grid grid-cols-subgrid">
       <a
         href={place.playback_url}
         target="_blank"
         rel="noopener noreferrer"
         lang="en"
-        className="inline-flex min-h-11 min-w-14 shrink-0 items-start pt-0.5 font-medium text-primary tabular-nums underline-offset-4 hover:underline"
+        className="inline-flex min-h-11 min-w-14 items-start pt-0.5 font-medium text-primary tabular-nums underline-offset-4 hover:underline"
       >
         <span className="sr-only">Play from</span>{" "}
         {formatTimestamp(place.start_ms)}{" "}
@@ -155,7 +157,8 @@ function PlaceItem({
 
 /**
  * Where the search was found: "Said 3 times · In the title". Matches in the
- * transcript are counted in one unit everywhere, times said (FR-13).
+ * transcript are counted in one unit everywhere, times said (FR-13). A match
+ * in the summary is not listed: the summary's own heading says so below.
  */
 function whereItMatched(video: SearchVideo): string {
   const found: string[] = [];
@@ -164,6 +167,5 @@ function whereItMatched(video: SearchVideo): string {
     found.push(`Said ${video.occurrence_count} times`);
   }
   if (video.title_matches) found.push("In the title");
-  if (video.summary_excerpt) found.push("In the summary");
   return found.join(" · ");
 }

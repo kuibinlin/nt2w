@@ -1,5 +1,5 @@
--- Made-up shared content for the browser tests of the Feed, Videos and Video
--- details pages (WI-018). scripts/browser-test.sh loads it into its throwaway
+-- Made-up shared content for the browser tests of the Feed, Videos, Video
+-- details (WI-018) and Search (WI-020) pages. scripts/browser-test.sh loads it into its throwaway
 -- stack after making the browser-test account, since discovery cannot reach
 -- YouTube there. Nothing here is real: channels, videos and text are invented.
 --
@@ -33,6 +33,10 @@ INSERT INTO videos (
    'A video still waiting for its transcript', 'https://www.youtube.com/watch?v=e2eQueued01',
    now() - interval '1 hour', (now() - interval '1 hour')::date, 'exact', 600, NULL,
    'pending', false, NULL, NULL),
+  ('00000000-0000-4000-8000-0000000000a5', 'e2eMarkup01', '00000000-0000-4000-8000-0000000000c1',
+   'Why <b>bold</b> claims about ports & <script>alert("title")</script> fail', 'https://www.youtube.com/watch?v=e2eMarkup01',
+   now() - interval '30 hours', (now() - interval '30 hours')::date, 'exact', 300, 'en',
+   'pending', false, NULL, NULL),
   ('00000000-0000-4000-8000-0000000000a4', 'e2eHidden01', '00000000-0000-4000-8000-0000000000c2',
    'A video of a channel nobody here follows', 'https://www.youtube.com/watch?v=e2eHidden01',
    now() - interval '3 hours', (now() - interval '3 hours')::date, 'exact', 600, 'en',
@@ -48,6 +52,9 @@ FROM generate_series(0, 39) AS n;
 INSERT INTO transcript_segments (video_id, segment_index, start_ms, end_ms, text, tokens) VALUES
   ('00000000-0000-4000-8000-0000000000a2', 0, 2000, 5000, '新加坡在过去十年大力投资人工智能。', '[]'),
   ('00000000-0000-4000-8000-0000000000a2', 1, 5000, 9000, '很多公司正在把现有的模型用在医院、港口和学校里。', '[]');
+-- Text that looks like markup, which every page must show as text (WI-020 C4).
+INSERT INTO transcript_segments (video_id, segment_index, start_ms, end_ms, text, tokens) VALUES
+  ('00000000-0000-4000-8000-0000000000a5', 0, 4000, 9000, 'Some say <img src=x onerror=alert("segment")> is how ports talk.', '[]');
 INSERT INTO transcript_segments (video_id, segment_index, start_ms, end_ms, text, tokens)
 SELECT '00000000-0000-4000-8000-0000000000a4', 0, 1000, 4000, 'This sentence must never be shown to browser-test.', '[]';
 
@@ -56,7 +63,7 @@ SELECT '00000000-0000-4000-8000-0000000000a4', 0, 1000, 4000, 'This sentence mus
 UPDATE videos SET
   full_transcript = (SELECT string_agg(text, ' ' ORDER BY segment_index) FROM transcript_segments WHERE video_id = videos.id),
   transcript_status = 'complete', asr_model = 'example-asr', aligner_model = 'example-aligner'
-WHERE youtube_video_id IN ('e2eEnglish1', 'e2eHidden01');
+WHERE youtube_video_id IN ('e2eEnglish1', 'e2eMarkup01', 'e2eHidden01');
 UPDATE videos SET
   full_transcript = (SELECT string_agg(text, '' ORDER BY segment_index) FROM transcript_segments WHERE video_id = videos.id),
   transcript_status = 'complete', asr_model = 'example-asr', aligner_model = 'example-aligner'

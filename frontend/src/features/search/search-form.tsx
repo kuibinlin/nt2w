@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { SearchIcon } from "lucide-react";
+import { ChevronRightIcon, SearchIcon } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import type { SearchRequest } from "@/features/search/search-api";
@@ -99,7 +99,12 @@ export function SearchForm({
       </div>
 
       <details open={hasFilters} className="group">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium underline-offset-4 hover:underline">
+        {/* Laid out as flex, the summary loses its triangle; the chevron replaces it. */}
+        <summary className="inline-flex min-h-11 cursor-pointer items-center gap-1 text-sm font-medium underline-offset-4 hover:underline">
+          <ChevronRightIcon
+            aria-hidden="true"
+            className="size-4 group-open:rotate-90 motion-safe:transition-transform"
+          />
           {hasFilters ? "Filters (on)" : "Filters"}
         </summary>
         <div className="mt-2 grid gap-3 md:grid-cols-3">

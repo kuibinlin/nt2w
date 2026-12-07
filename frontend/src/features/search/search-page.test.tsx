@@ -232,7 +232,8 @@ describe("Search page", () => {
         element.textContent === "新加坡在人工智能上投入很多。",
     );
     expect(transcript.getAttribute("lang")).toBe("zh");
-    expect(result.textContent).toContain("In the summary");
+    // Said once, by the summary's heading, not again in the line above.
+    expect(result.textContent?.match(/In the summary/g)).toHaveLength(1);
     expect(result.textContent).toContain("(written by a machine)");
   });
 

@@ -9,7 +9,7 @@ import { SIGNED_OUT } from "./session";
 
 const pages = [
   { name: "home", path: "/" },
-  { name: "not-found", path: "/search" },
+  { name: "not-found", path: "/no-such-page" },
   { name: "change-password", path: "/change-password" },
 ];
 
@@ -693,6 +693,193 @@ for (const colourScheme of ["light", "dark"] as const) {
       await page.goto("/videos/missingVid0");
       await page.getByText("This video is not in your library").waitFor();
       await capture(page, `${prefix}-not-found`);
+    },
+  );
+}
+
+// The Search page (WI-020), with made-up results: places with their times,
+// a summary match, Chinese text, a long title and a video with many places.
+// The browser tests search the seeded database instead.
+function run(text: string, highlighted = false) {
+  return { text, highlighted };
+}
+
+function samplePlace(
+  index: number,
+  startMs: number,
+  before: string,
+  after: string,
+  id = "ports000000",
+) {
+  return {
+    segment_index: index,
+    start_ms: startMs,
+    end_ms: startMs + 5_400,
+    playback_url: `https://www.youtube.com/watch?v=${id}&t=${Math.max(0, Math.floor((startMs - 3_000) / 1000))}s`,
+    text: [run(before), run("automated cranes", true), run(after)],
+  };
+}
+
+function sampleResult(
+  id: string,
+  hoursAgo: number,
+  changes: Record<string, unknown>,
+) {
+  const youtubeVideoId = id.padEnd(11, "0");
+  return {
+    youtube_video_id: youtubeVideoId,
+    youtube_url: `https://www.youtube.com/watch?v=${youtubeVideoId}`,
+    title: [run("How ports in Southeast Asia are adopting automation")],
+    title_matches: false,
+    channel: {
+      youtube_channel_id: "UCexamplechannel00000000",
+      name: "AI Technology Weekly",
+    },
+    published_at: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
+    publication_date: "2026-12-07",
+    publication_precision: "exact",
+    language: "en",
+    occurrence_count: 0,
+    places: [],
+    more_places: false,
+    summary_excerpt: null,
+    summary_language: null,
+    ...changes,
+  };
+}
+
+const sampleResults = [
+  sampleResult("ports", 2, {
+    occurrence_count: 143,
+    places: Array.from({ length: 20 }, (_, index) =>
+      samplePlace(
+        index,
+        index * 63_000 + 2_400,
+        `Point ${index + 1}: ports in the region are testing `,
+        " and shared data systems.",
+      ),
+    ),
+    more_places: true,
+    summary_excerpt: [
+      run("Overview Ports across Southeast Asia are trying "),
+      run("automated cranes", true),
+      run(
+        " and shared data systems, and the speakers weigh what that means for jobs…",
+      ),
+    ],
+    summary_language: "en",
+  }),
+  sampleResult("chinese", 5, {
+    title: [
+      run("新加坡的人工智能投资：港口的"),
+      run("automated cranes", true),
+      run("与十年展望"),
+    ],
+    title_matches: true,
+    channel: {
+      youtube_channel_id: "UCchinesechannel00000000",
+      name: "科技新闻频道",
+    },
+    language: "zh",
+    occurrence_count: 1,
+    places: [
+      {
+        segment_index: 12,
+        start_ms: 754_000,
+        end_ms: 760_000,
+        playback_url: "https://www.youtube.com/watch?v=chinese0000&t=751s",
+        text: [
+          run("演讲者说，港口里的"),
+          run("automated cranes", true),
+          run("已经把等待时间缩短了一半。"),
+        ],
+      },
+    ],
+  }),
+  sampleResult("long", 26, {
+    title: [
+      run(
+        "The Extraordinarily Long-Winded Video Title About Supply Chains, Shipping Lanes, Port Automation and Everything In Between, Part 3",
+      ),
+    ],
+    occurrence_count: 2,
+    places: [
+      samplePlace(
+        3,
+        3_725_000,
+        "…and then, after a very long pause, the second speaker said that ",
+        " are only half of the story, because without the shared data nobody knows when the ship will arrive.",
+        "long0000000",
+      ),
+      samplePlace(9, 4_100_000, "", ".", "long0000000"),
+    ],
+  }),
+  sampleResult("summaryonly", 50, {
+    title: [run("Members-only stream: behind the scenes")],
+    summary_excerpt: [
+      run("…the hosts tour a terminal where "),
+      run("automated cranes", true),
+      run(" work through the night."),
+    ],
+    summary_language: "en",
+  }),
+];
+
+for (const colourScheme of ["light", "dark"] as const) {
+  test(
+    `search in ${colourScheme}`,
+    { tag: "@screenshot" },
+    async ({ page }, testInfo) => {
+      const prefix = `search-${testInfo.project.name}-${colourScheme}`;
+      await page.emulateMedia({ colorScheme: colourScheme });
+      await page.route(/\/api\/search\?/, (route) => {
+        const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+        if (q === "a") {
+          return route.fulfill({
+            status: 503,
+            contentType: "application/problem+json",
+            json: {
+              title: "Service Unavailable",
+              status: 503,
+              code: "search_timed_out",
+              detail: "This search took too long. Try a longer word or phrase.",
+            },
+          });
+        }
+        return route.fulfill({
+          json: {
+            query: q,
+            videos: q === "automated cranes" ? sampleResults : [],
+            next_cursor: q === "automated cranes" ? "next" : null,
+          },
+        });
+      });
+
+      await page.goto("/search");
+      await page.getByRole("searchbox", { name: "Word or phrase" }).waitFor();
+      await capture(page, `${prefix}-start`);
+
+      await page.goto("/search?q=automated+cranes");
+      await page.getByRole("main").getByRole("article").first().waitFor();
+      await capture(page, `${prefix}-results`);
+      await page
+        .getByRole("main")
+        .getByRole("article")
+        .nth(1)
+        .scrollIntoViewIfNeeded();
+      await capture(page, `${prefix}-results-more`);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await capture(page, `${prefix}-results-end`);
+
+      await page.goto(
+        "/search?q=zebra+crossing&channel=UCe2efollowedchannel0000&from=2026-12-01",
+      );
+      await page.getByText("Nothing found").waitFor();
+      await capture(page, `${prefix}-nothing-found`);
+
+      await page.goto("/search?q=a");
+      await page.getByText("The search did not run").waitFor();
+      await capture(page, `${prefix}-timed-out`);
     },
   );
 }
