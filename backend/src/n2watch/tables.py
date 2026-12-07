@@ -1,0 +1,10 @@
+"""Every feature's tables, imported so that `Base.metadata` holds the whole schema.
+
+Alembic (migrations/env.py) and the schema test compare the database with this
+metadata. When a feature gets a tables.py, import it here.
+"""
+
+import n2watch.accounts.tables  # noqa: F401 -- imported for its tables, not for a name
+from n2watch.core.database import Base
+
+metadata = Base.metadata

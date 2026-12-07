@@ -10,8 +10,8 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine
 
-from n2watch.core.database import Base
 from n2watch.core.settings import Settings, load_settings
+from n2watch.tables import metadata
 
 # Tests set configure_logger to False: fileConfig would replace the logging
 # handlers that pytest uses to capture output.
@@ -28,7 +28,7 @@ def run_migrations() -> None:
     engine = create_engine(settings.database_url.get_secret_value())
     try:
         with engine.connect() as connection:
-            context.configure(connection=connection, target_metadata=Base.metadata)
+            context.configure(connection=connection, target_metadata=metadata)
             with context.begin_transaction():
                 context.run_migrations()
     finally:

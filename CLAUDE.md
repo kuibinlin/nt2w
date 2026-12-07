@@ -107,6 +107,7 @@ Prerequisites: uv, fnm (with `fnm env --use-on-cd`), pnpm, Docker with `docker c
 - **The check, before every commit:** `make check` (format check, lint with import boundaries, strict types, all tests, API types up to date). Separately: `make format-check`, `make lint`, `make types`, `make test`. `make format` formats everything.
 - **Tests:** `make test` runs backend unit and integration tests (PostgreSQL from Testcontainers, so Docker must be running) and frontend Vitest tests. One backend test: `cd backend && uv run pytest tests/unit/test_settings.py`. End to end: `make stack-test` (clean clone, install, stack up, checks, tear down).
 - **The stack:** `make up` (frontend on http://127.0.0.1:3000, health at `/api/health`), `make down`. The `migrate` job applies migrations before the API starts.
+- **First administrator:** with the stack up, `make create-admin USERNAME=<name> EMAIL=<address>` asks for the password; it refuses once an administrator exists.
 - **Migrations:** one revision until a deployment's data must be kept (ADR-0004): edit `backend/migrations/versions/0001_initial.py`, then `make db-reset` (deletes the local database).
 - **API types:** after changing a route or schema, `make api-types` regenerates `frontend/src/shared/api/schema.ts` from the OpenAPI schema; `make check` fails while it is out of date.
 - **Reports:** `make criteria` lists acceptance criteria that no test names.

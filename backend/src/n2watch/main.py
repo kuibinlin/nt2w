@@ -2,9 +2,14 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
+from n2watch.accounts import routes as accounts_routes
+from n2watch.accounts.login_failures import LoginFailures
+from n2watch.accounts.passwords import PasswordHasher
+from n2watch.core.cross_site import refuse_cross_site_requests
 from n2watch.core.database import create_database_engine
 from n2watch.core.logging import configure_logging
 from n2watch.core.problems import install_problem_handlers, problem_schema_responses
@@ -31,11 +36,18 @@ def create_app(settings: Settings) -> FastAPI:
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        dependencies=[Depends(refuse_cross_site_requests)],
     )
+    app.state.settings = settings
     app.state.engine = engine
+    app.state.password_hasher = PasswordHasher(settings)
+    app.state.login_failures = LoginFailures(
+        settings.login_failure_limit, timedelta(minutes=settings.login_failure_window_minutes)
+    )
     app.add_middleware(RequestContextMiddleware)
     install_problem_handlers(app)
     app.include_router(health_routes.router)
+    app.include_router(accounts_routes.router)
     return app
 
 

@@ -17,7 +17,7 @@ FRONTEND := cd frontend && $(FNM) pnpm --silent
 export DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE ?= /var/run/docker.sock
 
-.PHONY: help install check format format-check lint types test api-types up down db-reset stack-test criteria
+.PHONY: help install check format format-check lint types test api-types up down create-admin db-reset stack-test criteria
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-13s %s\n", $$1, $$2}'
@@ -64,6 +64,10 @@ up: ## Build and start the stack; the frontend is on http://127.0.0.1:3000
 
 down: ## Stop the stack, keeping the database
 	docker compose down
+
+create-admin: ## Create the first administrator: make create-admin USERNAME=name EMAIL=address
+	@test -n "$(USERNAME)" -a -n "$(EMAIL)" || { echo "Usage: make create-admin USERNAME=name EMAIL=address"; exit 1; }
+	docker compose exec api python -m n2watch.accounts.create_admin --username "$(USERNAME)" --email "$(EMAIL)"
 
 db-reset: ## Delete the local database and start again from the migration (ADR-0004)
 	docker compose down --volumes
