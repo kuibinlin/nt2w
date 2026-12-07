@@ -330,6 +330,25 @@ def test_c6_removing_a_subscription_keeps_the_shared_channel_and_other_subscript
     )
 
 
+def test_wi015_c6_following_through_the_api_queues_each_users_own_initial_sync(
+    two_users: TwoUsers, api_settings: Settings
+) -> None:
+    first, second = two_users
+
+    followed(first, CHANNEL_ID)
+    followed(second, CHANNEL_ID)
+
+    runs = table_rows(
+        api_settings,
+        "SELECT r.user_id, r.status, p.stage, r.window_end - r.window_start < interval '3 days'"
+        " FROM sync_history r JOIN processing_jobs p ON p.id = r.job_id ORDER BY r.started_at",
+    )
+    assert runs == [
+        (first.id, "pending", "discovery", True),
+        (second.id, "pending", "discovery", True),
+    ]
+
+
 # C7: pages, cursors and IDs in the address
 
 
