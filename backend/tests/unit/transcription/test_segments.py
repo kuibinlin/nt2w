@@ -226,3 +226,227 @@ def test_c2_segments_hold_every_non_space_character_of_the_text(
     assert without_whitespace("".join(segment.text for segment in segments)) == without_whitespace(
         text
     )
+
+
+# --- The ASCII full stop (AC-28) ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "units", "expected"),
+    [
+        ("It works. Next one.", ["It", "works", "Next", "one"], ["It works.", "Next one."]),
+        ("It works.\nNext.", ["It", "works", "Next"], ["It works.", "Next."]),
+        (
+            'He said "go." Then he left.',
+            ["He", "said", "go", "Then", "he", "left"],
+            ['He said "go."', "Then he left."],
+        ),
+        (
+            "It was late (very late.) We left.",
+            ["It", "was", "late", "very", "late", "We", "left"],
+            ["It was late (very late.)", "We left."],
+        ),
+        ("It ends here.", ["It", "ends", "here"], ["It ends here."]),
+    ],
+    ids=["before-a-space", "before-a-newline", "before-a-quote", "before-a-bracket", "at-the-end"],
+)
+def test_ac28_a_full_stop_the_text_leaves_ends_a_segment(
+    text: str, units: list[str], expected: list[str]
+) -> None:
+    """AC-28: before whitespace, closing punctuation or the end of the text."""
+    assert segment_texts(text, units) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "units"),
+    [
+        (
+            "It costs 3.5 dollars and 0.25 cents.",
+            ["It", "costs", "35", "dollars", "and", "025", "cents"],
+        ),
+        ("Visit example.com today.", ["Visit", "examplecom", "today"]),
+        ("Go to https://www.example.org/a.b now.", ["Go", "to", "httpswwwexampleorgab", "now"]),
+        ("The U.S.A team won.", ["The", "USA", "team", "won"]),
+        ("Apples, pears, etc., were sold.", ["Apples", "pears", "etc", "were", "sold"]),
+    ],
+    ids=["decimals", "domain", "url", "inner-dots-of-an-abbreviation", "before-a-comma"],
+)
+def test_ac28_a_full_stop_inside_a_word_or_before_a_comma_does_not_end_a_segment(
+    text: str, units: list[str]
+) -> None:
+    """AC-28: the period in `3.5` does not end a segment, nor does one in an address."""
+    assert segment_texts(text, units) == [text]
+
+
+def test_ac28_an_abbreviation_before_a_space_ends_a_segment_early_as_accepted() -> None:
+    """AC-28: spec §19.7 accepts this cut; search finds phrases across segments (FR-12)."""
+    text = "Dr. Smith met the U.S.A. team."
+    units = ["Dr", "Smith", "met", "the", "USA", "team"]
+
+    assert segment_texts(text, units) == ["Dr.", "Smith met the U.S.A.", "team."]
+
+
+def test_ac28_mixed_chinese_and_english_segments() -> None:
+    """AC-28: Chinese endings, the English full stop and a decimal in one transcript."""
+    text = "这是3.5版本。It works. 我用iPhone 拍的。OK."
+    units = ["这", "是", "35", "版", "本", "It", "works", "我", "用", "iPhone", "拍", "的", "OK"]
+
+    assert segment_texts(text, units) == [
+        "这是3.5版本。",
+        "It works.",
+        "我用iPhone 拍的。",
+        "OK.",
+    ]
+
+
+# --- ASCII quotes (C3) -------------------------------------------------------------
+
+
+def test_c3_an_ascii_quote_after_whitespace_opens_the_next_segment() -> None:
+    """C3: the opening quote of `"Stop,"` belongs to the segment it starts."""
+    text = "He left. \"Stop,\" she said. 'Why?' he asked."
+    units = ["He", "left", "Stop", "she", "said", "Why", "he", "asked"]
+
+    assert segment_texts(text, units) == [
+        "He left.",
+        '"Stop," she said.',
+        "'Why?'",
+        "he asked.",
+    ]
+
+
+# --- The maximum segment length (AC-28, C1) ----------------------------------------
+
+
+def timed_words(words: list[str], step_ms: int) -> list[TimedToken]:
+    """One token per word, each step_ms long, back to back from 0 ms."""
+    return [TimedToken(word, i * step_ms, (i + 1) * step_ms) for i, word in enumerate(words)]
+
+
+def test_ac28_a_long_segment_is_cut_at_the_comma_nearest_its_middle() -> None:
+    """AC-28: 50 s with commas at 10 s and 30 s; the middle is at 25 s."""
+    text = "one two, three four five six, (seven) eight nine ten."
+    words = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+
+    segments = build_segments(text, timed_words(words, 5_000), max_segment_ms=30_000)
+
+    assert [segment.text for segment in segments] == [
+        "one two, three four five six,",
+        "(seven) eight nine ten.",
+    ]
+    assert [(s.start_ms, s.end_ms) for s in segments] == [(0, 30_000), (30_000, 50_000)]
+
+
+def test_ac28_a_long_mandarin_segment_is_cut_at_the_chinese_comma() -> None:
+    """AC-28: 2.6 s against a 2 s maximum; the comma ends at 1.4 s, nearest the middle."""
+    text = "我们今天去公园，然后回家吃饭。"
+
+    segments = build_segments(
+        text, make_tokens(list("我们今天去公园然后回家吃饭")), max_segment_ms=2_000
+    )
+
+    assert [segment.text for segment in segments] == ["我们今天去公园，", "然后回家吃饭。"]
+    assert [(s.start_ms, s.end_ms) for s in segments] == [(0, 1_400), (1_400, 2_600)]
+
+
+def test_ac28_without_a_comma_a_long_segment_is_cut_at_the_largest_gap_between_tokens() -> None:
+    """AC-28: the 2 s pause after "three" wins over the middle; times are the tokens' own."""
+    tokens = [
+        TimedToken("one", 0, 4_000),
+        TimedToken("two", 4_000, 8_000),
+        TimedToken("three", 8_000, 12_000),
+        TimedToken("four", 14_000, 18_000),
+        TimedToken("five", 18_000, 22_000),
+        TimedToken("six", 22_000, 26_000),
+        TimedToken("seven", 26_000, 30_000),
+        TimedToken("eight", 30_000, 34_000),
+    ]
+
+    segments = build_segments(
+        "one two three four five six seven eight.", tokens, max_segment_ms=30_000
+    )
+
+    assert [segment.text for segment in segments] == [
+        "one two three",
+        "four five six seven eight.",
+    ]
+    assert [(s.start_ms, s.end_ms) for s in segments] == [(0, 12_000), (14_000, 34_000)]
+
+
+def test_ac28_of_equal_gaps_the_one_nearest_the_middle_is_cut() -> None:
+    """AC-28: 40 s of back-to-back words; the middle falls after the fourth."""
+    words = ["one", "two", "three", "four", "five", "six", "seven", "eight"]
+
+    segments = build_segments(
+        " ".join(words) + ".", timed_words(words, 5_000), max_segment_ms=30_000
+    )
+
+    assert [segment.text for segment in segments] == [
+        "one two three four",
+        "five six seven eight.",
+    ]
+
+
+def test_ac28_a_very_long_segment_is_cut_again_until_no_part_is_over_the_maximum() -> None:
+    """AC-28: ten minutes of speech without punctuation, cut at real token boundaries only."""
+    words = [f"word{i}" for i in range(300)]
+    tokens = timed_words(words, 2_000)
+    text = " ".join(words)
+
+    segments = build_segments(text, tokens, max_segment_ms=30_000)
+
+    assert all(segment.end_ms - segment.start_ms <= 30_000 for segment in segments)
+    assert " ".join(segment.text for segment in segments) == text
+    assert [token for segment in segments for token in segment.tokens] == tokens
+
+
+def test_ac28_a_segment_exactly_at_the_maximum_is_not_cut() -> None:
+    segments = build_segments(
+        "one, two, three.", timed_words(["one", "two", "three"], 10_000), max_segment_ms=30_000
+    )
+
+    assert [segment.text for segment in segments] == ["one, two, three."]
+
+
+def test_ac28_the_default_maximum_is_30_seconds() -> None:
+    """AC-28: spec §19.7 proposes 30 s; OD-17 confirmed it."""
+    words = ["one", "two", "three", "four"]
+
+    segments = build_segments("one two three four.", timed_words(words, 10_000))
+
+    assert [(s.start_ms, s.end_ms) for s in segments] == [(0, 20_000), (20_000, 40_000)]
+
+
+@pytest.mark.parametrize(
+    ("text", "word"),
+    [("a 3.5", "35"), ("a 1,000", "1000"), ("a COVID-19", "COVID19")],
+    ids=["decimal", "thousands-comma", "hyphen"],
+)
+def test_c1_a_long_segment_is_never_cut_inside_a_written_word(text: str, word: str) -> None:
+    """C1: the cut inside the word would be nearer the middle (and after a comma, in `1,000`),
+    but it would split one written word, so the cut goes between words."""
+    tokens = [TimedToken("a", 0, 1_000), TimedToken(word, 1_000, 21_000)]
+
+    segments = build_segments(text, tokens, max_segment_ms=15_000)
+
+    assert [segment.text for segment in segments] == ["a", text.removeprefix("a ")]
+
+
+def test_c1_a_single_word_longer_than_the_maximum_is_kept_whole() -> None:
+    """C1: cutting it would need a time no token gives."""
+    (segment,) = build_segments("Hello.", [TimedToken("Hello", 0, 40_000)], max_segment_ms=30_000)
+
+    assert (segment.start_ms, segment.end_ms) == (0, 40_000)
+
+
+def test_c2_cutting_a_long_segment_loses_no_written_character() -> None:
+    """C2: punctuation, brackets and quotes all survive the cuts, in order."""
+    text = '“Well,” he said (slowly), "we — I mean you — should go; now, 3.5 km away."'
+    units = ["Well", "he", "said", "slowly", "we", "I", "mean", "you", "should", "go", "now"]
+    units += ["35", "km", "away"]
+
+    segments = build_segments(text, make_tokens(units), max_segment_ms=600)
+
+    assert len(segments) > 1
+    assert all(segment.end_ms - segment.start_ms <= 600 for segment in segments)
+    assert without_whitespace("".join(s.text for s in segments)) == without_whitespace(text)
