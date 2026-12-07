@@ -27,7 +27,7 @@ fail() {
 echo "Cloning the committed tree into $work"
 git clone --quiet --no-hardlinks "$root" "$work"
 cd "$work"
-make install >/dev/null
+make install >/dev/null 2>&1
 make up >/dev/null 2>&1 || fail "make up did not bring every service to healthy"
 
 echo "C1: health through the frontend"

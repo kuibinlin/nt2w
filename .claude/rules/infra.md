@@ -6,9 +6,13 @@ paths:
   - "**/Dockerfile"
   - ".github/**"
   - ".env.example"
+  - "Makefile"
+  - "scripts/**"
+  - ".githooks/**"
+  - ".pre-commit-config.yaml"
 ---
 
-# Containers, Compose, CI and configuration
+# Containers, Compose, CI, hooks and configuration
 
 Spec: sections 17.1, 17.8, 18 and 18.5.
 

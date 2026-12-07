@@ -2,7 +2,7 @@
 
 Self-hosted, multi-user YouTube monitoring: users follow channels, get automatic summaries, search transcripts by literal text and jump to the matching moment in the video.
 
-**State of the repository:** specification and process only. No application code yet. Update this line and the Commands section when the walking skeleton lands (roadmap M1, slice 1).
+**State of the repository:** walking skeleton (WI-001): `backend/` (FastAPI, SQLAlchemy, Alembic), `frontend/` (Next.js) and PostgreSQL run with `docker compose`; a health check goes end to end. No product features yet. Layout: ADR-0003.
 
 ## Where the truth is
 
@@ -101,9 +101,15 @@ Area rules load from `.claude/rules/` when files in that area are opened. These 
 
 ## Commands
 
-- After cloning, once: `git config core.hooksPath .githooks` and `git config user.email <id>+<name>@users.noreply.github.com`. The `commit-msg` hook then rejects a message that is not one line, any co-author line, and an author address that is not a GitHub noreply one.
+Prerequisites: uv, fnm (with `fnm env --use-on-cd`), pnpm, Docker with `docker compose` v2. Versions: `docs/dependency-baseline.md`. Run everything from the repository root; `make help` lists the targets.
 
-Nothing else yet. When the skeleton exists, list here the exact commands for: install, the one check that runs format, lint, types and tests, each of those separately, integration and end-to-end tests, screenshots, migrations, and starting the stack.
+- **After cloning, once:** `git config user.email <id>+<name>@users.noreply.github.com`, then `make install` (locked installs, `core.hooksPath` set to `.githooks`, and a `.env` with a random database password). The `commit-msg` hook rejects a message that is not one line, any co-author line, and an author address that is not a GitHub noreply one; the `pre-commit` hook runs `.pre-commit-config.yaml` (file hygiene, gitleaks, Ruff, Prettier) on the staged files.
+- **The check, before every commit:** `make check` (format check, lint with import boundaries, strict types, all tests). Separately: `make format-check`, `make lint`, `make types`, `make test`. `make format` formats everything.
+- **Tests:** `make test` runs backend unit and integration tests (PostgreSQL from Testcontainers, so Docker must be running) and frontend Vitest tests. One backend test: `cd backend && uv run pytest tests/unit/test_settings.py`. End to end: `make stack-test` (clean clone, install, stack up, checks, tear down).
+- **The stack:** `make up` (frontend on http://127.0.0.1:3000, health at `/api/health`), `make down`. The `migrate` job applies migrations before the API starts.
+- **Migrations:** one revision until a deployment's data must be kept (ADR-0004): edit `backend/migrations/versions/0001_initial.py`, then `make db-reset` (deletes the local database).
+- **Reports:** `make criteria` lists acceptance criteria that no test names.
+- Screenshots: not yet (roadmap M1, slice 4).
 
 ## Skills and agents
 

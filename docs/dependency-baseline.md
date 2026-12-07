@@ -65,3 +65,17 @@ Pinned exactly in `frontend/package.json` (`save-exact`); the whole tree in `fro
 |---|---|---|---|---|---|---|
 | gitleaks | v8.30.1, `ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f` (index digest; amd64 and arm64) | Pre-commit secret scan on staged changes; CI later | MIT | github.com/gitleaks/gitleaks releases (published 2026-03-21) and `docker buildx imagetools inspect`, 2026-12-07 | Rejects a staged fake GitHub token; passes the clean tree (WI-001 C9) | Owner's choice (WI-001). Last release is March 2026; commits continue (latest 2026-10-23). Inside the container git must be told the mount is a safe directory, or gitleaks passes without scanning |
 | postgres | 19.0-trixie, `postgres@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e` (index digest) | `postgres` service in `compose.yaml`; integration tests (read from `compose.yaml`) | PostgreSQL Licence | Docker Hub tags and `docker buildx imagetools inspect`, 2026-12-07 (tag updated 2026-11-26) | Integration tests and the migration test pass on it | OD-04 first choice (19.0). Debian trixie rather than Alpine, so that collation and text handling come from glibc |
+| python | 3.15.2-slim-trixie, `python@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e` (index digest) | Base of `backend/Dockerfile` (build and runtime stages) | PSF-2.0 (image: Debian packages under their own licences) | Docker Hub and `docker buildx imagetools inspect`, 2026-12-07 (tag updated 2026-11-27) | Image builds; `make stack-test` passes | Same Python as `backend/.python-version`; uv is told never to download another |
+| uv | 0.13.13, `ghcr.io/astral-sh/uv@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af` (index digest) | `COPY --from` in `backend/Dockerfile` (build stage only) | MIT or Apache-2.0 | `docker buildx imagetools inspect`, 2026-12-07 | Image builds | Not in the runtime image |
+| node | 26.14.0-trixie-slim, `node@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389` (index digest) | Base of `frontend/Dockerfile` | MIT (image: Debian packages under their own licences) | Docker Hub and `docker buildx imagetools inspect`, 2026-12-07 (tag updated 2026-12-01) | Image builds; `make stack-test` passes | The build stage installs pnpm 12.26.0 with npm; the runtime stage runs as the image's `node` user |
+
+## CI (GitHub Actions)
+
+Pinned to a commit in `.github/workflows/ci.yml`; checked on the GitHub releases pages on 2026-12-07. Not yet run on GitHub: the steps were run locally (WI-001 C14).
+
+| Component | Version | Where it is used | Licence | Source checked and date | Compatibility evidence | Notes and known limits |
+|---|---|---|---|---|---|---|
+| actions/checkout | v7.0.1 (3d3c42e5aac5ba805825da76410c181273ba90b1) | CI | MIT | GitHub releases, 2026-12-07 | Not yet run | |
+| astral-sh/setup-uv | v10.4.2 (36300bab3f61b84e19f32b6bd26b7897f3c7e951) | CI, installs uv 0.13.13 | MIT | GitHub releases, 2026-12-07 | Not yet run | |
+| actions/setup-node | v7.2.0 (8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce) | CI, Node from `frontend/.node-version` | MIT | GitHub releases, 2026-12-07 | Not yet run | |
+| GitHub runner image | ubuntu-24.04 | CI | — | — | Not yet run | Provides Docker for Testcontainers and the stack test |

@@ -1,0 +1,60 @@
+# Continuous integration: what a developer runs, on every push and pull request
+# (docs/process/sdlc.md, section 11). Actions are pinned to a commit.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the secret scan reads the whole history
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.node-version
+
+      - name: Install pnpm (the version in frontend/package.json)
+        run: npm install --global "$(jq -r .packageManager frontend/package.json)"
+
+      - name: Install
+        run: make install
+
+      - name: Tool versions match the baseline (spec section 18.2)
+        run: |
+          test "$(uv --version | cut -d' ' -f2)" = "0.13.13"
+          test "$(cd backend && uv run --locked python --version)" = "Python $(cat backend/.python-version)"
+          test "$(node --version)" = "v$(cat frontend/.node-version)"
+          test "pnpm@$(cd frontend && pnpm --version)" = "$(jq -r .packageManager frontend/package.json)"
+
+      - name: Pre-commit checks on every file
+        run: uv run --project backend --locked pre-commit run --all-files --show-diff-on-failure
+
+      - name: Secret scan of the whole history
+        run: >-
+          docker run --rm -v "$PWD:/src" -w /src
+          --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/src
+          ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git --redact --no-banner
+
+      - name: Format, lint, types and tests
+        run: make check
+
+      - name: Containers build, migrate from empty and serve health end to end
+        run: make stack-test
+
+      - name: Acceptance criteria without a test (report only)
+        run: make criteria
