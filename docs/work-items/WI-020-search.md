@@ -21,7 +21,6 @@ A signed-in user types a word or phrase on the Search page, in English or Chines
 ## Out of scope
 
 - The user's own lead-in and timezone (the Settings page, M4 slice 2). Until then the lead-in is the default 3 seconds and date filters and displayed times use the instance's default timezone.
-- The Video details page that a result could also link to (M4 slice 1). Results link to YouTube only.
 - Semantic, stemmed, translated or Simplified/Traditional-equivalent matching (spec §15; FR-12).
 - Benchmarks at production scale and SLOs (M6 slice 5).
 - Highlighting by word time: a result starts at its segment, not at the word (FR-14).
@@ -61,13 +60,15 @@ Failure cases to test: wrong user · bad or hostile input (wildcards, HTML, very
 - **Highlights as runs.** The API returns text as a list of `{text, highlighted}` runs, so that the page renders plain text nodes and `<mark>`, and no offset has to survive the move from Python's code points to JavaScript's UTF-16.
 - **Stored normalised text.** The transcript and summary are long; normalising every candidate's text in every search was measured at seconds (Evidence). The database keeps `lower(normalize(x, NFC))` of each as a stored generated column (`videos.searchable_transcript`, `summaries.searchable_text`), with the trigram index on it. The writers do not change; titles are short and use an expression index.
 - **Short queries** cannot use trigrams. They are bounded by a statement timeout (a setting, 5 s by default). An index on the order of results was tried and dropped: the measured plans never used it, because the matching videos are found first and then sorted.
-- **The playback link** is `videos/playback.py`, FR-14's function, reused by later pages.
+- **The playback link** is `videos/playback.py`, FR-14's one function, `playback_url(youtube_video_id, start_ms, lead_in_seconds=3)`. WI-018 built it without the lead-in; at the merge its links on the Timestamped tab moved three seconds earlier too, as FR-14 asks of every timestamp link.
+- **Where search sits.** `search` shares the `library` import layer: like the library it reads shared content as one user, through the access rule of `channels`, joining the tables of videos and summaries in one query (spec §17.6).
+- **The Search page** keeps the query and the filters in the address and pushes a new history entry per search, so back returns to the previous results. A result's title opens the Video details page (WI-018); each place opens YouTube in a new tab, so the results stay where they were.
 
 ## Steps
 
 1. Work item, roadmap, OD-19 and OD-20.
 2. `join_with_offsets`; the occurrence finder and the playback link, with unit tests.
-3. Migration: `pg_trgm`, the trigram indexes, the order index.
+3. Migration: `pg_trgm` and the trigram indexes (an order index was tried and dropped, see Approach).
 4. The search service and route without the access rule's filter, tests for AC-12 to AC-15 and C1 to C7.
 5. Measure plans on a synthetic corpus (C8).
 6. When WI-018 is merged: its filter inside the query; AC-18 with its fixture.
@@ -92,5 +93,26 @@ Failure cases to test: wrong user · bad or hostile input (wildcards, HTML, very
 - [ ] What was not verified is stated
 
 ## Evidence
+
+### Query plans (C8), measured 2026-12-08
+
+`backend/tests/performance/search_query_plans.py` against a throwaway PostgreSQL from the compose image (`postgres:19.0-trixie`) on this machine: 500 channels × 20 videos, 150 segments each (10,000 videos, 1,500,000 segments, 684 MB), English and Mandarin text with word frequencies roughly following Zipf's law, 100 users and 5,000 subscriptions. The measured user follows 50 channels. One run, warm cache, with the access rule in every query; first page of 20 videos. Totals are `find_videos` end to end; "main query" is the candidate query's `Execution Time` from `EXPLAIN (ANALYZE, BUFFERS)`.
+
+| Search | Videos on the first page | Total | Main query | How the main query found candidates |
+|---|---|---|---|---|
+| `zebra crossing` | 4 | 53 ms | 0.682 ms | the three trigram indexes |
+| `新加坡政府` | 2 | 19 ms | 0.713 ms | the three trigram indexes |
+| `the` | 21 | 127 ms | 49.5 ms | transcript and title indexes; summaries scanned |
+| `a` | 21 | 188 ms | 123 ms | sequential scans (too short for trigrams) |
+| `zq` | 0 | 176 ms | 165 ms | sequential scans |
+| `政府` | 2 | 206 ms | 185 ms | sequential scans |
+| `的` | 21 | 178 ms | 132 ms | sequential scans |
+
+Reading the segments of the page's videos took 6 to 24 ms (600 to 3,150 segments, by the segment index). Twenty-one rows are the page and the one that says another page follows.
+
+Before the stored normalised columns, `the` took 5,116 ms (normalising every candidate's 15,000-character transcript per search); after them, 116 ms without the access rule. An index on the order of results was in the plans tried and never used, so it was dropped. Short searches scan, as expected, and stay well inside the 5 s statement timeout at this size; a library ten times larger would scan roughly ten times longer, which is what the timeout is for. `test_query_plans.py` keeps the indexes usable for searches of three characters or more.
+
+### Checks
+
 
 ## Follow-ups
