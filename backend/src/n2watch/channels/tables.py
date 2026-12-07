@@ -1,13 +1,15 @@
-"""The channels, subscriptions and sync history tables (spec section 10).
+"""The channels, subscriptions and sync tables (spec section 10).
 
 A channel is shared: one row per YouTube channel, however many people follow
 it. A subscription is one user's own: who follows which channel, and whether
-they have paused it. A sync run is one user's request to discover a channel's
-uploads in a window of time, and what came of it.
+they have paused it. A sync request is one user's check of their channels,
+started by following one, by their schedule or by asking; it holds one sync
+run per subscription it checks, each discovering that channel's uploads in a
+window of time, and what came of it.
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 
 from sqlalchemy import (
@@ -15,7 +17,9 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     UniqueConstraint,
+    false,
     func,
     true,
 )
@@ -66,6 +70,10 @@ class Subscription(Base):
 class SyncTrigger(StrEnum):
     INITIAL = "initial"
     """The three local calendar dates ending when the user followed the channel (FR-04)."""
+    SCHEDULED = "scheduled"
+    """The user's schedule: from three dates back, or from the subscription's watermark if that is earlier, to the check (FR-05)."""
+    MANUAL = "manual"
+    """Dates the user asked for (FR-06)."""
 
 
 class SyncStatus(StrEnum):
@@ -89,27 +97,60 @@ def _stored_as_values(enum: type[StrEnum], name: str) -> Enum:
     )
 
 
+class SyncRequest(Base):
+    """One check of a user's channels: their first sync of one, a scheduled check, or one they asked for.
+
+    Its status is not stored: it is read from its runs and their jobs, so that
+    it cannot drift from them.
+    """
+
+    __tablename__ = "sync_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "(from_date IS NULL) = (to_date IS NULL) AND from_date <= to_date",
+            name="dates_in_order",
+        ),
+        Index("ix_sync_requests_user_id_created_at", "user_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    trigger_type: Mapped[SyncTrigger] = mapped_column(
+        _stored_as_values(SyncTrigger, "sync_trigger")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    from_date: Mapped[date | None]
+    """The first local date asked for, for a manual request; None otherwise."""
+    to_date: Mapped[date | None]
+    """The last local date asked for, inclusive, for a manual request; None otherwise."""
+    subscription_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("subscriptions.id", ondelete="SET NULL")
+    )
+    """The one subscription asked for; None for all of the user's (and once that one is removed)."""
+
+
 class SyncRun(Base):
     """One run of discovery for one user's subscription, over a window frozen when it was asked for.
 
     The window is start inclusive, end exclusive, in UTC (FR-04). The user and
-    channel stay recorded if the subscription is removed.
+    channel stay recorded if the subscription is removed. Runs of different
+    users on one channel may share a discovery job (FR-05: coalesced).
     """
 
     __tablename__ = "sync_history"
     __table_args__ = (CheckConstraint("window_start < window_end", name="window_not_empty"),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    request_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sync_requests.id", ondelete="CASCADE"), index=True
+    )
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     channel_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("channels.id"))
     subscription_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("subscriptions.id", ondelete="SET NULL"), index=True
     )
-    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("processing_jobs.id"), unique=True)
-    """The discovery job that runs it; the job finds its run by this."""
-    trigger_type: Mapped[SyncTrigger] = mapped_column(
-        _stored_as_values(SyncTrigger, "sync_trigger")
-    )
+    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("processing_jobs.id"), index=True)
+    """The discovery job that runs it; the job finds its runs by this."""
     window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[SyncStatus] = mapped_column(
@@ -120,3 +161,8 @@ class SyncRun(Base):
     discovered_count: Mapped[int | None]
     """Eligible uploads found in the window, new or already known; set on success."""
     last_error: Mapped[str | None]
+    window_shortened: Mapped[bool] = mapped_column(server_default=false())
+    """Whether the window was cut to `N2WATCH_SYNC_MAX_DAYS`, short of the last successful check.
+
+    Uploads before its start were not looked for (§17.4: surface incomplete coverage).
+    """

@@ -290,10 +290,47 @@ def upgrade() -> None:
         sa.CheckConstraint("summary_text <> ''", name="summary_text_not_empty"),
     )
 
-    # sync history (WI-015)
+    # sync requests (WI-019): one check of a user's channels, holding a run per subscription
+    op.create_table(
+        "sync_requests",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column(
+            "user_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column("trigger_type", sa.String(16), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column("from_date", sa.Date(), nullable=True),
+        sa.Column("to_date", sa.Date(), nullable=True),
+        sa.Column(
+            "subscription_id",
+            sa.Uuid(),
+            sa.ForeignKey("subscriptions.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+        sa.CheckConstraint(
+            "trigger_type IN ('initial', 'scheduled', 'manual')", name="sync_trigger"
+        ),
+        sa.CheckConstraint(
+            "(from_date IS NULL) = (to_date IS NULL) AND from_date <= to_date",
+            name="dates_in_order",
+        ),
+    )
+    op.create_index(
+        "ix_sync_requests_user_id_created_at", "sync_requests", ["user_id", "created_at"]
+    )
+
+    # sync history (WI-015, WI-019)
     op.create_table(
         "sync_history",
         sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column(
+            "request_id",
+            sa.Uuid(),
+            sa.ForeignKey("sync_requests.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column(
             "user_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
         ),
@@ -304,10 +341,7 @@ def upgrade() -> None:
             sa.ForeignKey("subscriptions.id", ondelete="SET NULL"),
             nullable=True,
         ),
-        sa.Column(
-            "job_id", sa.Uuid(), sa.ForeignKey("processing_jobs.id"), nullable=False, unique=True
-        ),
-        sa.Column("trigger_type", sa.String(16), nullable=False),
+        sa.Column("job_id", sa.Uuid(), sa.ForeignKey("processing_jobs.id"), nullable=False),
         sa.Column("window_start", sa.DateTime(timezone=True), nullable=False),
         sa.Column("window_end", sa.DateTime(timezone=True), nullable=False),
         sa.Column("status", sa.String(16), nullable=False),
@@ -317,13 +351,52 @@ def upgrade() -> None:
         sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("discovered_count", sa.Integer(), nullable=True),
         sa.Column("last_error", sa.String(), nullable=True),
-        sa.CheckConstraint("trigger_type IN ('initial')", name="sync_trigger"),
+        sa.Column("window_shortened", sa.Boolean(), server_default=sa.false(), nullable=False),
         sa.CheckConstraint(
             "status IN ('pending', 'succeeded', 'failed', 'cancelled')", name="sync_status"
         ),
         sa.CheckConstraint("window_start < window_end", name="window_not_empty"),
     )
     op.create_index("ix_sync_history_subscription_id", "sync_history", ["subscription_id"])
+    op.create_index("ix_sync_history_request_id", "sync_history", ["request_id"])
+    op.create_index("ix_sync_history_job_id", "sync_history", ["job_id"])
+
+    # schedules (WI-019): one per user, private
+    op.create_table(
+        "schedules",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column(
+            "user_id",
+            sa.Uuid(),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+            unique=True,
+        ),
+        sa.Column(
+            "check_times",
+            postgresql.ARRAY(sa.Time()),
+            server_default=sa.text("'{}'"),
+            nullable=False,
+        ),
+        sa.Column("interval_minutes", sa.Integer(), nullable=True),
+        sa.Column("enabled", sa.Boolean(), server_default=sa.true(), nullable=False),
+        sa.Column("is_default", sa.Boolean(), server_default=sa.false(), nullable=False),
+        sa.Column("next_run_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.CheckConstraint(
+            "(interval_minutes IS NULL) <> (cardinality(check_times) = 0)",
+            name="times_or_interval",
+        ),
+        sa.CheckConstraint("interval_minutes > 0", name="interval_positive"),
+    )
+    op.create_index(
+        "ix_schedules_next_run_at",
+        "schedules",
+        ["next_run_at"],
+        postgresql_where=sa.text("enabled"),
+    )
 
     # notification destinations (WI-016)
     op.create_table(
@@ -368,7 +441,9 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("notification_destinations")
+    op.drop_table("schedules")
     op.drop_table("sync_history")
+    op.drop_table("sync_requests")
     op.drop_table("audit_events")
     op.drop_table("summaries")
     op.drop_table("transcript_segments")

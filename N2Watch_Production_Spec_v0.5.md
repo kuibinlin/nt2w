@@ -24,7 +24,7 @@ The initial deployment targets a self-hosted production service for 10–100 use
 | ASR | Local Qwen3-ASR and Qwen3-ForcedAligner; English/Mandarin. Chunking, alignment and segment building follow the approach proven in Dongle (section 19) | Confirmed; ASR size and hardware TBD |
 | Summary | Local Ollama via OpenAI-compatible API | Confirmed; specific model TBD |
 | Queue | Taskiq + taskiq-redis RedisStreamBroker + Redis Open Source 8 | Redis owner-preferred; queue recommended pending reliability gate |
-| Scheduling | APScheduler singleton with PostgreSQL due schedules | Recommended |
+| Scheduling | A scheduler process whose tick runs under a PostgreSQL advisory lock; schedules are PostgreSQL rows; no APScheduler (ADR-0015) | Decided under delegation, to be confirmed |
 | Search | PostgreSQL literal case-insensitive substring/phrase matching, pg_trgm GIN indexes | Recommended implementation of confirmed search behaviour |
 | Notifications | Telegram, Google Chat, Slack through native HTTPS adapters on httpx (ADR-0012) | Destinations confirmed; adapters decided under delegation, to be confirmed |
 | Tests | Pytest and frontend tests; Vitest/Testing Library/Playwright recommended | Confirmed testing requirement |
@@ -296,11 +296,12 @@ This schema is a developer starting point, not final migration DDL. PostgreSQL i
 | videos | id, channel_id, youtube_video_id, title, youtube_url, published_at, publication_date, publication_precision, duration_seconds, language, full_transcript, transcript_status, transcript_truncated, asr_model, aligner_model, created_at, updated_at | Unique YouTube video ID; shared; full text derived from canonical segments; model names and revisions recorded with the transcript they produced |
 | transcript_segments | id, video_id, segment_index, start_ms, end_ms, text, tokens (JSONB, proposed) | Unique video/index; validate timing; shared; tokens are read with the segment, never queried on their own |
 | summaries | id, video_id, language, configuration_key, summary_text, status, created_at | Unique video/language/configuration key |
-| schedules | id, user_id, schedule_spec, enabled, next_run_at | User-owned; timezone semantics documented |
+| schedules | id, user_id, check_times, interval_minutes, enabled, is_default, next_run_at, updated_at | One per user, private; daily times of day in the user's time zone or one interval, never both; a row the scheduler wrote for a user who never saved one is marked default and follows the operator's default times (ADR-0015) |
 | notification_destinations | id, user_id, platform, name, encrypted_credentials, credential_hint, enabled, created_at | User-owned destinations; credentials encrypted with a key held outside the database, the hint shows only their last characters (section 17.7) |
 | notification_deliveries | id, user_id, video_id, destination_id, summary_id, status, attempts, sent_at, last_error | Unique user/video/destination for default one-message policy; decide variant resend policy explicitly |
 | processing_jobs | id, job_key, video_id, stage, status, attempts, fencing_token, available_at, claimed_at, heartbeat_at, lease_expires_at, finished_at, last_error, created_at | One active job per key (partial unique index over queued, running and retry_wait); the fencing token increases with every claim (ADR-0005). video_id is added with the first stage that has a video |
-| sync_history | id, user_id, channel_id, trigger_type, window_start, window_end, status, started_at, completed_at, discovered_count, last_error | Per-user or system run records; parent run/grouping may be added |
+| sync_requests | id, user_id, trigger_type, created_at, from_date, to_date, subscription_id | One per initial sync, scheduled check of a user or manual request; private; the dates are a manual request's, in the user's time zone |
+| sync_history | id, user_id, channel_id, request_id, job_id, window_start, window_end, window_shortened, status, started_at, completed_at, discovered_count, last_error | One run per channel of a request; runs of different users on one channel with the same window in one scheduler tick share a discovery job; `window_shortened` marks catch-up cut to the limit |
 
 Relationships:
 
@@ -370,10 +371,9 @@ Logical components share a Python package where appropriate. Deploy Next.js web,
 | GET /api/v1/me | Current user/preferences |
 | GET, POST /api/v1/subscriptions | List/create subscriptions |
 | PATCH, DELETE /api/v1/subscriptions/{id} | Enable, disable or remove own subscription |
-| POST /api/v1/sync-runs | Start manual date/range/channel sync; return 202 and run ID |
-| GET /api/v1/sync-runs/{id} | Authorised run progress and outcome |
-| GET, POST /api/v1/schedules | List/create user schedules |
-| PATCH, DELETE /api/v1/schedules/{id} | Update/remove schedule |
+| POST /api/v1/sync-requests | Start manual date/range/channel sync; return 202 and the request ID with its runs (WI-019) |
+| GET /api/v1/sync-requests, GET /api/v1/sync-requests/{id} | The user's own checks with each run's progress and outcome |
+| GET, PUT /api/v1/schedule | The user's one schedule; PUT replaces it (WI-019) |
 | GET /api/v1/videos | Paginated authorised video feed |
 | GET /api/v1/videos/{id} | Metadata and summary |
 | GET /api/v1/videos/{id}/transcript | Full or timestamped representation |
@@ -385,7 +385,7 @@ Logical components share a Python package where appropriate. Deploy Next.js web,
 Manual sync request example:
 
 ```json
-{"from_date":"2026-12-05","to_date":"2026-12-07","subscription_ids":[42],"notify":true}
+{"from_date":"2026-12-05","to_date":"2026-12-07","subscription_id":"0b4f…"}
 ```
 
 Search response example (fictional):
@@ -487,7 +487,7 @@ Pagination and error responses are defined by ADR-0002 (2026-12-07): cursor pagi
 - Decisions taken by the owner on 2026-12-07 are recorded in `docs/open-decisions.md`, which is the authority on what is decided, and in `docs/adr/`. They confirm, as proposed in this document: the visibility rule (FR-02), the newest Python and PostgreSQL that pass the compatibility gate (section 18), the frontend libraries of section 17.1 and the lint and type tools of section 17.8. They add: API conventions (ADR-0002, section 11), web request and response types generated from the API's OpenAPI schema, a by-feature package layout, and the interface requirements of section 12. Wording elsewhere in this document that still says "proposed" or "recommended" for these items is superseded.
 - English and mixed-language segment building (section 19.7) and a CUDA build of the transcription image were not exercised in Dongle; validate both before release.
 - Policy for videos YouTube labels as neither English nor Mandarin: skip before download, or attempt and let ASR decide (section 19.8). **Decided 2026-12-08 under the owner's delegation, to be confirmed (ADR-0007): skip before download when the label is present and is neither English nor Chinese; a missing label never skips.**
-- Confirm recommended Taskiq/Redis and APScheduler selections after compatibility and fault-injection tests (Apprise: not used, ADR-0012). Celery is a fallback if queue reliability requirements cannot be met.
+- Confirm recommended Taskiq/Redis selections after compatibility and fault-injection tests (Apprise: not used, ADR-0012; APScheduler: not used, ADR-0015). Celery is a fallback if queue reliability requirements cannot be met.
 - Confirm retention/deletion policy, default Shorts/livestream policy, historical notification policy, summary variants, rate limits, backfill ceilings, resource quotas and measurable SLOs.
 - Validate notification credentials and workspace policies, YouTube discovery and publication timestamp reliability, multilingual alignment accuracy, and actual content permissions.
 - Determine commercial distribution licence and audit dependencies, container images and model weight licences before public release. Review YouTube terms and copyright permissions before automated downloading, transcript retention/sharing or commercial deployment.
@@ -501,7 +501,7 @@ flowchart TD
   U[Users] --> W[Next.js web / same-origin ingress]
   W --> A[FastAPI]
   A --> P[(PostgreSQL)]
-  S[APScheduler singleton] --> P
+  S[Scheduler tick under advisory lock] --> P
   P --> O[Outbox dispatcher / reconciler]
   O --> V[(Redis streams)]
   V --> D[Discovery workers]
@@ -542,9 +542,11 @@ Taskiq (MIT) + taskiq-redis RedisStreamBroker + Redis Open Source 8 (AGPLv3 opti
 - Persist results and next-stage outbox transactionally. Retry transient errors with bounded exponential backoff/jitter, honor Retry-After, classify permanent failures, expose failed jobs to admin; allow manual retry without repeating completed stages. Recovery after crash may repeat inference if no durable result was committed; completed transcript/summary must never be regenerated unnecessarily.
 - Maintain states queued/running/retry_wait/succeeded/failed/cancelled, attempts, available_at, lease token/expiry, heartbeat, stage error, duration. Avoid long transactions. Fair admission per user/channel, global backfill caps and configurable queue limits; prioritize current uploads over large backfills without starving old jobs. Coalesce overlapping channel windows where safe and retain each request's scope and notification eligibility.
 
-### 17.4 Scheduler (recommended)
+### 17.4 Scheduler
 
-Use one active APScheduler process for a recurring dispatch tick (default every 60 seconds). PostgreSQL stores user cron/timezone, enabled flag, next_run_at and last-successful discovery per subscription; scheduler is a trigger, not authoritative state. Compute next occurrence using cron/timezone rules; claim due rows transactionally, write job/outbox and advance schedule atomically. Use singleton lock/leadership to prevent accidental multiple schedulers. Coalesce missed runs and backfill from each subscription's discovery watermark; do not advance watermark until discovery succeeds. Bound downtime backfill and surface incomplete coverage. Merge overlapping channel requests; fan out only to eligible users. Initial sync remains three local calendar dates ending at run start. Manual sync returns 202/job ID and must not block web request. User can set schedule times/intervals and timezone; proposed minimum interval 5 minutes, default daily 08:00/12:00/20:00 SGT, configurable by administrator. Define DST behaviour and test timezone boundaries.
+Decided under delegation (ADR-0015): the scheduler is its own small process, not APScheduler. Each tick is one transaction under a PostgreSQL advisory lock, so a second scheduler idles; daily check times and intervals cover FR-05, without cron expressions. The rest of this section stands as the design it follows.
+
+Use one active scheduler process for a recurring dispatch tick (default every 60 seconds). PostgreSQL stores each user's check times or interval, enabled flag and next_run_at, and the last successful discovery per subscription; scheduler is a trigger, not authoritative state. Compute the next occurrence in the user's time zone; claim due rows transactionally, write job/outbox and advance schedule atomically. Use singleton lock/leadership to prevent accidental multiple schedulers. Coalesce missed runs and backfill from each subscription's discovery watermark; do not advance watermark until discovery succeeds. Bound downtime backfill and surface incomplete coverage. Merge overlapping channel requests; fan out only to eligible users. Initial sync remains three local calendar dates ending at run start. Manual sync returns 202/job ID and must not block web request. User can set schedule times/intervals and timezone; proposed minimum interval 5 minutes, default daily 08:00/12:00/20:00 SGT, configurable by administrator. Define DST behaviour and test timezone boundaries.
 
 ### 17.5 ASR, alignment and Ollama
 
@@ -606,7 +608,7 @@ This section supersedes earlier generic version recommendations. Latest stable u
 | FastAPI | 0.165.2 (prior release check) | Reverify exact latest stable before locking | https://pypi.org/project/fastapi/ |
 | Taskiq | 0.13.0 (prior release check) | Verify current stable and broker pair | https://pypi.org/project/taskiq/ |
 | taskiq-redis | 1.2.4 (prior release check) | RedisStreamBroker; verify current stable | https://pypi.org/project/taskiq-redis/ |
-| APScheduler | 3.11.3 (prior release check) | Stable 3.x; no v4 prerelease | https://pypi.org/project/APScheduler/ |
+| APScheduler | 3.11.3 (prior release check) | **Not used:** the scheduler is a tick under an advisory lock (ADR-0015; section 17.4) | https://pypi.org/project/APScheduler/ |
 | Apprise | 2.0.1 (prior release check) | **Not used:** native adapters were chosen (ADR-0012; section 17.7) | https://pypi.org/project/apprise/ |
 | qwen-asr | 0.0.6 | Use upstream tested dependency combination and separate lock. **Not used:** the transformers-native route was chosen (ADR-0001; sections 16 and 19.10) | https://pypi.org/project/qwen-asr/ |
 | Ollama | 0.40.21 | Stable; exclude 0.40.22 release candidate | https://github.com/ollama/ollama/releases |
@@ -880,6 +882,7 @@ Dongle's pipeline tests run without models, YouTube or a database, using fake mo
 
 ## 20. Revision history and unresolved approvals
 
+- v0.5, revised 2026-12-08 (WI-019): OD-06 decided under the owner's delegation (ADR-0015): the scheduler is a tick under a PostgreSQL advisory lock, not APScheduler (sections 2, 16, 17.1, 17.4 and 18). Section 10's `schedules` holds check times or an interval, one row per user; a new `sync_requests` groups the runs of one initial sync, scheduled check or manual request, and `sync_history` gains the request, its job and the shortened-window flag. Section 11's illustrative routes become `/schedule` and `/sync-requests`, as built; the manual request names one subscription or none (all), as FR-06 says, and carries no notification switch until notifications are built. A schedule holds several daily times or one interval, which FR-05's "one or more check times or intervals" allows. No requirement changes.
 - v0.5, revised 2026-12-08 (WI-016): OD-21 decided under the owner's delegation (ADR-0012): notifications are sent through native HTTPS adapters on httpx, not Apprise (sections 2, 17.7 and 18). Section 10's `notification_settings` becomes `notification_destinations`, with a name, a credential hint and a creation time, as built. No requirement changes.
 - v0.5, revised 2026-12-08 (WI-014): OD-14 decided under the owner's delegation: an alignment failure fails the transcription at once with no text-only transcript (FR-09). OD-35 decided by the coordinating session under the owner's delegation: the download runs inside the transcription job (sections 17.3 and 18.3). The ASR model size is a setting with 0.6B as its default until the benchmark (section 16). All three in ADR-0008; sections 17.5, 19.5 and 19.11 now say the same as FR-09. No requirement changes beyond settling FR-09's TBD.
 - v0.5, revised 2026-12-08 (WI-011): OD-15 decided under the owner's delegation (ADR-0007; section 16). Section 19.8 records N2Watch's own FFmpeg conversion to 16 kHz mono WAV, the overall download deadline, a folder per attempt inside the job's folder and the yt-dlp wordings for rate limits and upcoming streams; section 19.9 records that N2Watch keeps no audio for debugging and sweeps abandoned folders. No requirement changes.

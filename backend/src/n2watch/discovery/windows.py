@@ -13,6 +13,10 @@ from zoneinfo import ZoneInfo
 # before yesterday: three calendar dates, not 72 hours (FR-04).
 INITIAL_SYNC_DATES = 3
 
+# A scheduled check looks back over at least the same three local dates, so
+# that an upload YouTube listed late is still found (FR-05: overlapping lookback).
+SCHEDULED_LOOKBACK_DATES = 3
+
 # The time zones furthest ahead of and behind UTC. A date given without its
 # zone could have been written in any of them (ADR-0011).
 EARLIEST_ZONE = timezone(timedelta(hours=14))
@@ -63,16 +67,59 @@ class Publication:
 
 
 def initial_sync_window(run_start: datetime, user_timezone: ZoneInfo) -> SyncWindow:
-    """The first sync's window: from local midnight two dates before the run up to the run's start.
-
-    Midnight is the first moment of the local date. Where a daylight-saving
-    change skips midnight, Python's rules give the moment the date really
-    begins; where midnight happens twice, the first.
-    """
+    """The first sync's window: from local midnight two dates before the run up to the run's start."""
     local_today = run_start.astimezone(user_timezone).date()
     first_date = local_today - timedelta(days=INITIAL_SYNC_DATES - 1)
-    local_midnight = datetime.combine(first_date, time.min, user_timezone)
-    return SyncWindow(start=local_midnight.astimezone(UTC), end=run_start.astimezone(UTC))
+    return SyncWindow(
+        start=_local_midnight(first_date, user_timezone), end=run_start.astimezone(UTC)
+    )
+
+
+def scheduled_window(
+    watermark: datetime, run_start: datetime, user_timezone: ZoneInfo, max_days: int
+) -> tuple[SyncWindow, bool]:
+    """A scheduled check's window, and whether it had to be shortened (FR-05, §17.4).
+
+    It starts at the watermark (the end of the last successful initial or
+    scheduled run), or three local dates back if that is earlier, and ends at
+    the run's start. After an outage longer than `max_days` it starts
+    `max_days` before the run instead, and says so: uploads before then are
+    not looked for.
+    """
+    local_today = run_start.astimezone(user_timezone).date()
+    lookback_start = _local_midnight(
+        local_today - timedelta(days=SCHEDULED_LOOKBACK_DATES - 1), user_timezone
+    )
+    start = min(watermark, lookback_start)
+    earliest_start = run_start - timedelta(days=max_days)
+    is_shortened = start < earliest_start
+    return SyncWindow(
+        start=max(start, earliest_start).astimezone(UTC), end=run_start.astimezone(UTC)
+    ), is_shortened
+
+
+def dates_window(
+    from_date: date, to_date: date, user_timezone: ZoneInfo, run_start: datetime
+) -> SyncWindow:
+    """The window of local dates `from_date` to `to_date` inclusive, asked for by hand (FR-06).
+
+    From local midnight of the first date to local midnight after the last,
+    or to the run's start when that comes first (a range that includes today).
+    """
+    end_of_last_date = _local_midnight(to_date + timedelta(days=1), user_timezone)
+    return SyncWindow(
+        start=_local_midnight(from_date, user_timezone),
+        end=min(end_of_last_date, run_start.astimezone(UTC)),
+    )
+
+
+def _local_midnight(local_date: date, user_timezone: ZoneInfo) -> datetime:
+    """The first moment of a local date, in UTC.
+
+    Where a daylight-saving change skips midnight, Python's rules give the
+    moment the date really begins; where midnight happens twice, the first.
+    """
+    return datetime.combine(local_date, time.min, user_timezone).astimezone(UTC)
 
 
 def may_be_in_window(publication: Publication, window: SyncWindow) -> bool:

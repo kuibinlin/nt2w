@@ -21,6 +21,12 @@ x-backend-environment: &backend-environment
   N2WATCH_PASSWORD_HASH_PARALLELISM: ${N2WATCH_PASSWORD_HASH_PARALLELISM:-4}
   N2WATCH_PASSWORD_HASH_CONCURRENCY: ${N2WATCH_PASSWORD_HASH_CONCURRENCY:-2}
   N2WATCH_CHANNEL_LOOKUP_TIMEOUT_SECONDS: ${N2WATCH_CHANNEL_LOOKUP_TIMEOUT_SECONDS:-15}
+  N2WATCH_DEFAULT_TIMEZONE: ${N2WATCH_DEFAULT_TIMEZONE:-Asia/Singapore}
+  N2WATCH_SCHEDULE_DEFAULT_TIMES: ${N2WATCH_SCHEDULE_DEFAULT_TIMES:-["08:00","12:00","20:00"]}
+  N2WATCH_SCHEDULE_MIN_INTERVAL_MINUTES: ${N2WATCH_SCHEDULE_MIN_INTERVAL_MINUTES:-5}
+  N2WATCH_SCHEDULER_TICK_SECONDS: ${N2WATCH_SCHEDULER_TICK_SECONDS:-60}
+  N2WATCH_SYNC_MAX_DAYS: ${N2WATCH_SYNC_MAX_DAYS:-31}
+  N2WATCH_MANUAL_SYNCS_PER_HOUR: ${N2WATCH_MANUAL_SYNCS_PER_HOUR:-10}
 
 x-backend: &backend
   build: ./backend
@@ -152,6 +158,25 @@ services:
   worker:
     <<: *jobs
     command: ["python", "-m", "n2watch.worker_main"]
+
+  # The scheduler (ADR-0015): starts due scheduled checks once a minute. It
+  # needs PostgreSQL only; a second one would idle under the tick's lock.
+  scheduler:
+    <<: *backend
+    command: ["python", "-m", "n2watch.scheduler_main"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-m", "n2watch.jobs.lifecycle"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
 
   frontend:
     build: ./frontend

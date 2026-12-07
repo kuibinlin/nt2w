@@ -4,12 +4,12 @@ import asyncio
 import uuid
 from datetime import UTC, date, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.channels.tables import Channel
-from n2watch.discovery.saving import save_uploads
+from n2watch.discovery.saving import MAX_FAILED_PROCESSING_JOBS, save_uploads
 from n2watch.discovery.sources import Upload
 from n2watch.discovery.windows import Publication
 from n2watch.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
@@ -147,6 +147,25 @@ async def test_c5_a_rediscovered_video_whose_job_failed_is_queued_again(sessions
     assert queued == 1
     statuses = sorted(job.status for job in await processing_jobs(sessions))
     assert statuses == sorted([JobStatus.FAILED, JobStatus.QUEUED])
+
+
+async def test_wi019_a_video_whose_processing_keeps_failing_is_not_queued_again_by_later_checks(
+    sessions: Sessions,
+) -> None:
+    channel_id = await add_channel(sessions)
+    for _ in range(MAX_FAILED_PROCESSING_JOBS):
+        assert await save(sessions, channel_id, [upload("AAAAAAAAAAA")]) == 1
+        async with sessions.begin() as session:
+            await session.execute(
+                update(ProcessingJob)
+                .where(ProcessingJob.status == JobStatus.QUEUED)
+                .values(status=JobStatus.FAILED)
+            )
+
+    queued = await save(sessions, channel_id, [upload("AAAAAAAAAAA")])
+
+    assert queued == 0
+    assert len(await processing_jobs(sessions)) == MAX_FAILED_PROCESSING_JOBS
 
 
 async def test_c5_a_date_only_answer_never_replaces_an_exact_time_but_an_exact_one_replaces_a_date(

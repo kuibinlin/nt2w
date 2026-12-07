@@ -45,8 +45,8 @@ Goal: channels are followed, videos are discovered once, and durable jobs exist 
 | 2 | Channels and subscriptions | URL, handle and channel ID resolve to one canonical channel; per-user subscriptions; the **Channels page** with initial-sync status (FR-03; AC-01; brief task T3) | | In review (WI-009) |
 | 3 | Discovery | RSS for recent uploads, yt-dlp enumeration for history, video upsert, Shorts and livestream policy, date precision (FR-06; AC-06) | OD-09, OD-10 | In review (WI-015) |
 | 4 | Initial synchronisation | Three local calendar dates ending at run start (FR-04; AC-02, AC-03) | | In review (WI-015) |
-| 5 | Scheduler | Singleton tick, schedules in PostgreSQL, watermark and catch-up; the **Schedule page** (FR-05; AC-05) | OD-06 | Not started |
-| 6 | Manual synchronisation | Date and range requests, run ID and status, limits; manual sync and run progress on the Schedule page (FR-06; AC-04; brief task T7) | | Not started |
+| 5 | Scheduler | Singleton tick, schedules in PostgreSQL, watermark and catch-up; the **Schedule page** (FR-05; AC-05) | OD-06 (ADR-0015) | In review (WI-019) |
+| 6 | Manual synchronisation | Date and range requests, run ID and status, limits; manual sync and run progress on the Schedule page (FR-06; AC-04; brief task T7) | | In review (WI-019) |
 
 Exit gate: AC-01 to AC-06; the queue and scheduler gate checks in `docs/traceability.md`.
 

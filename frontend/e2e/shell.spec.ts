@@ -241,6 +241,7 @@ test("C8: nothing scrolls sideways at 320 px", async ({ page }, testInfo) => {
   for (const path of [
     "/",
     "/channels",
+    "/schedule",
     "/notifications",
     "/search",
     "/videos",

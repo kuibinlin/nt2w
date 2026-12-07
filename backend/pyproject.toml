@@ -90,7 +90,8 @@ root_package = "n2watch"
 # video ID check, yt-dlp's error wording, the job folder), jobs (the queue) and
 # videos (shared content, transcript storage), which discovery and the pipeline
 # stages (asr) build on.
-# worker_main lists each job stage's work, so it may import every feature.
+# worker_main lists each job stage's work, and scheduler_main runs the
+# scheduler's tick, so they may import every feature.
 # transcription is pure text-and-time logic that features build on (transcript
 # storage, the transcription worker, search); its purity test keeps it free of
 # the database, the web and the queue (WI-013).
@@ -99,14 +100,16 @@ root_package = "n2watch"
 # sits above the features whose tables it joins (channels for the access rule,
 # summaries, and below them jobs and videos); search sits beside it for the same
 # reason: the access rule, the match and the page are one query (spec §17.6).
+# scheduling (WI-019) shares that line: it sits above channels, and starts
+# sync runs of the subscriptions channels keeps.
 [[tool.importlinter.contracts]]
 name = "main imports features, features import transcription, accounts and core, core imports none of them"
 type = "layers"
 containers = ["n2watch"]
 layers = [
-    "openapi | worker_main",
+    "openapi | worker_main | scheduler_main",
     "main | all_tables",
-    "library | search",
+    "library | scheduling | search",
     "asr | channels | health | notifications | summaries",
     "discovery",
     "download | jobs | videos",
