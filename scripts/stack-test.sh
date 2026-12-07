@@ -65,12 +65,13 @@ published=$(docker compose ps --format json | jq --slurp --raw-output \
 [ "$published" = "frontend 127.0.0.1" ] || fail "unexpected published ports: $published"
 
 echo "C6: pinned images, health checks, non-root users"
-unpinned=$(docker compose config --format json | jq --raw-output \
+# The services behind the asr and ollama profiles are checked too, without being built.
+unpinned=$(docker compose --profile asr --profile ollama config --format json | jq --raw-output \
   '.services | to_entries[] | select(.value.build == null and (.value.image | test("@sha256:[0-9a-f]{64}$") | not)) | .key')
 [ -z "$unpinned" ] || fail "images not pinned by digest: $unpinned"
 unpinned_bases=$(grep -h '^FROM ' backend/Dockerfile frontend/Dockerfile | grep -v '@sha256:' || true)
 [ -z "$unpinned_bases" ] || fail "base images not pinned by digest: $unpinned_bases"
-unchecked=$(docker compose config --format json | jq --raw-output \
+unchecked=$(docker compose --profile asr --profile ollama config --format json | jq --raw-output \
   '.services | to_entries[] | select(.key != "migrate" and .value.healthcheck == null) | .key')
 [ -z "$unchecked" ] || fail "services without a health check: $unchecked"
 for service in api frontend redis dispatcher worker; do

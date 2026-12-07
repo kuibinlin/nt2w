@@ -27,19 +27,24 @@ x-backend: &backend
   image: n2watch-backend:local
   environment: *backend-environment
 
-# The dispatcher and the worker: the backend image, with Redis and the job
-# timings of ADR-0005 as well.
+# The dispatcher and the workers: Redis and the job timings of ADR-0005, and
+# the postponement, stream bound and concurrency of ADR-0013.
+x-jobs-environment: &jobs-environment
+  <<: *backend-environment
+  N2WATCH_REDIS_URL: redis://:${N2WATCH_REDIS_PASSWORD:?run make install to add it to .env}@redis:6379/0
+  N2WATCH_JOB_LEASE_SECONDS: ${N2WATCH_JOB_LEASE_SECONDS:-120}
+  N2WATCH_JOB_HEARTBEAT_SECONDS: ${N2WATCH_JOB_HEARTBEAT_SECONDS:-10}
+  N2WATCH_JOB_MAX_ATTEMPTS: ${N2WATCH_JOB_MAX_ATTEMPTS:-5}
+  N2WATCH_JOB_RETRY_BASE_SECONDS: ${N2WATCH_JOB_RETRY_BASE_SECONDS:-60}
+  N2WATCH_JOB_RETRY_MAX_SECONDS: ${N2WATCH_JOB_RETRY_MAX_SECONDS:-3600}
+  N2WATCH_JOB_REDELIVERY_SECONDS: ${N2WATCH_JOB_REDELIVERY_SECONDS:-900}
+  N2WATCH_JOB_STREAM_MAX_MESSAGES: ${N2WATCH_JOB_STREAM_MAX_MESSAGES:-100000}
+  N2WATCH_JOB_POSTPONE_MINUTES: ${N2WATCH_JOB_POSTPONE_MINUTES:-60}
+  N2WATCH_JOB_POSTPONE_MAX_HOURS: ${N2WATCH_JOB_POSTPONE_MAX_HOURS:-168}
+
 x-jobs: &jobs
   <<: *backend
-  environment:
-    <<: *backend-environment
-    N2WATCH_REDIS_URL: redis://:${N2WATCH_REDIS_PASSWORD:?run make install to add it to .env}@redis:6379/0
-    N2WATCH_JOB_LEASE_SECONDS: ${N2WATCH_JOB_LEASE_SECONDS:-120}
-    N2WATCH_JOB_HEARTBEAT_SECONDS: ${N2WATCH_JOB_HEARTBEAT_SECONDS:-10}
-    N2WATCH_JOB_MAX_ATTEMPTS: ${N2WATCH_JOB_MAX_ATTEMPTS:-5}
-    N2WATCH_JOB_RETRY_BASE_SECONDS: ${N2WATCH_JOB_RETRY_BASE_SECONDS:-60}
-    N2WATCH_JOB_RETRY_MAX_SECONDS: ${N2WATCH_JOB_RETRY_MAX_SECONDS:-3600}
-    N2WATCH_JOB_REDELIVERY_SECONDS: ${N2WATCH_JOB_REDELIVERY_SECONDS:-900}
+  environment: *jobs-environment
   depends_on:
     migrate: { condition: service_completed_successfully }
     redis: { condition: service_healthy }
@@ -146,10 +151,91 @@ services:
     command: ["python", "-m", "n2watch.jobs.dispatcher"]
 
   # Runs discovery, no-op and summary jobs (backend/src/n2watch/worker_main.py,
-  # role "general"); process_video jobs need the transcription-worker.
+  # role "general"). Summaries wait until N2WATCH_SUMMARY_MODEL is set.
   worker:
     <<: *jobs
     command: ["python", "-m", "n2watch.worker_main", "general"]
+    environment:
+      <<: *jobs-environment
+      N2WATCH_DEFAULT_TIMEZONE: ${N2WATCH_DEFAULT_TIMEZONE:-Asia/Singapore}
+      N2WATCH_DISCOVERY_INCLUDE_SHORTS: ${N2WATCH_DISCOVERY_INCLUDE_SHORTS:-false}
+      N2WATCH_DISCOVERY_TIMEOUT_SECONDS: ${N2WATCH_DISCOVERY_TIMEOUT_SECONDS:-30}
+      N2WATCH_DISCOVERY_HISTORY_MAX_VIDEOS: ${N2WATCH_DISCOVERY_HISTORY_MAX_VIDEOS:-200}
+      N2WATCH_SUMMARY_BASE_URL: ${N2WATCH_SUMMARY_BASE_URL:-http://ollama:11434/v1}
+      # Unset in the container unless set in .env: empty would be refused.
+      N2WATCH_SUMMARY_MODEL:
+      N2WATCH_SUMMARY_CONTEXT_TOKENS: ${N2WATCH_SUMMARY_CONTEXT_TOKENS:-8192}
+      N2WATCH_SUMMARY_TIMEOUT_SECONDS: ${N2WATCH_SUMMARY_TIMEOUT_SECONDS:-600}
+      N2WATCH_SUMMARY_CONCURRENT_JOBS: ${N2WATCH_SUMMARY_CONCURRENT_JOBS:-1}
+
+  # Runs process_video jobs: downloads a video's audio and transcribes it with
+  # the speech models, in one process (ADR-0001, ADR-0008, ADR-0013). Only with
+  # `--profile asr`: its image carries PyTorch, so `make up` neither builds nor
+  # starts it, and process_video jobs wait in their stream until it runs. The
+  # operator sets the model revisions first; the worker refuses to start
+  # without them. The models are downloaded on the first job, into a volume.
+  transcription-worker:
+    <<: *jobs
+    profiles: [asr]
+    build:
+      context: ./backend
+      target: asr
+      additional_contexts:
+        asr-project: ./asr
+    image: n2watch-transcription:local
+    command: ["python", "-m", "n2watch.worker_main", "transcription"]
+    environment:
+      <<: *jobs-environment
+      N2WATCH_TRANSCRIPTION_CONCURRENT_JOBS: ${N2WATCH_TRANSCRIPTION_CONCURRENT_JOBS:-1}
+      N2WATCH_TRANSCRIPTION_MODEL: ${N2WATCH_TRANSCRIPTION_MODEL:-Qwen/Qwen3-ASR-0.6B}
+      N2WATCH_TRANSCRIPTION_MODEL_REVISION:
+      N2WATCH_TRANSCRIPTION_ALIGNER_REVISION:
+      N2WATCH_TRANSCRIPTION_DEVICE: ${N2WATCH_TRANSCRIPTION_DEVICE:-auto}
+      N2WATCH_TRANSCRIPTION_CHUNK_SECONDS: ${N2WATCH_TRANSCRIPTION_CHUNK_SECONDS:-60}
+      N2WATCH_TRANSCRIPTION_MAX_SEGMENT_SECONDS: ${N2WATCH_TRANSCRIPTION_MAX_SEGMENT_SECONDS:-30}
+      N2WATCH_TRANSCRIPTION_DECODE_TIMEOUT_SECONDS: ${N2WATCH_TRANSCRIPTION_DECODE_TIMEOUT_SECONDS:-600}
+      N2WATCH_DOWNLOAD_MAX_DURATION_MINUTES: ${N2WATCH_DOWNLOAD_MAX_DURATION_MINUTES:-120}
+      N2WATCH_DOWNLOAD_SOCKET_TIMEOUT_SECONDS: ${N2WATCH_DOWNLOAD_SOCKET_TIMEOUT_SECONDS:-30}
+      N2WATCH_DOWNLOAD_TIMEOUT_MINUTES: ${N2WATCH_DOWNLOAD_TIMEOUT_MINUTES:-30}
+      N2WATCH_DOWNLOAD_CONVERSION_TIMEOUT_SECONDS: ${N2WATCH_DOWNLOAD_CONVERSION_TIMEOUT_SECONDS:-600}
+      N2WATCH_DOWNLOAD_ABANDONED_FOLDER_HOURS: ${N2WATCH_DOWNLOAD_ABANDONED_FOLDER_HOURS:-24}
+    volumes:
+      - model-cache:/models
+    # When memory runs out, the kernel stops this container, not the database
+    # or Ollama; it restarts and the job is retried (spec §19.9).
+    oom_score_adj: 500
+    deploy:
+      resources:
+        limits:
+          cpus: "${N2WATCH_TRANSCRIPTION_CPUS:-4}"
+          memory: ${N2WATCH_TRANSCRIPTION_MEMORY:-8G}
+
+  # The summary model's server (spec §17.5, ADR-0006), for an installation
+  # that runs it here rather than elsewhere: only with `--profile ollama`. Not
+  # reachable from outside the stack. The operator pulls the model named by
+  # N2WATCH_SUMMARY_MODEL once, with
+  # `docker compose exec ollama ollama pull <model>:<tag>`. CPU only; a GPU is OD-18.
+  ollama:
+    profiles: [ollama]
+    image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
+    # The image runs as root; without capabilities it can write only its own files.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "${N2WATCH_OLLAMA_CPUS:-4}"
+          memory: ${N2WATCH_OLLAMA_MEMORY:-8G}
 
   frontend:
     build: ./frontend
@@ -175,3 +261,5 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  model-cache:
+  ollama-models:
