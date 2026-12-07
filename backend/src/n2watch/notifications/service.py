@@ -9,10 +9,12 @@ transactions; no transaction is open while a platform is asked.
 
 import uuid
 from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
 
 import httpx2
 import structlog
-from sqlalchemy import delete, select, tuple_
+from sqlalchemy import delete, select, true, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from n2watch.core.pagination import ListPosition
@@ -24,7 +26,11 @@ from n2watch.notifications.notifier import (
 )
 from n2watch.notifications.platforms import Platform, notifier_for
 from n2watch.notifications.sending import send
-from n2watch.notifications.tables import NotificationDestination
+from n2watch.notifications.tables import (
+    DeliveryStatus,
+    NotificationDelivery,
+    NotificationDestination,
+)
 
 logger = structlog.stdlib.get_logger(__name__)
 
@@ -67,12 +73,41 @@ async def add_destination(
     return destination
 
 
+@dataclass(frozen=True)
+class LastDelivery:
+    """What came of the latest message about a video to a destination that was sent or failed for good (UX-017)."""
+
+    sent: bool
+    at: datetime
+    reason: str | None
+    """Why it was not sent; None when it was."""
+
+
 async def list_destinations(
     session: AsyncSession, user_id: uuid.UUID, limit: int, after: ListPosition | None
-) -> list[NotificationDestination]:
-    """The user's destinations, newest first, starting after a position in that order."""
+) -> list[tuple[NotificationDestination, LastDelivery | None]]:
+    """The user's destinations, newest first, starting after a position in that order, each with its last delivery.
+
+    Deliveries skipped before sending, and those still on their way, are not
+    a destination's outcome and are passed over.
+    """
+    last = (
+        select(
+            NotificationDelivery.status,
+            NotificationDelivery.updated_at,
+            NotificationDelivery.last_error,
+        )
+        .where(
+            NotificationDelivery.destination_id == NotificationDestination.id,
+            NotificationDelivery.status.in_([DeliveryStatus.SENT, DeliveryStatus.FAILED]),
+        )
+        .order_by(NotificationDelivery.updated_at.desc())
+        .limit(1)
+        .lateral("last_delivery")
+    )
     statement = (
-        select(NotificationDestination)
+        select(NotificationDestination, last.c.status, last.c.updated_at, last.c.last_error)
+        .outerjoin(last, true())
         .where(NotificationDestination.user_id == user_id)
         .order_by(NotificationDestination.created_at.desc(), NotificationDestination.id.desc())
         .limit(limit)
@@ -83,7 +118,20 @@ async def list_destinations(
             < (after.time, after.id)
         )
     async with session.begin():
-        return list(await session.scalars(statement))
+        rows = (await session.execute(statement)).all()
+    return [
+        (
+            row.NotificationDestination,
+            None
+            if row.status is None
+            else LastDelivery(
+                sent=row.status == DeliveryStatus.SENT,
+                at=row.updated_at,
+                reason=None if row.status == DeliveryStatus.SENT else row.last_error,
+            ),
+        )
+        for row in rows
+    ]
 
 
 async def update_destination(

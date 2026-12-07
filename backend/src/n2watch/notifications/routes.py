@@ -84,10 +84,13 @@ async def list_destinations(
     page = destinations[:limit]
     next_cursor = None
     if len(destinations) > limit:
-        last = page[-1]
+        last, _ = page[-1]
         next_cursor = encode_cursor(ListPosition(last.created_at, last.id))
     return DestinationList(
-        items=[DestinationResponse.of(destination) for destination in page],
+        items=[
+            DestinationResponse.of(destination, last_delivery)
+            for destination, last_delivery in page
+        ],
         next_cursor=next_cursor,
     )
 

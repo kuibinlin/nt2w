@@ -168,7 +168,9 @@ def test_ac24_c2_a_saved_destination_returns_a_hint_and_never_its_secret(
         "enabled",
         "credential_hint",
         "created_at",
+        "last_delivery",
     }
+    assert created.json()["last_delivery"] is None
     assert created.json()["platform"] == platform
     assert created.json()["enabled"] is True
     assert_no_secret_in(created.text)

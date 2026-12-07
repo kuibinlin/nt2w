@@ -619,6 +619,7 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      last_delivery: components["schemas"]["LastDeliveryResponse"] | null;
       /** Name */
       name: string;
       platform: components["schemas"]["Platform"];
@@ -656,6 +657,18 @@ export interface components {
        * @enum {string}
        */
       status: "ok" | "unavailable";
+    };
+    /** LastDeliveryResponse */
+    LastDeliveryResponse: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      /** Reason */
+      reason: string | null;
+      /** Sent */
+      sent: boolean;
     };
     /** Me */
     Me: {

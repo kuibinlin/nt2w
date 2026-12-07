@@ -12,6 +12,8 @@ import {
   type Destination,
 } from "@/features/notifications/destinations-api";
 import { platformForms } from "@/features/notifications/platforms";
+import { formatMoment } from "@/shared/lib/formatting";
+import { useTimeZone } from "@/shared/lib/time-zone";
 import { Button } from "@/shared/ui/button";
 import { Spinner } from "@/shared/ui/spinner";
 
@@ -89,6 +91,7 @@ export function DestinationItem({
               ? "On: new summaries are sent here"
               : "Off: nothing is sent here"}
           </p>
+          <LastDelivery lastDelivery={destination.last_delivery} />
         </div>
         {/* Not `disabled` while busy: a disabled button drops the keyboard focus. */}
         <div className="flex shrink-0 flex-wrap gap-2">
@@ -148,6 +151,38 @@ export function DestinationItem({
         remove={remove}
       />
     </li>
+  );
+}
+
+/**
+ * What came of the latest summary sent here, so that a destination that stopped
+ * working says so after a reload too (UX-017). Test messages are not counted.
+ */
+function LastDelivery({
+  lastDelivery,
+}: {
+  lastDelivery: Destination["last_delivery"];
+}) {
+  const timeZone = useTimeZone();
+  if (lastDelivery === null) {
+    return (
+      <p className="mt-1 text-sm text-muted-foreground">
+        No summary sent here yet.
+      </p>
+    );
+  }
+  const when = formatMoment(lastDelivery.at, timeZone);
+  if (lastDelivery.sent) {
+    return (
+      <p className="mt-1 text-sm text-muted-foreground">
+        Last summary sent {when}.
+      </p>
+    );
+  }
+  return (
+    <p className="mt-1 text-sm [overflow-wrap:anywhere] text-destructive">
+      The last summary, {when}, was not sent. {lastDelivery.reason}
+    </p>
   );
 }
 

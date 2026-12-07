@@ -11,6 +11,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from n2watch.notifications.platforms import Platform
+from n2watch.notifications.service import LastDelivery
 from n2watch.notifications.tables import MAX_NAME_LENGTH, NotificationDestination
 
 DestinationName = Annotated[
@@ -40,6 +41,14 @@ class DestinationUpdate(BaseModel):
         return self
 
 
+class LastDeliveryResponse(BaseModel):
+    sent: bool
+    """True when the platform took the message."""
+    at: datetime
+    reason: str | None
+    """Why it was not sent, for people; null when it was."""
+
+
 class DestinationResponse(BaseModel):
     id: uuid.UUID
     platform: Platform
@@ -47,9 +56,13 @@ class DestinationResponse(BaseModel):
     enabled: bool
     credential_hint: str
     created_at: datetime
+    last_delivery: LastDeliveryResponse | None
+    """The latest message about a video that was sent here or failed for good; null before the first."""
 
     @classmethod
-    def of(cls, destination: NotificationDestination) -> DestinationResponse:
+    def of(
+        cls, destination: NotificationDestination, last_delivery: LastDelivery | None = None
+    ) -> DestinationResponse:
         return cls(
             id=destination.id,
             platform=destination.platform,
@@ -57,6 +70,11 @@ class DestinationResponse(BaseModel):
             enabled=destination.enabled,
             credential_hint=destination.credential_hint,
             created_at=destination.created_at,
+            last_delivery=None
+            if last_delivery is None
+            else LastDeliveryResponse(
+                sent=last_delivery.sent, at=last_delivery.at, reason=last_delivery.reason
+            ),
         )
 
 
