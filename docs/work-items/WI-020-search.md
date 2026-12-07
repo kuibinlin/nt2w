@@ -59,6 +59,7 @@ Failure cases to test: wrong user · bad or hostile input (wildcards, HTML, very
 - **Escaping with backslash**, the default escape character of `LIKE`, because `pg_trgm` only understands that one when it reads a pattern.
 - **Candidates in SQL, places in Python.** SQL finds the page of videos that match (transcript, title or summary), applies the access rule and the filters, orders and pages. Python then reads the segments of only those videos, rebuilds the joined text with `join_with_offsets` (the same code as `join_texts`), finds every occurrence, and maps each to the segments it touches. Counting happens only for videos already authorised.
 - **Highlights as runs.** The API returns text as a list of `{text, highlighted}` runs, so that the page renders plain text nodes and `<mark>`, and no offset has to survive the move from Python's code points to JavaScript's UTF-16.
+- **Stored normalised text.** The transcript and summary are long; normalising every candidate's text in every search was measured at seconds (Evidence). The database keeps `lower(normalize(x, NFC))` of each as a stored generated column (`videos.searchable_transcript`, `summaries.searchable_text`), with the trigram index on it. The writers do not change; titles are short and use an expression index.
 - **Short queries** cannot use trigrams. They are bounded by ordering on an index of publication time and stopping at one page, and by a statement timeout (a setting).
 - **The playback link** is `videos/playback.py`, FR-14's function, reused by later pages.
 
@@ -74,7 +75,7 @@ Failure cases to test: wrong user · bad or hostile input (wildcards, HTML, very
 
 ## Progress
 
-2026-12-08: started.
+2026-12-08: backend built without the access rule: normalisation and escaping, cross-segment matching, the route with filters, cursor pages and the time limit, trigram indexes with stored normalised transcript and summary columns, the plan test and the measurement script. A first measurement (no access rule yet) showed that normalising each candidate's 15,000-character transcript in every search cost 5 to 6 s for frequent words; storing the normalised text as generated columns brought the same searches to 116 to 181 ms (final figures below, after the access rule). Waiting for WI-018 (the access rule) before AC-18 and the Search page. WI-018 also adds `videos/playback.py` (without the lead-in) and a `library` import layer on which search belongs: reconcile both at the merge.
 
 ## Done checklist
 
