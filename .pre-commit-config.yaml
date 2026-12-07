@@ -32,3 +32,15 @@ repos:
           ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
           git --pre-commit --staged --redact --no-banner
         pass_filenames: false
+
+      # Ruff from the backend's own locked environment (backend/pyproject.toml).
+      - id: ruff-format
+        name: ruff format (backend)
+        language: system
+        entry: uv run --project backend --locked --quiet ruff format
+        files: ^backend/.*\.py$
+      - id: ruff-check
+        name: ruff check (backend)
+        language: system
+        entry: uv run --project backend --locked --quiet ruff check
+        files: ^backend/.*\.py$

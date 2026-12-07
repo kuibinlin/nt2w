@@ -1,0 +1,7 @@
+# The N2Watch stack. Start it with `make up`; see CLAUDE.md for the commands.
+# Only the web service publishes a port, and only on this machine (127.0.0.1).
+name: n2watch
+
+services:
+  postgres:
+    image: postgres:19.0-trixie@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
