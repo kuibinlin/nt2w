@@ -24,7 +24,12 @@ from taskiq.exceptions import SendTaskError
 from n2watch.core.database import create_database_engine
 from n2watch.core.logging import configure_logging
 from n2watch.core.settings import JobSettings, load_job_settings
-from n2watch.jobs.broker import JOB_STREAM_PREFIX, create_broker, job_stream, publish_job
+from n2watch.jobs.broker import (
+    JOB_STREAM_PREFIX,
+    create_publisher,
+    job_stream,
+    publish_job,
+)
 from n2watch.jobs.lifecycle import mark_alive, stop_on_signals
 from n2watch.jobs.service import rearm_unanswered_events, reclaim_expired_leases
 from n2watch.jobs.tables import OutboxEvent, ProcessingJob
@@ -107,7 +112,7 @@ async def run_dispatcher(
 async def _serve(settings: JobSettings) -> None:
     engine = create_database_engine(settings)
     # The dispatcher only publishes, to each job's own stream; it reads none.
-    broker = create_broker(settings, JOB_STREAM_PREFIX)
+    broker = create_publisher(settings)
     stop = stop_on_signals()
     logger.info("dispatcher started")
     try:

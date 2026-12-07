@@ -75,6 +75,8 @@ class ProcessingJob(Base):
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    postponed_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When the job was first postponed: how long it may wait is counted from here (ADR-0013)."""
     last_error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

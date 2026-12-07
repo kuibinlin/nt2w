@@ -138,6 +138,7 @@ def upgrade() -> None:
         sa.Column("heartbeat_at", sa.DateTime(timezone=True)),
         sa.Column("lease_expires_at", sa.DateTime(timezone=True)),
         sa.Column("finished_at", sa.DateTime(timezone=True)),
+        sa.Column("postponed_since", sa.DateTime(timezone=True)),
         sa.Column("last_error", sa.Text()),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False

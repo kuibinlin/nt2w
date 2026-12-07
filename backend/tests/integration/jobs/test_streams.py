@@ -7,7 +7,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.core.settings import JobSettings
-from n2watch.jobs.broker import create_broker, job_stream, publish_job
+from n2watch.jobs.broker import create_publisher, job_stream, publish_job
 from n2watch.jobs.dispatcher import publish_due_events
 from n2watch.jobs.service import Lease, enqueue_job
 from n2watch.jobs.tables import JobStage, JobStatus
@@ -37,7 +37,7 @@ async def test_c5_the_dispatcher_sends_each_job_to_the_stream_of_its_stage(
     await _enqueue(sessions, JobStage.PROCESS_VIDEO)
     await _enqueue(sessions, JobStage.PROCESS_VIDEO)
 
-    publisher = create_broker(job_settings, stream_prefix)
+    publisher = create_publisher(job_settings)
     try:
         assert await publish_due_events(sessions, publisher, stream_prefix) == 3
     finally:
@@ -97,7 +97,9 @@ async def test_c5_a_worker_runs_only_its_stages_and_each_within_its_own_limit(
             return statuses.count(JobStatus.RUNNING) == 1
 
         await wait_until(one_transcription_running)
-        await asyncio.sleep(0.5)  # time for a second one to start, if the limit did not hold
+        # A limit that holds is the absence of an event, which no condition can
+        # wait for: give a second job the time it would need to start.
+        await asyncio.sleep(0.5)
         held.may_finish.set()
         for job_id in transcriptions:
             await wait_for_status(
@@ -118,7 +120,7 @@ async def test_c5_a_stream_nobody_reads_keeps_about_its_maximum_and_drops_the_ol
     """Messages for a stage without a worker are sent again and again; the stream stays bounded."""
     settings = job_settings.model_copy(update={"job_stream_max_messages": 1000})
     stream = job_stream(JobStage.PROCESS_VIDEO, stream_prefix)
-    publisher = create_broker(settings, stream_prefix)
+    publisher = create_publisher(settings)
     try:
         for _ in range(3000):
             await publish_job(publisher, uuid.uuid4(), stream)

@@ -127,21 +127,30 @@ async def enqueue_job(
 
 
 async def claim_job(
-    session: AsyncSession, job_id: uuid.UUID, settings: JobSettings
+    session: AsyncSession,
+    job_id: uuid.UUID,
+    settings: JobSettings,
+    *,
+    stage: str | None = None,
 ) -> Lease | None:
-    """Take the job for one attempt, if it is waiting and due.
+    """Take the job for one attempt, if it is waiting and due, and of `stage` when one is given.
 
     One conditional update, so that of two workers claiming at once only one
     succeeds. Returns None for a job that is running, finished, not yet due or
-    unknown: a duplicate or early message, which the caller drops.
+    unknown: a duplicate or early message, which the caller drops. A worker
+    names its stage, so that a message that reached the wrong stream leaves
+    the job untouched rather than marking it done with the wrong work.
     """
+    conditions = [
+        ProcessingJob.id == job_id,
+        ProcessingJob.status.in_(WAITING_STATUSES),
+        ProcessingJob.available_at <= func.now(),
+    ]
+    if stage is not None:
+        conditions.append(ProcessingJob.stage == stage)
     claimed = await session.execute(
         update(ProcessingJob)
-        .where(
-            ProcessingJob.id == job_id,
-            ProcessingJob.status.in_(WAITING_STATUSES),
-            ProcessingJob.available_at <= func.now(),
-        )
+        .where(*conditions)
         .values(
             status=JobStatus.RUNNING,
             attempts=ProcessingJob.attempts + 1,
@@ -228,18 +237,21 @@ async def postpone_job(
 ) -> None:
     """Make the job wait without using up this attempt, or fail it for good once it has waited too long.
 
-    The wait has jitter, as retries do, so that jobs postponed together (a bot
-    check on every download, say) do not all come back together.
+    How long it has waited counts from its first postponement, not from when
+    it was queued: a job that waited in a long queue has not yet waited for
+    its cause. The wait has jitter, as retries do, so that jobs postponed
+    together (a bot check on every download, say) do not all come back together.
 
     Raises:
         LeaseLost: the job is no longer this lease's; the transaction must not commit.
     """
     job = await _lock_held_job(session, lease)
     description = f"{type(reason).__name__}: {reason}"[:LAST_ERROR_MAX_LENGTH]
+    waiting_since = func.coalesce(ProcessingJob.postponed_since, func.now())
     waited_too_long = await session.scalar(
-        select(
-            ProcessingJob.created_at < _seconds_from_now(-settings.job_postpone_max_hours * 3600)
-        ).where(ProcessingJob.id == job.id)
+        select(waiting_since < _seconds_from_now(-settings.job_postpone_max_hours * 3600)).where(
+            ProcessingJob.id == job.id
+        )
     )
     if waited_too_long:
         await _end_failed_attempt(
@@ -255,6 +267,7 @@ async def postpone_job(
     retry_at = _seconds_from_now(wait_seconds)
     job.status = JobStatus.RETRY_WAIT
     job.attempts -= 1
+    job.postponed_since = waiting_since
     job.available_at = retry_at
     job.lease_expires_at = None
     job.last_error = description

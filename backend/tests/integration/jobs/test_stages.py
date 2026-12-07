@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.core.settings import JobSettings
+from n2watch.jobs.broker import create_publisher, job_stream, publish_job
 from n2watch.jobs.service import (
     Lease,
     LeaseLost,
@@ -194,6 +195,39 @@ async def test_c10_a_job_of_a_stage_the_worker_has_no_work_for_is_left_queued_an
         JobStatus.SUCCEEDED,
     )
 
+    job = await load_job(sessions, job_id)
+    assert (job.status, job.attempts, job.fencing_token) == (JobStatus.QUEUED, 0, 0)
+
+
+async def test_c10_a_message_on_the_wrong_stream_leaves_the_job_untouched(
+    sessions: Sessions, job_settings: JobSettings, stream_prefix: str
+) -> None:
+    """The claim names the worker's stage: a stray message cannot mark a job done with the wrong work."""
+    video_id = await _add_video(sessions)
+    job_id = await _enqueue_processing(sessions, video_id)
+    assert job_id is not None
+    publisher = create_publisher(job_settings)
+    try:
+        await publish_job(publisher, job_id, job_stream(JobStage.NOOP, stream_prefix))
+    finally:
+        await publisher.shutdown()
+    noop_id = await enqueue_noop_job(sessions)
+    ran: list[uuid.UUID] = []
+
+    async def record(lease: Lease) -> None:
+        ran.append(lease.job_id)
+
+    # One job at a time, in stream order: once the no-op job has run, the stray message has been handled.
+    await _serve_briefly(
+        sessions,
+        job_settings,
+        stream_prefix,
+        [StageWorker(JobStage.NOOP, record, concurrent_jobs=1)],
+        noop_id,
+        JobStatus.SUCCEEDED,
+    )
+
+    assert ran == [noop_id]
     job = await load_job(sessions, job_id)
     assert (job.status, job.attempts, job.fencing_token) == (JobStatus.QUEUED, 0, 0)
 

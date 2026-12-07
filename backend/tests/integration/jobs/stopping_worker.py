@@ -19,7 +19,8 @@ from n2watch.core.settings import JobSettings
 from n2watch.jobs.broker import create_broker
 from n2watch.jobs.lifecycle import stop_on_signals
 from n2watch.jobs.service import Lease
-from n2watch.jobs.worker import SaveResult, work_until_stopped
+from n2watch.jobs.tables import JobStage
+from n2watch.jobs.worker import SaveResult, StageWorker, work_until_stopped
 
 
 async def block_a_thread_until_stopped(lease: Lease) -> SaveResult | None:
@@ -45,7 +46,7 @@ async def main(database_url: str, redis_url: str, stream: str) -> None:
             broker,
             sessions,
             settings,
-            block_a_thread_until_stopped,
+            StageWorker(JobStage.NOOP, block_a_thread_until_stopped),
             stop_on_signals(),
         )
     finally:

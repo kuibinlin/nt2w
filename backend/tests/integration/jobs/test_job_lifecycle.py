@@ -437,12 +437,17 @@ async def test_wi017_c4_a_job_postponed_for_longer_than_the_limit_fails_for_good
 ) -> None:
     settings = job_settings.model_copy(update={"job_postpone_max_hours": 24})
     job_id = await enqueue_noop_job(sessions)
+    lease = await _claim_or_fail(sessions, job_id, settings)
+    async with sessions.begin() as session:
+        await postpone_job(session, lease, JobPostponed("the stream is live"), settings)
+    # A day and an hour later, it is still live.
     async with sessions.begin() as session:
         await session.execute(
             update(ProcessingJob)
             .where(ProcessingJob.id == job_id)
-            .values(created_at=func.now() - timedelta(hours=25))
+            .values(postponed_since=ProcessingJob.postponed_since - timedelta(hours=25))
         )
+    await make_due(sessions, job_id)
     lease = await _claim_or_fail(sessions, job_id, settings)
 
     async with sessions.begin() as session:
@@ -452,6 +457,28 @@ async def test_wi017_c4_a_job_postponed_for_longer_than_the_limit_fails_for_good
     assert (job.status, job.attempts) == (JobStatus.FAILED, 1)
     assert job.last_error == ("postponed for more than 24 hours; JobPostponed: the stream is live")
     assert job.finished_at is not None
+
+
+async def test_wi017_c4_a_job_that_was_queued_long_ago_may_still_wait_from_its_first_postponement(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    """Reliability review: a long queue (one transcription at a time) does not use up the wait."""
+    settings = job_settings.model_copy(update={"job_postpone_max_hours": 24})
+    job_id = await enqueue_noop_job(sessions)
+    async with sessions.begin() as session:
+        await session.execute(
+            update(ProcessingJob)
+            .where(ProcessingJob.id == job_id)
+            .values(created_at=func.now() - timedelta(hours=25))
+        )
+    lease = await _claim_or_fail(sessions, job_id, settings)
+
+    async with sessions.begin() as session:
+        await postpone_job(session, lease, JobPostponed("YouTube asked for a bot check"), settings)
+
+    job = await load_job(sessions, job_id)
+    assert (job.status, job.attempts) == (JobStatus.RETRY_WAIT, 0)
+    assert job.postponed_since is not None
 
 
 async def test_wi017_c4_a_stale_worker_cannot_postpone_the_job(

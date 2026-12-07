@@ -16,11 +16,11 @@ from sqlalchemy import func, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.core.settings import JobSettings
-from n2watch.jobs.broker import CONSUMER_GROUP, create_broker
+from n2watch.jobs.broker import CONSUMER_GROUP, create_broker, create_publisher
 from n2watch.jobs.dispatcher import dispatch_once
 from n2watch.jobs.service import enqueue_job
 from n2watch.jobs.tables import JobStage, OutboxEvent, ProcessingJob
-from n2watch.jobs.worker import Work, do_nothing, receive_jobs, register_job_task
+from n2watch.jobs.worker import StageWorker, Work, do_nothing, receive_jobs, register_job_task
 
 Sessions = async_sessionmaker[AsyncSession]
 
@@ -63,7 +63,7 @@ async def wait_for_status(
     async def has_status() -> bool:
         if dispatch is not None:
             settings, stream_prefix = dispatch
-            broker = create_broker(settings, stream_prefix)
+            broker = create_publisher(settings)
             try:
                 await dispatch_once(sessions, broker, settings, stream_prefix)
             finally:
@@ -132,9 +132,9 @@ async def running_worker(
 ) -> AsyncIterator[None]:
     """Run a worker in this process, with its own consumer name, until the block ends."""
     broker = create_broker(settings, stream)
-    register_job_task(broker, sessions, settings, work)
+    jobs = register_job_task(broker, sessions, settings, StageWorker(JobStage.NOOP, work))
     stop = asyncio.Event()
-    receiving = asyncio.create_task(receive_jobs(broker, stop))
+    receiving = asyncio.create_task(receive_jobs(broker, stop, jobs))
     try:
         yield
     finally:

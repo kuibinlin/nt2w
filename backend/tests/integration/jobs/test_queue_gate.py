@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from testcontainers.community.redis import RedisContainer
 
 from n2watch.core.settings import JobSettings
-from n2watch.jobs.broker import CONSUMER_GROUP, create_broker, publish_job
+from n2watch.jobs.broker import CONSUMER_GROUP, create_broker, create_publisher, publish_job
 from n2watch.jobs.dispatcher import dispatch_once, publish_due_events
 from n2watch.jobs.service import Lease
 from n2watch.jobs.tables import JobStatus
@@ -54,7 +54,7 @@ class CountingWork:
 
 
 async def _dispatch(sessions: Sessions, settings: JobSettings, stream_prefix: str) -> None:
-    broker = create_broker(settings, stream_prefix)
+    broker = create_publisher(settings)
     try:
         await dispatch_once(sessions, broker, settings, stream_prefix)
     finally:

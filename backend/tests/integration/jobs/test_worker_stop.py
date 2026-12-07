@@ -12,7 +12,7 @@ from pathlib import Path
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.core.settings import JobSettings
-from n2watch.jobs.broker import create_broker
+from n2watch.jobs.broker import create_publisher
 from n2watch.jobs.dispatcher import dispatch_once
 from n2watch.jobs.tables import JobStatus
 from tests.integration.jobs.harness import (
@@ -32,7 +32,7 @@ async def test_ac31_sigterm_during_a_job_returns_it_to_the_queue_and_another_wor
     sessions: Sessions, job_settings: JobSettings, stream: str, stream_prefix: str, tmp_path: Path
 ) -> None:
     job_id = await enqueue_noop_job(sessions)
-    broker = create_broker(job_settings, stream_prefix)
+    broker = create_publisher(job_settings)
     try:
         await dispatch_once(sessions, broker, job_settings, stream_prefix)
     finally:

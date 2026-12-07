@@ -4,14 +4,16 @@
 import asyncio
 import uuid
 
+from psycopg.errors import DeadlockDetected
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.core.settings import JobSettings
 from n2watch.jobs.broker import RUN_JOB_TASK, create_broker
 from n2watch.jobs.service import JobPostponed, Lease, claim_job, reclaim_expired_leases
-from n2watch.jobs.tables import JobStatus, ProcessingJob
-from n2watch.jobs.worker import SaveResult, register_job_task, run_job
+from n2watch.jobs.tables import JobStage, JobStatus, ProcessingJob
+from n2watch.jobs.worker import SaveResult, StageWorker, register_job_task, run_job
 from tests.integration.jobs.harness import (
     age_lease,
     age_publication,
@@ -172,6 +174,30 @@ async def test_wi014_c3_a_result_that_cannot_be_saved_fails_the_attempt_and_noth
     assert job.last_error == "LookupError: no such video"
 
 
+async def test_wi017_a_save_ended_by_a_deadlock_is_tried_again_without_redoing_the_work(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    """Reliability review: a finished transcription is not thrown away for a passing database error."""
+    saves: list[int] = []
+    works: list[int] = []
+
+    async def save(session: AsyncSession) -> None:
+        saves.append(1)
+        if len(saves) == 1:
+            raise OperationalError("UPDATE videos ...", {}, DeadlockDetected("deadlock detected"))
+
+    async def work(lease: Lease) -> SaveResult:
+        works.append(1)
+        return save
+
+    job_id = await enqueue_noop_job(sessions)
+    await run_job(sessions, job_settings, job_id, work)
+
+    job = await load_job(sessions, job_id)
+    assert (job.status, job.attempts) == (JobStatus.SUCCEEDED, 1)
+    assert (len(works), len(saves)) == (1, 2)
+
+
 async def test_wi014_c3_a_worker_that_lost_its_job_saves_nothing(
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
@@ -235,7 +261,7 @@ async def test_wi014_c4_a_job_from_the_stream_holds_a_slot_of_the_process_until_
 ) -> None:
     broker = create_broker(job_settings, stream)
     work = BlockingWork()
-    jobs = register_job_task(broker, sessions, job_settings, work)
+    jobs = register_job_task(broker, sessions, job_settings, StageWorker(JobStage.NOOP, work))
     task = broker.find_task(RUN_JOB_TASK)
     assert task is not None
     job_id = await enqueue_noop_job(sessions)

@@ -27,7 +27,7 @@ from typing import Any
 import structlog
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from taskiq import AsyncBroker
 from taskiq.acks import AcknowledgeType
@@ -70,6 +70,12 @@ own when it is cancelled and checks it as it goes (the transcription stage does)
 # has a setting of its own (spec §17.3): the pipeline stages that use a model do.
 MAX_CONCURRENT_JOBS = 10
 
+# Saving a result is tried again this many times in all when PostgreSQL ends the
+# transaction for a passing reason (a deadlock, a lost connection), so that a
+# finished transcription is not thrown away and done again (spec §17.3).
+SAVE_ATTEMPTS = 3
+SAVE_RETRY_DELAY_SECONDS = 0.5
+
 # Wait before reconnecting after Redis went away, so a long outage is not a busy loop.
 RECONNECT_DELAY_SECONDS = 1
 
@@ -104,6 +110,7 @@ class WorkerJobs:
     """
 
     def __init__(self, limit: int) -> None:
+        self.limit = limit
         self._free_slots = asyncio.Semaphore(limit)
         self._running: set[asyncio.Task[Any]] = set()
 
@@ -131,12 +138,15 @@ async def run_job(
     job_id: uuid.UUID,
     work: Work,
     stop: asyncio.Event | None = None,
+    *,
+    stage: str | None = None,
 ) -> None:
     """Claim the job, do its work under a heartbeat, and save the outcome if the lease still holds.
 
     If `stop` is set while the work runs, the work is cancelled and the job
     given back without using up the attempt; if it is set already, the job is
-    not claimed and its message is sent again for another worker.
+    not claimed and its message is sent again for another worker. Given a
+    `stage`, a job of another stage is not claimed: `work` is not its work.
     """
     log = logger.bind(job_id=str(job_id))
     if stop is not None and stop.is_set():
@@ -145,9 +155,11 @@ async def run_job(
         log.info("job not claimed and its message sent again: the worker is stopping")
         return
     async with sessions.begin() as session:
-        lease = await claim_job(session, job_id, settings)
+        lease = await claim_job(session, job_id, settings, stage=stage)
     if lease is None:
-        log.info("job not claimed: finished, running elsewhere, not yet due or unknown")
+        log.info(
+            "job not claimed: finished, running elsewhere, not yet due, unknown or of another stage"
+        )
         return
     log = log.bind(attempt=lease.attempt)
 
@@ -185,7 +197,7 @@ async def run_job(
         await _fail(sessions, settings, lease, error, log)
         return
     try:
-        await _complete(sessions, lease, working.result())
+        await _complete_retrying_passing_errors(sessions, lease, working.result(), log)
     except LeaseLost:
         log.warning("job lost to another worker before its outcome was saved; outcome discarded")
         return
@@ -194,6 +206,30 @@ async def run_job(
         await _fail(sessions, settings, lease, save_error, log)
         return
     log.info("job succeeded")
+
+
+async def _complete_retrying_passing_errors(
+    sessions: async_sessionmaker[AsyncSession],
+    lease: Lease,
+    save: SaveResult | None,
+    log: structlog.stdlib.BoundLogger,
+) -> None:
+    """Complete the job, trying the transaction again if PostgreSQL ended it for a passing reason.
+
+    The result is still in memory, so trying again costs one transaction; the
+    fencing check runs again each time.
+    """
+    for attempt in range(1, SAVE_ATTEMPTS + 1):
+        try:
+            await _complete(sessions, lease, save)
+            return
+        except OperationalError as error:  # a deadlock, a serialisation failure, a lost connection
+            if attempt == SAVE_ATTEMPTS:
+                raise
+            log.warning(
+                "saving the outcome failed; trying again", error_type=type(error.orig).__name__
+            )
+            await asyncio.sleep(SAVE_RETRY_DELAY_SECONDS)
 
 
 async def _complete(
@@ -277,19 +313,20 @@ def register_job_task(
     broker: AsyncBroker,
     sessions: async_sessionmaker[AsyncSession],
     settings: JobSettings,
-    work: Work = do_nothing,
+    stage: StageWorker,
     stop: asyncio.Event | None = None,
-    concurrent_jobs: int = MAX_CONCURRENT_JOBS,
 ) -> WorkerJobs:
-    """Give the broker the task that every job message names (tests pass work of their own).
+    """Give the broker the task that every job message names: run the job with the stage's work.
 
-    Returns the running jobs, for shutdown to wait on.
+    Returns the running jobs, for the receiver's limit and for shutdown to wait on.
     """
-    jobs = WorkerJobs(concurrent_jobs)
+    jobs = WorkerJobs(stage.concurrent_jobs)
 
     async def run_job_message(job_id: str) -> None:
         async with jobs.slot():
-            await run_job(sessions, settings, uuid.UUID(job_id), work, stop)
+            await run_job(
+                sessions, settings, uuid.UUID(job_id), stage.work, stop, stage=stage.stage
+            )
 
     broker.register_task(run_job_message, task_name=RUN_JOB_TASK)
     return jobs
@@ -299,13 +336,12 @@ async def work_until_stopped(
     broker: AsyncBroker,
     sessions: async_sessionmaker[AsyncSession],
     settings: JobSettings,
-    work: Work,
+    stage: StageWorker,
     stop: asyncio.Event,
-    concurrent_jobs: int = MAX_CONCURRENT_JOBS,
 ) -> None:
-    """Run jobs until `stop` is set, then wait while the jobs still running give themselves back."""
-    jobs = register_job_task(broker, sessions, settings, work, stop, concurrent_jobs)
-    await receive_jobs(broker, stop, concurrent_jobs)
+    """Run the stage's jobs until `stop` is set, then wait while those still running give themselves back."""
+    jobs = register_job_task(broker, sessions, settings, stage, stop)
+    await receive_jobs(broker, stop, jobs)
     await jobs.wait_until_idle(SHUTDOWN_WAIT_SECONDS)
 
 
@@ -325,9 +361,7 @@ async def serve_stages(
     try:
         await asyncio.gather(
             *(
-                work_until_stopped(
-                    broker, sessions, settings, stage.work, stop, stage.concurrent_jobs
-                )
+                work_until_stopped(broker, sessions, settings, stage, stop)
                 for broker, stage in zip(brokers, stages, strict=True)
             ),
             _report_alive(brokers[0], stop),
@@ -337,10 +371,8 @@ async def serve_stages(
             await broker.shutdown()
 
 
-async def receive_jobs(
-    broker: AsyncBroker, stop: asyncio.Event, concurrent_jobs: int = MAX_CONCURRENT_JOBS
-) -> None:
-    """Run jobs from the stream until `stop` is set.
+async def receive_jobs(broker: AsyncBroker, stop: asyncio.Event, jobs: WorkerJobs) -> None:
+    """Run jobs from the stream until `stop` is set, at most as many at once as `jobs` allows.
 
     When Redis goes away, or comes back without its data and so without the
     consumer group, Taskiq's receiver fails. Start it again after a short wait:
@@ -351,7 +383,7 @@ async def receive_jobs(
     while not stop.is_set():
         receiver = Receiver(
             broker,
-            max_async_tasks=concurrent_jobs,
+            max_async_tasks=jobs.limit,
             # Acknowledge once the task has returned, that is after run_job
             # committed the outcome (there is no result backend to wait for).
             ack_type=AcknowledgeType.WHEN_SAVED,

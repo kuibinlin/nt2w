@@ -59,6 +59,12 @@ def create_broker(settings: JobSettings, stream: str) -> RedisStreamBroker:
     )
 
 
+def create_publisher(settings: JobSettings) -> RedisStreamBroker:
+    """A broker that only publishes, as the dispatcher's does: each message names its own stream."""
+    # The stream it would read is never read: `publish_job` labels every message.
+    return create_broker(settings, JOB_STREAM_PREFIX)
+
+
 async def publish_job(broker: AsyncBroker, job_id: uuid.UUID, stream: str) -> None:
     """Add a message for the job to `stream`. Raises SendTaskError if Redis does not take it."""
     # RedisStreamBroker adds a message to the stream its `queue_name` label names.
