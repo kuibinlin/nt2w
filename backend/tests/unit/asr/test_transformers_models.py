@@ -6,12 +6,14 @@ they are checked on real audio in M3 slice 7.
 
 import subprocess
 import sys
+from array import array
+from typing import Any
 
 import pytest
 from pydantic import SecretStr
 
 from n2watch.asr import transformers_models
-from n2watch.asr.speech_models import TranscriptionError
+from n2watch.asr.speech_models import AlignmentFailed, TranscriptionError
 from n2watch.asr.transformers_models import (
     choose_device,
     choose_dtype,
@@ -128,3 +130,33 @@ def test_c8_the_transcription_stage_imports_no_model_library() -> None:
     )
 
     assert result.stdout.strip() == ""
+
+
+class _RefusingAlignerProcessor:
+    def prepare_forced_aligner_inputs(self, **arguments: Any) -> Any:
+        raise ValueError("cannot align 'my secret words' in Klingon")
+
+
+class _PassThroughNumpy:
+    float32 = "float32"
+
+    @staticmethod
+    def frombuffer(samples: Any, dtype: Any) -> Any:
+        return samples
+
+
+@pytest.mark.parametrize(
+    ("language", "named"), [("English", "English"), ("Klingon secret", "another language")]
+)
+def test_ac23_an_aligner_refusal_names_no_transcript_text(language: str, named: str) -> None:
+    # The adapter without its weights: only what align touches before the refusal.
+    models = object.__new__(transformers_models.TransformersSpeechModels)
+    models._numpy = _PassThroughNumpy()
+    models._aligner_processor = _RefusingAlignerProcessor()
+
+    with pytest.raises(AlignmentFailed) as raised:
+        models.align(array("f"), "my secret words", language)
+
+    assert named in str(raised.value)
+    assert "secret" not in str(raised.value)
+    assert raised.value.__cause__ is None and raised.value.__suppress_context__

@@ -19,6 +19,7 @@ from n2watch.asr.speech_models import (
     TranscriptionError,
 )
 from n2watch.core.settings import ENVIRONMENT_PREFIX, JobSettings
+from n2watch.transcription.chunk_transcripts import LANGUAGE_CODES
 from n2watch.transcription.chunking import SAMPLE_RATE
 
 ALIGNER_MODEL = "Qwen/Qwen3-ForcedAligner-0.6B"
@@ -168,9 +169,12 @@ class TransformersSpeechModels:
                 timestamp_token_id=self._aligner.config.timestamp_token_id,
             )[0]
         except ValueError as error:  # e.g. a language the aligner does not support (spec §19.5)
-            # Its message may quote the transcript, which is kept out of errors and logs.
+            # Its message may quote the transcript, which is kept out of errors and
+            # logs; the language is named only when it is one N2Watch knows, since
+            # the recogniser wrote it.
+            named = language if language in LANGUAGE_CODES else "another language"
             raise AlignmentFailed(
-                f"the forced aligner cannot time this {language!r} speech ({type(error).__name__})"
+                f"the forced aligner cannot time this speech in {named} ({type(error).__name__})"
             ) from None
         return [
             AlignedWord(item["text"], float(item["start_time"]), float(item["end_time"]))
