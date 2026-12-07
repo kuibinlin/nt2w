@@ -50,5 +50,5 @@ repos:
       - id: prettier
         name: prettier (frontend)
         language: system
-        entry: frontend/node_modules/.bin/prettier --write --ignore-unknown --log-level warn
+        entry: frontend/node_modules/.bin/prettier --write --ignore-unknown --ignore-path frontend/.prettierignore --log-level warn
         files: ^frontend/
