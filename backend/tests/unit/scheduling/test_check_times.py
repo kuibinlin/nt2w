@@ -66,3 +66,13 @@ def test_c2_times_are_compared_in_real_time_not_by_wall_clock() -> None:
     assert next_check([time(1, 30), time(9)], None, LONDON, during_the_repeat) == datetime(
         2026, 10, 25, 9, 0, tzinfo=UTC
     )
+
+
+def test_wi021_c5_a_daily_time_holds_in_local_time_across_the_clock_change() -> None:
+    """Los Angeles, 8 Mar 2026: PST becomes PDT, so 08:00 moves from 16:00 to 15:00 UTC."""
+    los_angeles = ZoneInfo("America/Los_Angeles")
+    before = next_check([time(8)], None, los_angeles, datetime(2026, 3, 7, 0, 0, tzinfo=UTC))
+    after = next_check([time(8)], None, los_angeles, before)
+
+    assert before == datetime(2026, 3, 7, 16, 0, tzinfo=UTC)
+    assert after == datetime(2026, 3, 8, 15, 0, tzinfo=UTC)
