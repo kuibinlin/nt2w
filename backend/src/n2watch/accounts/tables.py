@@ -24,6 +24,8 @@ from n2watch.core.database import Base
 # How much earlier than a moment a playback link starts (FR-13, FR-14), in seconds.
 DEFAULT_LEAD_IN_SECONDS = 3
 MAX_LEAD_IN_SECONDS = 30
+# Longer than any name in the tz database ("America/Argentina/ComodRivadavia" is 32).
+MAX_TIMEZONE_LENGTH = 64
 
 
 class UserRole(StrEnum):
@@ -77,7 +79,7 @@ class User(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     must_change_password: Mapped[bool] = mapped_column(server_default=false())
     """Set when an administrator chose the password; cleared when its owner changes it."""
-    timezone: Mapped[str | None] = mapped_column(String(64))
+    timezone: Mapped[str | None] = mapped_column(String(MAX_TIMEZONE_LENGTH))
     """The user's IANA time zone; None until they choose one, and the operator's default applies."""
     lead_in_seconds: Mapped[int] = mapped_column(server_default=text(str(DEFAULT_LEAD_IN_SECONDS)))
     """How many seconds before a moment the user's playback links start."""

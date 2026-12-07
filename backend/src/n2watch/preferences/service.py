@@ -6,8 +6,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from n2watch.accounts.preferences import user_timezone
 from n2watch.accounts.tables import User
+from n2watch.accounts.timezones import user_timezone
 from n2watch.core.settings import Settings
 from n2watch.scheduling.schedules import follow_new_timezone
 

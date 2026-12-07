@@ -54,11 +54,17 @@ class ScheduleResponse(BaseModel):
     """The user has not saved a schedule of their own: the operator's default applies."""
     timezone: str
     """The time zone the check times are read in (IANA name)."""
+    timezone_is_default: bool
+    """The user has not chosen a zone: the operator's default applies."""
     min_interval_minutes: int
 
     @classmethod
     def of(
-        cls, schedule: UserSchedule, timezone: str, min_interval_minutes: int
+        cls,
+        schedule: UserSchedule,
+        timezone: str,
+        timezone_is_default: bool,
+        min_interval_minutes: int,
     ) -> ScheduleResponse:
         return cls(
             check_times=schedule.check_times,
@@ -67,6 +73,7 @@ class ScheduleResponse(BaseModel):
             next_check_at=schedule.next_run_at,
             is_default=schedule.is_default,
             timezone=timezone,
+            timezone_is_default=timezone_is_default,
             min_interval_minutes=min_interval_minutes,
         )
 

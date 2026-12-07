@@ -6,8 +6,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from n2watch.accounts.preferences import user_timezone
 from n2watch.accounts.sessions import CurrentUser
+from n2watch.accounts.timezones import user_timezone
 from n2watch.core.dependencies import AppSettings, DatabaseSession
 from n2watch.core.pagination import (
     InvalidCursor,

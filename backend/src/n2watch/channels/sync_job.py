@@ -29,8 +29,8 @@ import structlog
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from n2watch.accounts.preferences import user_timezone
 from n2watch.accounts.tables import User
+from n2watch.accounts.timezones import user_timezone
 from n2watch.channels.tables import (
     Channel,
     Subscription,
@@ -105,8 +105,9 @@ async def run_sync(
         window = SyncWindow(
             start=min(run.window_start for run in runs), end=max(run.window_end for run in runs)
         )
-        # For the fallback lookback. Runs share a job only when they share a
-        # window, so the first run's user's local dates are everyone's.
+        # For the fallback lookback. Runs share a job only when their users'
+        # lookbacks start at the same moment (scheduling/tick.py), so the
+        # first run's user's local dates give everyone's.
         timezone = user_timezone(
             await session.get_one(User, runs[0].user_id), settings.default_timezone
         )

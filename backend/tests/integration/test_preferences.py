@@ -57,17 +57,24 @@ def test_c1_a_new_user_has_the_operators_time_zone_and_a_lead_in_of_three_second
     preferences = two_users.first.get("/preferences").json()
 
     assert (preferences["timezone"], preferences["lead_in_seconds"]) == ("Asia/Singapore", 3)
+    assert preferences["timezone_is_default"] is True
     assert preferences["max_lead_in_seconds"] == 30
     assert two_users.first.get("/me").json()["timezone"] == "Asia/Singapore"
 
 
-def test_c1_the_zones_offered_are_places_and_utc_sorted(two_users: TwoUsers) -> None:
+def test_c1_the_zones_offered_are_current_places_and_utc_sorted(two_users: TwoUsers) -> None:
     offered = two_users.first.get("/preferences").json()["timezones"]
 
-    assert {"Asia/Singapore", "Europe/London", "America/Argentina/Buenos_Aires", "UTC"} <= set(
-        offered
-    )
-    assert "US/Eastern" not in offered
+    assert {
+        "Asia/Singapore",
+        "Asia/Shanghai",
+        "Asia/Kolkata",
+        "Europe/Kyiv",
+        "America/Argentina/Buenos_Aires",
+        "UTC",
+    } <= set(offered)
+    # Old aliases a newer tz database may drop are not offered.
+    assert not {"US/Eastern", "Asia/Calcutta", "Asia/Chongqing", "Singapore"} & set(offered)
     assert offered == sorted(offered)
 
 
@@ -77,15 +84,21 @@ def test_c1_saving_replaces_both_and_every_answer_shows_them(two_users: TwoUsers
     answer = saved(first, "Europe/London", 10)
 
     assert (answer["timezone"], answer["lead_in_seconds"]) == ("Europe/London", 10)
+    assert answer["timezone_is_default"] is False
     assert first.get("/preferences").json() == answer
     assert first.get("/me").json()["timezone"] == "Europe/London"
     assert first.get("/schedule").json()["timezone"] == "Europe/London"
 
 
-def test_c1_an_older_alias_the_server_knows_is_accepted_though_not_offered(
-    two_users: TwoUsers,
+@pytest.mark.parametrize("alias", ["US/Eastern", "Asia/Calcutta", "Singapore"])
+def test_c2_an_old_alias_is_refused_even_though_it_loads_today(
+    two_users: TwoUsers, alias: str
 ) -> None:
-    assert saved(two_users.first, "US/Eastern")["timezone"] == "US/Eastern"
+    ZoneInfo(alias)  # it loads here, but a newer tz database may drop it
+    response = save(two_users.first, timezone=alias, lead_in_seconds=3)
+
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
+    assert [error["field"] for error in response.json()["errors"]] == ["body.timezone"]
 
 
 # C2: refusals.
@@ -348,3 +361,68 @@ def test_c6_search_dates_are_the_users_own_local_dates(
     saved(first, "Pacific/Pago_Pago")
     assert not found_on(date_in_kiritimati)
     assert found_on(published_at.astimezone(PAGO_PAGO).date())
+
+
+def test_c4_resuming_a_channel_that_never_synced_covers_the_users_own_three_local_dates(
+    two_users: TwoUsers, api_settings: Settings
+) -> None:
+    first = two_users.first
+    subscription = first.post("/subscriptions", json={"channel": CHANNEL_ID}).json()
+    first.patch(f"/subscriptions/{subscription['id']}", json={"enabled": False})
+    # The first sync failed, so resuming starts it again.
+    run_sql(api_settings, "UPDATE processing_jobs SET status = 'failed'")
+    saved(first, "America/Los_Angeles")
+
+    response = first.patch(f"/subscriptions/{subscription['id']}", json={"enabled": True})
+
+    assert response.status_code == HTTPStatus.OK, response.text
+    [(window_start, window_end)] = run_sql(
+        api_settings,
+        "SELECT window_start, window_end FROM sync_history ORDER BY started_at DESC LIMIT 1",
+    )
+    assert isinstance(window_start, datetime) and isinstance(window_end, datetime)
+    assert window_start == initial_sync_window(window_end, LOS_ANGELES).start
+
+
+def test_c5_a_schedule_never_saved_checks_at_the_standard_times_in_the_users_zone(
+    two_users: TwoUsers,
+) -> None:
+    first = two_users.first
+    saved(first, "Europe/London")
+
+    schedule = first.get("/schedule").json()
+
+    local = datetime.fromisoformat(schedule["next_check_at"]).astimezone(LONDON)
+    assert (local.hour, local.minute) in ((8, 0), (12, 0), (20, 0))
+    assert (schedule["is_default"], schedule["timezone_is_default"]) == (True, False)
+
+
+def test_c5_a_saved_schedule_checks_at_its_times_in_the_users_zone(two_users: TwoUsers) -> None:
+    first = two_users.first
+    saved(first, "Europe/London")
+
+    schedule = first.request(
+        "PUT", "/schedule", json={"enabled": True, "check_times": ["07:15"]}
+    ).json()
+
+    local = datetime.fromisoformat(schedule["next_check_at"]).astimezone(LONDON)
+    assert (local.hour, local.minute, schedule["timezone"]) == (7, 15, "Europe/London")
+
+
+# A stored zone that no longer loads (the server's tz database changed).
+
+
+def test_a_stored_zone_that_no_longer_loads_reads_as_the_default_and_can_be_replaced(
+    two_users: TwoUsers, api_settings: Settings
+) -> None:
+    first = two_users.first
+    run_sql(
+        api_settings,
+        "UPDATE users SET timezone = 'Gone/Nowhere' WHERE id = :user_id",
+        user_id=first.id,
+    )
+
+    assert first.get("/me").json()["timezone"] == "Asia/Singapore"
+    assert first.get("/preferences").json()["timezone"] == "Asia/Singapore"
+    assert first.get("/schedule").json()["timezone"] == "Asia/Singapore"
+    assert saved(first, "Europe/London")["timezone"] == "Europe/London"

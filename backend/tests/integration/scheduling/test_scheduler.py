@@ -16,7 +16,7 @@ from n2watch.accounts.tables import User, UserStatus
 from n2watch.channels.tables import Subscription, SyncRun, SyncStatus, SyncTrigger
 from n2watch.core.settings import JobSettings
 from n2watch.discovery.sources import SourceUnavailable, TooManyUploads, UploadList
-from n2watch.discovery.windows import scheduled_window
+from n2watch.discovery.windows import initial_sync_window, scheduled_window
 from n2watch.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
 from n2watch.scheduling.check_times import next_check
 from n2watch.scheduling.schedules import get_schedule, save_schedule
@@ -730,3 +730,75 @@ async def test_wi021_c5_a_catch_up_too_long_to_list_falls_back_to_the_users_own_
         lookback.start,
         True,
     )
+
+
+async def test_wi021_c5_catch_ups_from_one_watermark_share_a_job_only_with_the_same_local_dates(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    channel_id = await add_channel(sessions, CHANNEL)
+    now = await database_now(sessions)
+    watermark = now - timedelta(days=20)  # left by one shared check, before an outage
+    users = {
+        "singapore": SINGAPORE,
+        "kuala-lumpur": ZoneInfo("Asia/Kuala_Lumpur"),  # the same local midnight
+        "los-angeles": LOS_ANGELES,
+    }
+    user_ids = {}
+    for name, zone in users.items():
+        user_ids[name] = await add_user(sessions, name, timezone=zone.key)
+        await add_subscription(sessions, user_ids[name], channel_id, watermark)
+        await set_schedule(sessions, user_ids[name], now - timedelta(minutes=1))
+
+    await tick(sessions, job_settings)
+
+    runs = {name: (await runs_of(sessions, user_id))[0] for name, user_id in user_ids.items()}
+    assert runs["singapore"].job_id == runs["kuala-lumpur"].job_id
+    assert runs["singapore"].job_id != runs["los-angeles"].job_id
+    # Too long to list: each job falls back to its own users' three local dates.
+    source = ListsOnlyRecentUploads(listable_since=now - timedelta(days=4))
+    for job_id in {run.job_id for run in runs.values()}:
+        await run_discovery(sessions, job_settings, job_id, source)
+    tick_start = runs["singapore"].started_at
+    for name, run in runs.items():
+        done = await load(sessions, SyncRun, run.id)
+        lookback, _ = scheduled_window(
+            tick_start, tick_start, users[name], job_settings.sync_max_days
+        )
+        assert (done.status, done.window_start, done.window_shortened) == (
+            SyncStatus.SUCCEEDED,
+            lookback.start,
+            True,
+        ), name
+
+
+async def test_wi021_a_stored_zone_that_no_longer_loads_does_not_stop_the_scheduler(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    channel_id = await add_channel(sessions, CHANNEL)
+    now = await database_now(sessions)
+    gone = await add_user(sessions, "gone", timezone="Gone/Nowhere")
+    await add_subscription(sessions, gone, channel_id, now - timedelta(hours=1))
+    await set_schedule(sessions, gone, now - timedelta(minutes=2))
+    other, _ = await a_user_due_now(sessions, "other", channel_id, now - timedelta(hours=1))
+
+    assert await tick(sessions, job_settings) == 2
+
+    # Read in the operator's default zone, like a user who never chose one.
+    for user_id in (gone, other):
+        [run] = await runs_of(sessions, user_id)
+        assert run.window_start.astimezone(SINGAPORE).time() == time(0)
+
+
+async def test_wi021_c4_a_failed_first_sync_restarted_by_the_tick_covers_the_users_own_dates(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    channel_id = await add_channel(sessions, CHANNEL)
+    now = await database_now(sessions)
+    user_id = await add_user(sessions, "los-angeles", timezone="America/Los_Angeles")
+    await add_subscription(sessions, user_id, channel_id, None)
+    await set_schedule(sessions, user_id, now - timedelta(minutes=1))
+
+    await tick(sessions, job_settings)
+
+    [run] = await runs_of(sessions, user_id)
+    assert run.window_start == initial_sync_window(run.started_at, LOS_ANGELES).start

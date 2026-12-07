@@ -9,8 +9,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from n2watch.accounts.preferences import user_timezone
 from n2watch.accounts.sessions import CurrentUser
+from n2watch.accounts.timezones import user_timezone
 from n2watch.channels import service
 from n2watch.channels.links import InvalidChannelLink
 from n2watch.channels.schemas import (

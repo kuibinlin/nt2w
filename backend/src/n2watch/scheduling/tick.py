@@ -21,8 +21,8 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from n2watch.accounts.preferences import user_timezone
 from n2watch.accounts.tables import User, UserStatus
+from n2watch.accounts.timezones import user_timezone
 from n2watch.channels.sync import start_initial_sync
 from n2watch.channels.tables import Subscription, SyncRequest, SyncRun, SyncTrigger
 from n2watch.core.settings import Settings
@@ -203,32 +203,38 @@ async def _start_runs(
     Runs of different users on one channel with the same window share a job,
     so YouTube is asked once for all of them (FR-05: coalesce overlapping
     channel discovery). Checks on time all have the three-date lookback, so
-    users whose local dates begin at the same moment share. A catch-up after an outage has a longer window of its own and
-    gets a job of its own: if that long walk fails, it fails only that run,
-    never the other users' checks of the channel (FR-02). Each run marks its
-    own subscription.
+    users whose local dates begin at the same moment share. A catch-up after
+    an outage starts at its watermark, and shares only with runs that start
+    there too. Runs share a job only when their users' three-date lookbacks
+    also start at the same moment: a catch-up too long to list falls back to
+    that lookback (`channels/sync_job.py`), which is then right for each of
+    them, and no user's window shows another's local midnight (FR-02). Each
+    run marks its own subscription.
     """
-    jobs: dict[tuple[uuid.UUID, datetime], uuid.UUID] = {}
+    jobs: dict[tuple[uuid.UUID, datetime, datetime], uuid.UUID] = {}
     requests: dict[uuid.UUID, SyncRequest] = {}
     for subscription in subscriptions:
         assert subscription.last_successful_discovery_at is not None  # first synced
+        timezone = timezones[subscription.user_id]
         window, is_shortened = scheduled_window(
             subscription.last_successful_discovery_at,
             tick_start,
-            timezones[subscription.user_id],
+            timezone,
             settings.sync_max_days,
         )
-        job_id = jobs.get((subscription.channel_id, window.start))
+        lookback, _ = scheduled_window(tick_start, tick_start, timezone, settings.sync_max_days)
+        shared_by = (subscription.channel_id, window.start, lookback.start)
+        job_id = jobs.get(shared_by)
         if job_id is None:
             job_id = await enqueue_job(
                 session,
                 JobStage.DISCOVERY,
-                f"discovery:scheduled:{subscription.channel_id}:"
-                f"{tick_start.isoformat()}:{window.start.isoformat()}",
+                f"discovery:scheduled:{subscription.channel_id}:{tick_start.isoformat()}:"
+                f"{window.start.isoformat()}:{lookback.start.isoformat()}",
             )
             # The key holds this tick's start, and only one tick runs at a time.
             assert job_id is not None
-            jobs[(subscription.channel_id, window.start)] = job_id
+            jobs[shared_by] = job_id
         request = requests.get(subscription.user_id)
         if request is None:
             request = SyncRequest(

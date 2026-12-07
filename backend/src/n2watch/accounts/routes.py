@@ -7,7 +7,6 @@ from fastapi import APIRouter, Response
 
 from n2watch.accounts import administration, service
 from n2watch.accounts.dependencies import Passwords, RegistrationAttempts, SignInAttempts
-from n2watch.accounts.preferences import user_timezone
 from n2watch.accounts.schemas import (
     Me,
     PasswordChange,
@@ -22,6 +21,7 @@ from n2watch.accounts.sessions import (
     set_session_cookie,
 )
 from n2watch.accounts.tables import UserRole, UserStatus
+from n2watch.accounts.timezones import user_timezone
 from n2watch.core.dependencies import AppSettings, DatabaseSession
 from n2watch.core.problems import FieldError, ProblemCode, ProblemError
 

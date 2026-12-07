@@ -757,6 +757,8 @@ export interface components {
       max_lead_in_seconds: number;
       /** Timezone */
       timezone: string;
+      /** Timezone Is Default */
+      timezone_is_default: boolean;
       /** Timezones */
       timezones: string[];
     };
@@ -885,6 +887,8 @@ export interface components {
       next_check_at: string | null;
       /** Timezone */
       timezone: string;
+      /** Timezone Is Default */
+      timezone_is_default: boolean;
     };
     /**
      * ScheduleUpdate

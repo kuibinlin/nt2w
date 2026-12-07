@@ -2,9 +2,9 @@
 
 from fastapi import APIRouter
 
-from n2watch.accounts.preferences import offered_timezones, user_timezone
 from n2watch.accounts.sessions import CurrentUser
 from n2watch.accounts.tables import MAX_LEAD_IN_SECONDS, User
+from n2watch.accounts.timezones import offered_timezones, user_timezone
 from n2watch.core.dependencies import AppSettings, DatabaseSession
 from n2watch.core.settings import Settings
 from n2watch.preferences import service
@@ -31,6 +31,7 @@ async def save_preferences(
 def _response(user: User, settings: Settings) -> PreferencesResponse:
     return PreferencesResponse(
         timezone=user_timezone(user, settings.default_timezone).key,
+        timezone_is_default=user.timezone is None,
         lead_in_seconds=user.lead_in_seconds,
         max_lead_in_seconds=MAX_LEAD_IN_SECONDS,
         timezones=offered_timezones(),

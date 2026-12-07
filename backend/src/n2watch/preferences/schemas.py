@@ -2,11 +2,8 @@
 
 from pydantic import BaseModel, Field, field_validator
 
-from n2watch.accounts.preferences import is_known_timezone
-from n2watch.accounts.tables import MAX_LEAD_IN_SECONDS
-
-# Longer than any name in the tz database ("America/Argentina/ComodRivadavia" is 32).
-MAX_TIMEZONE_LENGTH = 64
+from n2watch.accounts.tables import MAX_LEAD_IN_SECONDS, MAX_TIMEZONE_LENGTH
+from n2watch.accounts.timezones import is_offered_timezone
 
 
 class PreferencesUpdate(BaseModel):
@@ -23,7 +20,7 @@ class PreferencesUpdate(BaseModel):
     @field_validator("timezone")
     @classmethod
     def _known_timezone(cls, value: str) -> str:
-        if not is_known_timezone(value):
+        if not is_offered_timezone(value):
             raise ValueError("Choose a time zone from the list, such as Asia/Singapore.")
         return value
 
@@ -31,8 +28,10 @@ class PreferencesUpdate(BaseModel):
 class PreferencesResponse(BaseModel):
     timezone: str
     """The zone the user's dates and times are in: their own, or the operator's default."""
+    timezone_is_default: bool
+    """The user has not chosen a zone: the operator's default applies."""
     lead_in_seconds: int
     """How many seconds before a moment the user's playback links start."""
     max_lead_in_seconds: int
     timezones: list[str]
-    """The zones to choose from, sorted; others the server knows are accepted too."""
+    """The zones a user may choose, sorted."""

@@ -12,8 +12,9 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query
 
-from n2watch.accounts.preferences import user_timezone
 from n2watch.accounts.sessions import CurrentUser
+from n2watch.accounts.tables import User
+from n2watch.accounts.timezones import user_timezone
 from n2watch.core.dependencies import AppSettings, DatabaseSession
 from n2watch.core.ids import parse_resource_id
 from n2watch.core.pagination import (
@@ -44,7 +45,7 @@ async def read_schedule(
 ) -> ScheduleResponse:
     timezone = user_timezone(user, settings.default_timezone)
     schedule = await schedules.get_schedule(session, settings, user.id, timezone)
-    return _schedule_response(schedule, timezone, settings)
+    return _schedule_response(schedule, timezone, user, settings)
 
 
 @router.put("/schedule")
@@ -67,7 +68,7 @@ async def save_schedule(
         raise _field_problem(
             "interval_minutes", f"Check at most every {minimum} minutes."
         ) from None
-    return _schedule_response(schedule, timezone, settings)
+    return _schedule_response(schedule, timezone, user, settings)
 
 
 @router.post("/sync-requests", status_code=HTTPStatus.ACCEPTED)
@@ -159,9 +160,11 @@ async def read_sync_request(
 
 
 def _schedule_response(
-    schedule: schedules.UserSchedule, timezone: ZoneInfo, settings: AppSettings
+    schedule: schedules.UserSchedule, timezone: ZoneInfo, user: User, settings: AppSettings
 ) -> ScheduleResponse:
-    return ScheduleResponse.of(schedule, timezone.key, settings.schedule_min_interval_minutes)
+    return ScheduleResponse.of(
+        schedule, timezone.key, user.timezone is None, settings.schedule_min_interval_minutes
+    )
 
 
 def _field_problem(field: str, message: str) -> ProblemError:
