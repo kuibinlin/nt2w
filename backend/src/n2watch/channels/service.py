@@ -15,10 +15,10 @@ its WHERE clause.
 import uuid
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import ColumnElement, delete, exists, func, select, tuple_
+from sqlalchemy import ColumnElement, delete, func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import QueryableAttribute, joinedload
 
 from n2watch.accounts.tables import User, UserStatus
 from n2watch.channels.links import ChannelPage, parse_channel_link
@@ -26,7 +26,6 @@ from n2watch.channels.sync import start_initial_sync
 from n2watch.channels.tables import Channel, Subscription
 from n2watch.channels.youtube import ChannelResolver, FoundChannel
 from n2watch.core.pagination import ListPosition
-from n2watch.videos.tables import Video
 
 
 class AlreadySubscribed(Exception):
@@ -37,7 +36,9 @@ class SubscriptionNotFound(Exception):
     """No subscription of this user has that ID: it does not exist, or it is someone else's."""
 
 
-def video_is_visible_to(user_id: uuid.UUID) -> ColumnElement[bool]:
+def video_is_visible_to(
+    user_id: uuid.UUID, video_channel_id: QueryableAttribute[uuid.UUID]
+) -> ColumnElement[bool]:
     """The access rule (FR-02, OD-08): true for a video the user may see.
 
     A user sees a video while they follow its channel with an enabled
@@ -46,21 +47,24 @@ def video_is_visible_to(user_id: uuid.UUID) -> ColumnElement[bool]:
     read; resuming shows them again. When the video was published does not
     matter: shared content is reused for whoever follows it.
 
-    Put it in the WHERE clause of the query that reads what is returned, a
-    query whose FROM includes `videos`, so that nothing is filtered after the
-    fact and counts and pages hold only what the user may see:
-    `select(Video).where(video_is_visible_to(user.id))`.
+    Put it in the WHERE clause of the query that reads what is returned, so
+    that nothing is filtered after the fact and counts and pages hold only
+    what the user may see. `video_channel_id` is the channel column of the
+    video row that query reads, named explicitly so that the rule cannot
+    attach itself to some other copy of `videos`:
+    `select(Video).where(video_is_visible_to(user.id, Video.channel_id))`.
+    A query that starts from transcript segments joins `videos` first.
     """
-    return exists(
-        select(Subscription.id)
+    channels_the_user_follows = (
+        select(Subscription.channel_id)
         .join(User, User.id == Subscription.user_id)
         .where(
             Subscription.user_id == user_id,
-            Subscription.channel_id == Video.channel_id,
             Subscription.enabled,
             User.status == UserStatus.ACTIVE,
         )
     )
+    return video_channel_id.in_(channels_the_user_follows)
 
 
 async def follow_channel(

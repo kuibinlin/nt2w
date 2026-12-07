@@ -59,19 +59,19 @@ CHINESE_SEGMENTS = (
 
 
 @dataclass(frozen=True)
-class LibraryVideo:
+class SeededVideo:
     youtube_video_id: str
     channel: str
     state: str  # "ready", "queued" or "failed"
     language: str
 
 
-SHARED = LibraryVideo("sharedReady", SHARED_CHANNEL, "ready", "en")
-SHARED_PROCESSING = LibraryVideo("sharedQueue", SHARED_CHANNEL, "queued", "en")
-FIRSTS = LibraryVideo("firstsReady", FIRSTS_CHANNEL, "ready", "zh")
-FIRSTS_FAILED = LibraryVideo("firstFailed", FIRSTS_CHANNEL, "failed", "en")
-SECONDS = LibraryVideo("secondReady", SECONDS_CHANNEL, "ready", "en")
-UNFOLLOWED = LibraryVideo("unfollowed1", UNFOLLOWED_CHANNEL, "ready", "en")
+SHARED = SeededVideo("sharedReady", SHARED_CHANNEL, "ready", "en")
+SHARED_PROCESSING = SeededVideo("sharedQueue", SHARED_CHANNEL, "queued", "en")
+FIRSTS = SeededVideo("firstsReady", FIRSTS_CHANNEL, "ready", "zh")
+FIRSTS_FAILED = SeededVideo("firstFailed", FIRSTS_CHANNEL, "failed", "en")
+SECONDS = SeededVideo("secondReady", SECONDS_CHANNEL, "ready", "en")
+UNFOLLOWED = SeededVideo("unfollowed1", UNFOLLOWED_CHANNEL, "ready", "en")
 
 # Newest first: each was published an hour before the one ahead of it.
 ALL_VIDEOS = (SHARED, SHARED_PROCESSING, FIRSTS, FIRSTS_FAILED, SECONDS, UNFOLLOWED)
@@ -173,7 +173,7 @@ async def add_subscription(
 async def add_video(
     session: AsyncSession,
     channel_id: uuid.UUID,
-    video: LibraryVideo,
+    video: SeededVideo,
     published: datetime | date,
 ) -> uuid.UUID:
     """A video in its state: ready (transcript and summary), queued or failed (a job, no transcript).
@@ -210,7 +210,7 @@ async def add_video(
     return video_id
 
 
-def add_videos(settings: Settings, videos: list[tuple[LibraryVideo, datetime | date]]) -> None:
+def add_videos(settings: Settings, videos: list[tuple[SeededVideo, datetime | date]]) -> None:
     """More videos, each published at a time or on a date, on the library's channels."""
 
     async def add() -> None:

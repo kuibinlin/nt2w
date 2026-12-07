@@ -166,7 +166,10 @@ async def read_video_transcript(
             TranscriptSegment.text,
         )
         .outerjoin(TranscriptSegment, and_(TranscriptSegment.video_id == Video.id, is_complete))
-        .where(Video.youtube_video_id == youtube_video_id, video_is_visible_to(user_id))
+        .where(
+            Video.youtube_video_id == youtube_video_id,
+            video_is_visible_to(user_id, Video.channel_id),
+        )
         .order_by(TranscriptSegment.segment_index)
     )
     async with session.begin():
@@ -233,7 +236,7 @@ def _visible_videos(user_id: uuid.UUID, limit: int, after: ListPosition | None) 
         )
         .join(Channel, Channel.id == Video.channel_id)
         .outerjoin(newest_summary, true())
-        .where(video_is_visible_to(user_id))
+        .where(video_is_visible_to(user_id, Video.channel_id))
         .order_by(_sort_time.desc(), Video.id.desc())
         .limit(limit)
     )

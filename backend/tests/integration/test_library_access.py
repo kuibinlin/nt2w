@@ -14,12 +14,14 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from n2watch.accounts.tables import UserStatus
 from n2watch.channels.service import video_is_visible_to
 from n2watch.core.database import create_database_engine
+from n2watch.core.pagination import ListPosition, encode_cursor
 from n2watch.core.settings import Settings
-from n2watch.videos.tables import Video
+from n2watch.videos.tables import TranscriptSegment, Video
 from tests.integration.accounts_support import set_status
 from tests.integration.conftest import SignedInUser
 from tests.integration.library_support import (
@@ -35,6 +37,7 @@ from tests.integration.library_support import (
     UNFOLLOWED,
     TwoUserLibrary,
     assert_answered_as_missing,
+    video_row_id,
 )
 
 LISTS = ("/feed", "/videos")
@@ -71,10 +74,49 @@ def visible_by_the_rule(settings: Settings, user_id: uuid.UUID) -> list[str]:
             async with AsyncSession(engine) as session:
                 rows = await session.scalars(
                     select(Video.youtube_video_id)
-                    .where(video_is_visible_to(user_id))
+                    .where(video_is_visible_to(user_id, Video.channel_id))
                     .order_by(Video.published_at.desc())
                 )
                 return list(rows)
+        finally:
+            await engine.dispose()
+
+    return asyncio.run(ask())
+
+
+def segments_visible_by_the_rule(settings: Settings, user_id: uuid.UUID) -> list[str]:
+    """The YouTube IDs of the videos whose segments the rule lets this user see.
+
+    Asked as search will ask it: from transcript segments, through a copy of
+    `videos` under another name, so that the rule must use the column given.
+    """
+
+    async def ask() -> list[str]:
+        video = aliased(Video, name="searched_video")
+        engine = create_database_engine(settings)
+        try:
+            async with AsyncSession(engine) as session:
+                rows = await session.scalars(
+                    select(video.youtube_video_id)
+                    .select_from(TranscriptSegment)
+                    .join(video, video.id == TranscriptSegment.video_id)
+                    .where(video_is_visible_to(user_id, video.channel_id))
+                    .distinct()
+                    .order_by(video.youtube_video_id)
+                )
+                return list(rows)
+        finally:
+            await engine.dispose()
+
+    return asyncio.run(ask())
+
+
+def row_id(settings: Settings, youtube_video_id: str) -> uuid.UUID:
+    async def ask() -> uuid.UUID:
+        engine = create_database_engine(settings)
+        try:
+            async with AsyncSession(engine) as session:
+                return await video_row_id(session, youtube_video_id)
         finally:
             await engine.dispose()
 
@@ -217,6 +259,19 @@ def test_c1_the_rule_alone_gives_each_user_exactly_their_followed_videos(
     assert visible_by_the_rule(api_settings, uuid.uuid4()) == []
 
 
+def test_c1_the_rule_holds_in_a_query_that_starts_from_transcript_segments(
+    two_user_library: TwoUserLibrary, api_settings: Settings
+) -> None:
+    first, second = two_user_library.first, two_user_library.second
+
+    assert segments_visible_by_the_rule(api_settings, first.id) == sorted(
+        [FIRSTS.youtube_video_id, SHARED.youtube_video_id]
+    )
+    assert segments_visible_by_the_rule(api_settings, second.id) == sorted(
+        [SECONDS.youtube_video_id, SHARED.youtube_video_id]
+    )
+
+
 # C2: in the query, and for active accounts only
 
 
@@ -230,16 +285,46 @@ def test_c2_every_page_of_a_list_holds_only_what_the_user_may_see(
         assert listed(second, path, page_size=1) == SECOND_SEES
 
 
-def test_c2_the_rule_gives_a_suspended_user_nothing(
-    two_user_library: TwoUserLibrary, api_settings: Settings
+@pytest.mark.parametrize("status", [UserStatus.SUSPENDED, UserStatus.PENDING, UserStatus.REJECTED])
+def test_c2_the_rule_gives_an_account_that_is_not_active_nothing(
+    two_user_library: TwoUserLibrary, api_settings: Settings, status: UserStatus
 ) -> None:
     first = two_user_library.first
 
-    set_status(api_settings, first.username, UserStatus.SUSPENDED)
+    set_status(api_settings, first.username, status)
 
     assert visible_by_the_rule(api_settings, first.id) == []
-    response = first.get("/feed")
-    assert response.status_code == HTTPStatus.UNAUTHORIZED
+    for path in (
+        *LISTS,
+        f"/videos/{SHARED.youtube_video_id}",
+        f"/videos/{SHARED.youtube_video_id}/transcript",
+    ):
+        assert first.get(path).status_code == HTTPStatus.UNAUTHORIZED, path
+
+
+def test_c2_a_made_up_cursor_at_a_hidden_videos_place_shows_only_what_the_user_may_see(
+    two_user_library: TwoUserLibrary, api_settings: Settings
+) -> None:
+    """A cursor only says where a page starts: one naming another user's video reveals nothing."""
+    second = two_user_library.second
+    hidden = FIRSTS.youtube_video_id
+    position = ListPosition(two_user_library.published_at[hidden], row_id(api_settings, hidden))
+
+    for path in LISTS:
+        page = second.get(path, params={"cursor": encode_cursor(position)})
+        assert page.status_code == HTTPStatus.OK, page.text
+        shown = [item["youtube_video_id"] for item in page.json()["items"]]
+        assert shown == [SECONDS.youtube_video_id]
+
+
+def test_c2_filtering_by_a_paused_channel_gives_an_empty_list(
+    two_user_library: TwoUserLibrary,
+) -> None:
+    first = two_user_library.first
+
+    set_enabled(first, two_user_library.subscription(first, FIRSTS_CHANNEL), False)
+
+    assert listed(first, "/videos", channel=FIRSTS_CHANNEL) == []
 
 
 def test_c2_no_answer_carries_a_count_or_anything_about_another_user(

@@ -19,7 +19,7 @@ from tests.integration.library_support import (
     SHARED,
     SHARED_CHANNEL,
     SHARED_PROCESSING,
-    LibraryVideo,
+    SeededVideo,
     TwoUserLibrary,
     add_videos,
 )
@@ -39,28 +39,42 @@ def test_c3_the_feed_holds_the_last_seven_days_newest_first(
     two_user_library: TwoUserLibrary, api_settings: Settings
 ) -> None:
     now = datetime.now(UTC)
-    six_days_ago = LibraryVideo("sixDaysAgo0", FIRSTS_CHANNEL, "ready", "en")
-    eight_days_ago = LibraryVideo("eightDays00", FIRSTS_CHANNEL, "ready", "en")
+    two_days_ago_by_date = SeededVideo("twoDaysDate", FIRSTS_CHANNEL, "queued", "en")
+    six_days_ago = SeededVideo("sixDaysAgo0", FIRSTS_CHANNEL, "ready", "en")
+    eight_days_ago = SeededVideo("eightDays00", FIRSTS_CHANNEL, "ready", "en")
+    nine_days_ago_by_date = SeededVideo("nineDaysDat", FIRSTS_CHANNEL, "queued", "en")
     add_videos(
         api_settings,
-        [(six_days_ago, now - timedelta(days=6)), (eight_days_ago, now - timedelta(days=8))],
+        [
+            (two_days_ago_by_date, (now - timedelta(days=2)).date()),
+            (six_days_ago, now - timedelta(days=6)),
+            (eight_days_ago, now - timedelta(days=8)),
+            (nine_days_ago_by_date, (now - timedelta(days=9)).date()),
+        ],
     )
     first = two_user_library.first
 
-    assert listed(first, "/feed") == [*FIRST_SEES, six_days_ago.youtube_video_id]
+    # A video known only by its date is in the feed by that date (ADR-0011).
+    assert listed(first, "/feed") == [
+        *FIRST_SEES,
+        two_days_ago_by_date.youtube_video_id,
+        six_days_ago.youtube_video_id,
+    ]
     assert listed(first, "/videos") == [
         *FIRST_SEES,
+        two_days_ago_by_date.youtube_video_id,
         six_days_ago.youtube_video_id,
         eight_days_ago.youtube_video_id,
+        nine_days_ago_by_date.youtube_video_id,
     ]
 
 
 def test_c3_a_video_known_only_by_its_date_is_placed_at_the_start_of_that_date(
     two_user_library: TwoUserLibrary, api_settings: Settings
 ) -> None:
-    morning = LibraryVideo("exactMornin", FIRSTS_CHANNEL, "queued", "en")
-    date_only = LibraryVideo("dateOnly000", FIRSTS_CHANNEL, "queued", "en")
-    day_before = LibraryVideo("dayBefore00", FIRSTS_CHANNEL, "queued", "en")
+    morning = SeededVideo("exactMornin", FIRSTS_CHANNEL, "queued", "en")
+    date_only = SeededVideo("dateOnly000", FIRSTS_CHANNEL, "queued", "en")
+    day_before = SeededVideo("dayBefore00", FIRSTS_CHANNEL, "queued", "en")
     add_videos(
         api_settings,
         [
@@ -160,7 +174,7 @@ def test_c4_the_processing_state_follows_the_transcript_the_job_and_the_summary(
 ) -> None:
     first = two_user_library.first
 
-    def state(video: LibraryVideo) -> str:
+    def state(video: SeededVideo) -> str:
         details = ok(first.get(f"/videos/{video.youtube_video_id}"))
         state: str = details["processing_state"]
         return state
