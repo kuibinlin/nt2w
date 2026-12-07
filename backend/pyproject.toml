@@ -48,6 +48,11 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B", "SIM", "C4"]
 ignore = ["E501"]
 
+[tool.ruff.lint.isort]
+# Ruff guesses first-party modules from files on disk, so an import of a module
+# not yet written (a test written before its code) would sort as third-party.
+known-first-party = ["n2watch"]
+
 [tool.mypy]
 strict = true
 plugins = ["pydantic.mypy"]
