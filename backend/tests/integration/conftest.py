@@ -23,6 +23,7 @@ import httpx2
 import pytest
 from alembic import command
 from alembic.config import Config
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import create_engine, insert, select, text
@@ -148,6 +149,8 @@ def api_settings(migrated_database_url: str) -> Settings:
         password_hash_time_cost=2,
         password_hash_memory_kib=19_456,
         password_hash_parallelism=1,
+        # A key made for this test only.
+        notification_key=SecretStr(Fernet.generate_key().decode()),
     )
 
 
@@ -179,12 +182,44 @@ def channel_resolver() -> FakeChannelResolver:
     return FakeChannelResolver()
 
 
+class FakePlatforms:
+    """Telegram, Google Chat and Slack, as a test sets them up: every request is recorded, none sent.
+
+    Each request gets `answer` (200 by default), or raises `failure` when set.
+    Every API the fixtures build uses this, so that no test reaches a chat platform.
+    """
+
+    def __init__(self) -> None:
+        self.requests: list[httpx2.Request] = []
+        self.answer = httpx2.Response(200, text="ok")
+        self.failure: Exception | None = None
+        self.transport = httpx2.MockTransport(self._handle)
+
+    def _handle(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(request)
+        if self.failure is not None:
+            raise self.failure
+        return httpx2.Response(
+            self.answer.status_code, headers=self.answer.headers, content=self.answer.content
+        )
+
+
+@pytest.fixture
+def fake_platforms() -> FakePlatforms:
+    return FakePlatforms()
+
+
 @pytest.fixture
 def api_client(
-    api_settings: Settings, channel_resolver: FakeChannelResolver
+    api_settings: Settings, channel_resolver: FakeChannelResolver, fake_platforms: FakePlatforms
 ) -> Iterator[TestClient]:
     """The whole API on the test's database. A request carries no session unless given one."""
-    with TestClient(create_app(api_settings, channel_resolver=channel_resolver)) as client:
+    app = create_app(
+        api_settings,
+        channel_resolver=channel_resolver,
+        notification_transport=fake_platforms.transport,
+    )
+    with TestClient(app) as client:
         yield client
 
 

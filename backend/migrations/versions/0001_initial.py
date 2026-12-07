@@ -314,8 +314,32 @@ def upgrade() -> None:
     )
     op.create_index("ix_sync_history_subscription_id", "sync_history", ["subscription_id"])
 
+    # notification destinations (WI-016)
+    op.create_table(
+        "notification_destinations",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column(
+            "user_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column("platform", sa.String(16), nullable=False),
+        sa.Column("name", sa.String(), nullable=False),
+        sa.Column("encrypted_credentials", sa.String(), nullable=False),
+        sa.Column("credential_hint", sa.String(), nullable=False),
+        sa.Column("enabled", sa.Boolean(), server_default=sa.true(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.CheckConstraint(
+            "platform IN ('telegram', 'google_chat', 'slack')", name="notification_platform"
+        ),
+    )
+    op.create_index(
+        "ix_notification_destinations_user_id", "notification_destinations", ["user_id"]
+    )
+
 
 def downgrade() -> None:
+    op.drop_table("notification_destinations")
     op.drop_table("sync_history")
     op.drop_table("audit_events")
     op.drop_table("summaries")

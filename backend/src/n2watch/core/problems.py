@@ -46,6 +46,8 @@ class ProblemCode(StrEnum):
     CHANNEL_NOT_FOUND = "channel_not_found"
     YOUTUBE_UNAVAILABLE = "youtube_unavailable"
     ALREADY_SUBSCRIBED = "already_subscribed"
+    NOTIFICATIONS_NOT_CONFIGURED = "notifications_not_configured"
+    TOO_MANY_TESTS = "too_many_tests"
     BAD_REQUEST = "bad_request"
     VALIDATION_FAILED = "validation_failed"
     INTERNAL_ERROR = "internal_error"

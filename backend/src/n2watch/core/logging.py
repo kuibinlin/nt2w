@@ -103,3 +103,8 @@ def configure_logging(settings: Settings, stream: TextIO = sys.stderr) -> None:
     # Uvicorn's access line includes the query string, which can carry search
     # text; the application writes its own (core/request_context.py).
     logging.getLogger("uvicorn.access").disabled = True
+    # httpx2 logs each request's full address at INFO, and httpcore2 its
+    # connections at DEBUG. A Telegram address holds the bot token and a
+    # webhook address is itself the secret (spec §17.8, ADR-0012).
+    for name in ("httpx2", "httpcore2"):
+        logging.getLogger(name).setLevel(logging.WARNING)

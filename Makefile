@@ -30,11 +30,17 @@ install: ## Install locked dependencies, the git hooks and a local .env
 		sed -e "s/^N2WATCH_POSTGRES_PASSWORD=.*/N2WATCH_POSTGRES_PASSWORD=$$(openssl rand -hex 24)/" \
 			-e "s/^N2WATCH_REDIS_PASSWORD=.*/N2WATCH_REDIS_PASSWORD=$$(openssl rand -hex 24)/" \
 			-e "s/^N2WATCH_SESSION_COOKIE_SECURE=.*/N2WATCH_SESSION_COOKIE_SECURE=false/" \
+			-e "s/^N2WATCH_NOTIFICATION_KEY=.*/N2WATCH_NOTIFICATION_KEY=$$(openssl rand -base64 32 | tr '+/' '-_')/" \
 			.env.example > .env; \
-		echo "Created .env with random database and Redis passwords, for plain HTTP on this machine."; \
-	elif ! grep -q '^N2WATCH_REDIS_PASSWORD=' .env; then \
+		echo "Created .env with random database and Redis passwords and a notification key, for plain HTTP on this machine."; \
+	fi
+	@if ! grep -q '^N2WATCH_REDIS_PASSWORD=' .env; then \
 		echo "N2WATCH_REDIS_PASSWORD=$$(openssl rand -hex 24)" >> .env; \
 		echo "Added a random Redis password to .env."; \
+	fi
+	@if ! grep -q '^N2WATCH_NOTIFICATION_KEY=' .env; then \
+		echo "N2WATCH_NOTIFICATION_KEY=$$(openssl rand -base64 32 | tr '+/' '-_')" >> .env; \
+		echo "Added a random notification key to .env."; \
 	fi
 	@chmod 600 .env  # it holds passwords: readable by its owner only
 

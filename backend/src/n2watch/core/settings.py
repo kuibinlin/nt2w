@@ -5,6 +5,7 @@ Every setting is an environment variable named N2WATCH_<FIELD>, listed in
 code is given a Settings object.
 """
 
+import base64
 import tempfile
 from pathlib import Path
 from typing import Literal
@@ -103,6 +104,35 @@ class Settings(BaseSettings):
 
     An IANA name. A first sync covers three calendar dates in it (FR-04).
     """
+
+    # Notification destinations (FR-15, spec §17.7, WI-016).
+    notification_key: SecretStr | None = None
+    """Encrypts destinations' tokens and webhook URLs in the database. Without it none can be saved or used.
+
+    32 random bytes in URL-safe base64 (a Fernet key). Kept apart from the
+    database and backed up with it: destinations saved under a key cannot be
+    read without that key.
+    """
+
+    notification_timeout_seconds: int = Field(default=10, ge=1, le=60)
+    """How long a chat platform may take to answer one message."""
+
+    notification_tests_per_hour: int = Field(default=10, ge=1, le=100)
+    """Test messages one user may send in an hour, across all their destinations."""
+
+    @field_validator("notification_key")
+    @classmethod
+    def _must_be_a_fernet_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return value
+        try:
+            key = base64.urlsafe_b64decode(value.get_secret_value().encode("ascii"))
+        except ValueError:
+            # Not chained, and not quoted: the value is the key.
+            raise ValueError("is not a key: 32 random bytes in URL-safe base64") from None
+        if len(key) != 32:
+            raise ValueError("is not a key: 32 random bytes in URL-safe base64")
+        return value
 
     @field_validator("database_url")
     @classmethod

@@ -118,6 +118,13 @@ services:
 
   api:
     <<: *backend
+    # Only the API holds the key that reads notification credentials, so that a
+    # worker handling downloaded media never could (spec §17.7).
+    environment:
+      <<: *backend-environment
+      N2WATCH_NOTIFICATION_KEY: ${N2WATCH_NOTIFICATION_KEY:?run make install to add it to .env}
+      N2WATCH_NOTIFICATION_TIMEOUT_SECONDS: ${N2WATCH_NOTIFICATION_TIMEOUT_SECONDS:-10}
+      N2WATCH_NOTIFICATION_TESTS_PER_HOUR: ${N2WATCH_NOTIFICATION_TESTS_PER_HOUR:-10}
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:

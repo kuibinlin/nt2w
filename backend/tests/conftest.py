@@ -31,7 +31,7 @@ class CapturedLogs:
 
 
 # The loggers configure_logging changes, restored after each test.
-_CONFIGURED_LOGGERS = ("", "uvicorn", "uvicorn.error", "uvicorn.access")
+_CONFIGURED_LOGGERS = ("", "uvicorn", "uvicorn.error", "uvicorn.access", "httpx2", "httpcore2")
 
 
 @pytest.fixture

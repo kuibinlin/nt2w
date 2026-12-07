@@ -26,7 +26,7 @@ The initial deployment targets a self-hosted production service for 10–100 use
 | Queue | Taskiq + taskiq-redis RedisStreamBroker + Redis Open Source 8 | Redis owner-preferred; queue recommended pending reliability gate |
 | Scheduling | APScheduler singleton with PostgreSQL due schedules | Recommended |
 | Search | PostgreSQL literal case-insensitive substring/phrase matching, pg_trgm GIN indexes | Recommended implementation of confirmed search behaviour |
-| Notifications | Telegram, Google Chat, Slack via Apprise | Destinations confirmed; library recommended |
+| Notifications | Telegram, Google Chat, Slack through native HTTPS adapters on httpx (ADR-0012) | Destinations confirmed; adapters decided under delegation, to be confirmed |
 | Tests | Pytest and frontend tests; Vitest/Testing Library/Playwright recommended | Confirmed testing requirement |
 | Logs | Configurable structured application logs | Confirmed |
 | Timezone | Asia/Singapore default, configurable per user | Recommended |
@@ -253,7 +253,7 @@ Bind `:escaped_literal_pattern` after escaping `!`, `%` and `_` (in that order),
 
 Only outbound HTTPS is needed for these notifications. No public inbound webhook endpoint, tunnel or port forwarding is required. WeChat and WhatsApp are explicitly excluded.
 
-Each user can configure and independently enable multiple destinations; send a test message on explicit request. Apprise is a proposed unified library, not a mandatory selection. Store destination secrets securely; restrict webhook URLs to approved provider hosts and avoid following redirects to arbitrary internal addresses.
+Each user can configure and independently enable multiple destinations; send a test message on explicit request. Apprise was proposed as a unified library; native adapters were chosen instead (ADR-0012). Store destination secrets securely; restrict webhook URLs to approved provider hosts and avoid following redirects to arbitrary internal addresses.
 
 ### FR-16 — Delivery rules
 
@@ -297,7 +297,7 @@ This schema is a developer starting point, not final migration DDL. PostgreSQL i
 | transcript_segments | id, video_id, segment_index, start_ms, end_ms, text, tokens (JSONB, proposed) | Unique video/index; validate timing; shared; tokens are read with the segment, never queried on their own |
 | summaries | id, video_id, language, configuration_key, summary_text, status, created_at | Unique video/language/configuration key |
 | schedules | id, user_id, schedule_spec, enabled, next_run_at | User-owned; timezone semantics documented |
-| notification_settings | id, user_id, platform, encrypted_config, enabled | User-owned destinations |
+| notification_destinations | id, user_id, platform, name, encrypted_credentials, credential_hint, enabled, created_at | User-owned destinations; credentials encrypted with a key held outside the database, the hint shows only their last characters (section 17.7) |
 | notification_deliveries | id, user_id, video_id, destination_id, summary_id, status, attempts, sent_at, last_error | Unique user/video/destination for default one-message policy; decide variant resend policy explicitly |
 | processing_jobs | id, job_key, video_id, stage, status, attempts, fencing_token, available_at, claimed_at, heartbeat_at, lease_expires_at, finished_at, last_error, created_at | One active job per key (partial unique index over queued, running and retry_wait); the fencing token increases with every claim (ADR-0005). video_id is added with the first stage that has a video |
 | sync_history | id, user_id, channel_id, trigger_type, window_start, window_end, status, started_at, completed_at, discovered_count, last_error | Per-user or system run records; parent run/grouping may be added |
@@ -313,10 +313,10 @@ erDiagram
     VIDEOS ||--o{ SUMMARIES : has
     VIDEOS ||--o{ PROCESSING_JOBS : processed_by
     USERS ||--o{ SCHEDULES : configures
-    USERS ||--o{ NOTIFICATION_SETTINGS : owns
+    USERS ||--o{ NOTIFICATION_DESTINATIONS : owns
     USERS ||--o{ NOTIFICATION_DELIVERIES : receives
     VIDEOS ||--o{ NOTIFICATION_DELIVERIES : concerns
-    NOTIFICATION_SETTINGS ||--o{ NOTIFICATION_DELIVERIES : destination
+    NOTIFICATION_DESTINATIONS ||--o{ NOTIFICATION_DELIVERIES : destination
 ```
 
 Persistent content should remain limited to channel/video metadata, transcripts and summaries, plus operational/account data needed for the multi-user features. No permanent audio/video library or vector database.
@@ -487,7 +487,7 @@ Pagination and error responses are defined by ADR-0002 (2026-12-07): cursor pagi
 - Decisions taken by the owner on 2026-12-07 are recorded in `docs/open-decisions.md`, which is the authority on what is decided, and in `docs/adr/`. They confirm, as proposed in this document: the visibility rule (FR-02), the newest Python and PostgreSQL that pass the compatibility gate (section 18), the frontend libraries of section 17.1 and the lint and type tools of section 17.8. They add: API conventions (ADR-0002, section 11), web request and response types generated from the API's OpenAPI schema, a by-feature package layout, and the interface requirements of section 12. Wording elsewhere in this document that still says "proposed" or "recommended" for these items is superseded.
 - English and mixed-language segment building (section 19.7) and a CUDA build of the transcription image were not exercised in Dongle; validate both before release.
 - Policy for videos YouTube labels as neither English nor Mandarin: skip before download, or attempt and let ASR decide (section 19.8). **Decided 2026-12-08 under the owner's delegation, to be confirmed (ADR-0007): skip before download when the label is present and is neither English nor Chinese; a missing label never skips.**
-- Confirm recommended Taskiq/Redis, APScheduler and Apprise selections after compatibility and fault-injection tests. Celery is a fallback if queue reliability requirements cannot be met.
+- Confirm recommended Taskiq/Redis and APScheduler selections after compatibility and fault-injection tests (Apprise: not used, ADR-0012). Celery is a fallback if queue reliability requirements cannot be met.
 - Confirm retention/deletion policy, default Shorts/livestream policy, historical notification policy, summary variants, rate limits, backfill ceilings, resource quotas and measurable SLOs.
 - Validate notification credentials and workspace policies, YouTube discovery and publication timestamp reliability, multilingual alignment accuracy, and actual content permissions.
 - Determine commercial distribution licence and audit dependencies, container images and model weight licences before public release. Review YouTube terms and copyright permissions before automated downloading, transcript retention/sharing or commercial deployment.
@@ -558,7 +558,7 @@ PostgreSQL UTF-8, literal case-insensitive substring search using parameterized 
 
 ### 17.7 Notification delivery (recommended)
 
-Apprise 2.x (BSD-2-Clause) embedded in notification worker, adapter interface supports only Telegram Bot API, Google Chat webhook, Slack webhook. Verify pinned version for each integration and formatting; direct native HTTP adapter fallback if needed. Send each destination individually to persist delivery outcome. Encrypted destination credentials with app key separate from database (rotation procedure); never expose full webhook/token after creation. Restrict user-supplied destinations to approved HTTPS platform hosts/paths, reject redirects/private addresses and arbitrary URLs to prevent SSRF. Use bounded message length and split/truncate predictably; include title, channel, date, summary and original link. Respect provider rate limits, retry only failed destination; record uncertain delivery state if provider accepted but DB commit failed, no guarantee of exactly-once. Recheck account/subscription/destination before send. Initial sync notifications and manual historical sync default (proposed: initial yes, historical no) configurable. Outgoing summaries leave local environment; show this to user. No email notifications yet.
+Native HTTPS adapters for the Telegram Bot API, Google Chat webhooks and Slack webhooks, one per platform behind one notifier seam, on the backend's existing httpx client; Apprise 2.x was considered and not taken (ADR-0012, decided 2026-12-08 under the owner's delegation, to be confirmed). Send each destination individually to persist delivery outcome. Encrypted destination credentials with app key separate from database (rotation procedure); never expose full webhook/token after creation. Restrict user-supplied destinations to approved HTTPS platform hosts/paths, reject redirects/private addresses and arbitrary URLs to prevent SSRF. Use bounded message length and split/truncate predictably; include title, channel, date, summary and original link. Respect provider rate limits, retry only failed destination; record uncertain delivery state if provider accepted but DB commit failed, no guarantee of exactly-once. Recheck account/subscription/destination before send. Initial sync notifications and manual historical sync default (proposed: initial yes, historical no) configurable. Outgoing summaries leave local environment; show this to user. No email notifications yet.
 
 ### 17.8 Operations, testing and release readiness
 
@@ -607,7 +607,7 @@ This section supersedes earlier generic version recommendations. Latest stable u
 | Taskiq | 0.13.0 (prior release check) | Verify current stable and broker pair | https://pypi.org/project/taskiq/ |
 | taskiq-redis | 1.2.4 (prior release check) | RedisStreamBroker; verify current stable | https://pypi.org/project/taskiq-redis/ |
 | APScheduler | 3.11.3 (prior release check) | Stable 3.x; no v4 prerelease | https://pypi.org/project/APScheduler/ |
-| Apprise | 2.0.1 (prior release check) | Stable v2 API; verify all three adapters | https://pypi.org/project/apprise/ |
+| Apprise | 2.0.1 (prior release check) | **Not used:** native adapters were chosen (ADR-0012; section 17.7) | https://pypi.org/project/apprise/ |
 | qwen-asr | 0.0.6 | Use upstream tested dependency combination and separate lock. **Not used:** the transformers-native route was chosen (ADR-0001; sections 16 and 19.10) | https://pypi.org/project/qwen-asr/ |
 | Ollama | 0.40.21 | Stable; exclude 0.40.22 release candidate | https://github.com/ollama/ollama/releases |
 | yt-dlp | 2026.12.06 (prior release check) | Verify current stable and smoke-test YouTube extraction | https://github.com/yt-dlp/yt-dlp/releases |
@@ -880,6 +880,7 @@ Dongle's pipeline tests run without models, YouTube or a database, using fake mo
 
 ## 20. Revision history and unresolved approvals
 
+- v0.5, revised 2026-12-08 (WI-016): OD-21 decided under the owner's delegation (ADR-0012): notifications are sent through native HTTPS adapters on httpx, not Apprise (sections 2, 17.7 and 18). Section 10's `notification_settings` becomes `notification_destinations`, with a name, a credential hint and a creation time, as built. No requirement changes.
 - v0.5, revised 2026-12-08 (WI-014): OD-14 decided under the owner's delegation: an alignment failure fails the transcription at once with no text-only transcript (FR-09). OD-35 decided by the coordinating session under the owner's delegation: the download runs inside the transcription job (sections 17.3 and 18.3). The ASR model size is a setting with 0.6B as its default until the benchmark (section 16). All three in ADR-0008; sections 17.5, 19.5 and 19.11 now say the same as FR-09. No requirement changes beyond settling FR-09's TBD.
 - v0.5, revised 2026-12-08 (WI-011): OD-15 decided under the owner's delegation (ADR-0007; section 16). Section 19.8 records N2Watch's own FFmpeg conversion to 16 kHz mono WAV, the overall download deadline, a folder per attempt inside the job's folder and the yt-dlp wordings for rate limits and upcoming streams; section 19.9 records that N2Watch keeps no audio for debugging and sweeps abandoned folders. No requirement changes.
 - v0.5, revised 2026-12-08 (WI-008): The data model's `outbox_events` holds one row per job (job ID, available and published times) instead of a separate event key, payload and status, and `processing_jobs` lists the fencing token and the heartbeat, finish and creation times the queue gate uses (section 10; ADR-0005, which also settles the retry, backoff, lease and redelivery numbers of OD-11). The queue stack of section 17.3 passed its reliability gate and OD-05 is confirmed under the owner's delegation. No requirement changes.

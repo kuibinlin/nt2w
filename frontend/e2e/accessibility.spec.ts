@@ -11,6 +11,7 @@ const pages = [
   { name: "home", path: "/" },
   { name: "not found", path: "/search" },
   { name: "Channels", path: "/channels" },
+  { name: "Notifications", path: "/notifications" },
   { name: "Admin", path: "/admin" },
   { name: "Change password", path: "/change-password" },
 ];

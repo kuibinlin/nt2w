@@ -132,3 +132,41 @@ def test_invalid_summary_setting_names_the_variable(
 
     with pytest.raises(SettingsError, match=variable):
         load_settings()
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("N2WATCH_NOTIFICATION_KEY", "do-not-print-me"),
+        ("N2WATCH_NOTIFICATION_KEY", "ZG8tbm90LXByaW50LW1l"),  # base64, but not 32 bytes
+        ("N2WATCH_NOTIFICATION_KEY", "dö-not-print-me"),
+        ("N2WATCH_NOTIFICATION_TIMEOUT_SECONDS", "0"),
+        ("N2WATCH_NOTIFICATION_TESTS_PER_HOUR", "0"),
+    ],
+)
+def test_invalid_notification_setting_names_the_variable_without_repeating_it(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    """WI-016: a key that is not a Fernet key stops start-up, and is not quoted."""
+    monkeypatch.setenv(VARIABLE, "postgresql+psycopg://n2watch@postgres:5432/n2watch")
+    monkeypatch.setenv(variable, value)
+
+    with pytest.raises(SettingsError, match=variable) as raised:
+        load_settings()
+
+    assert value not in str(raised.value)
+
+
+def test_notifications_wait_for_a_key_and_accept_a_fernet_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WI-016: without a key no destination can be saved; a 32-byte URL-safe base64 key is accepted."""
+    monkeypatch.setenv(VARIABLE, "postgresql+psycopg://n2watch@postgres:5432/n2watch")
+    assert load_settings().notification_key is None
+
+    key = "A" * 43 + "="
+    monkeypatch.setenv("N2WATCH_NOTIFICATION_KEY", key)
+    notification_key = load_settings().notification_key
+
+    assert notification_key is not None
+    assert notification_key.get_secret_value() == key

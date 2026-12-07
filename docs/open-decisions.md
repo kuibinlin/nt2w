@@ -34,7 +34,7 @@ Decisions the specification leaves open (marked TBD, proposed, recommended or "p
 | OD-18 | CUDA build of the transcription image | Needed for GPU hosts; never built | §16, §19.10 | M3 (if OD-01 chooses a GPU host) | Open |
 | OD-19 | Search normalisation: Unicode NFC, internal whitespace kept literal, CJK joining rule | Proposed | FR-12, §17.6 | M4 | Proposed |
 | OD-20 | Search also covers titles and summaries (video-level results) | Proposed | FR-13 | M4 | Proposed |
-| OD-21 | Notification library: Apprise 2.x, or native HTTP adapters | Recommended; verify the three integrations | §2, §17.7 | M5 | Proposed |
+| OD-21 | Notification library: Apprise 2.x, or native HTTP adapters | Recommended; verify the three integrations | §2, §17.7 | M5 | Decided (ADR-0012, accepted under delegation, 2026-12-08; owner to confirm): native adapters on httpx2 |
 | OD-22 | Notifications for initial and historical syncs | Proposed: initial yes, historical no, configurable | FR-16, §17.7 | M5 | Proposed |
 | OD-23 | Retention and deletion of shared content no user references any longer | TBD | FR-02, §16 | M6 | Open |
 | OD-24 | Rate limits, backfill ceilings, per-user quotas and measurable SLOs | Set after benchmarking | §11, §12, §16, §17.8 | M6 (some limits in M2) | Open. A per-username sign-in limit exists (WI-006); per-client limits are still to set |

@@ -1,0 +1,264 @@
+"use client";
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+
+import {
+  destinationsKey,
+  failureMessage,
+  removeDestination,
+  sendTestMessage,
+  setDestinationEnabled,
+  type Destination,
+} from "@/features/notifications/destinations-api";
+import { platformForms } from "@/features/notifications/platforms";
+import { Button } from "@/shared/ui/button";
+import { Spinner } from "@/shared/ui/spinner";
+
+type Action = "test" | "change" | "remove";
+
+/**
+ * One destination: its name, platform and hint (never its secret), whether it
+ * is on, and test, turn off or on, and remove. The test's outcome appears in
+ * the row, in the platform's own words when it refused (design brief, T6).
+ * Removing asks once, says what is lost, and offers turning it off instead.
+ */
+export function DestinationItem({
+  destination,
+  onAnnounce,
+  onRemoved,
+}: {
+  destination: Destination;
+  onAnnounce: (message: string) => void;
+  onRemoved: (message: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [confirmingRemoval, setConfirmingRemoval] = useState(false);
+  // Each action's outcome stays until it runs again; only the latest's is shown.
+  const [latestAction, setLatestAction] = useState<Action>("test");
+  const toggleButton = useRef<HTMLButtonElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const { name } = destination;
+
+  const refreshList = () =>
+    queryClient.invalidateQueries({ queryKey: destinationsKey });
+  const test = useMutation({
+    mutationFn: () => sendTestMessage(destination.id),
+    onMutate: () => setLatestAction("test"),
+  });
+  const setEnabled = useMutation({
+    mutationFn: (enabled: boolean) =>
+      setDestinationEnabled(destination.id, enabled),
+    onMutate: () => setLatestAction("change"),
+    onSuccess: async (updated) => {
+      setConfirmingRemoval(false);
+      toggleButton.current?.focus();
+      onAnnounce(
+        updated.enabled
+          ? `Turned on ${name}. Summaries of new videos will be sent there.`
+          : `Turned off ${name}. Nothing is sent there until you turn it on.`,
+      );
+      await refreshList();
+    },
+  });
+  const remove = useMutation({
+    mutationFn: () => removeDestination(destination.id),
+    onMutate: () => setLatestAction("remove"),
+    onSuccess: async () => {
+      onRemoved(`Removed ${name}.`);
+      await refreshList();
+    },
+  });
+  const isBusy = test.isPending || setEnabled.isPending || remove.isPending;
+
+  return (
+    <li className="py-4">
+      {/* The buttons sit under the details at every width, so that the name
+          (at most 80 characters) is never squeezed or cut off. */}
+      <div className="flex flex-col gap-3">
+        <div className="min-w-0">
+          <p lang="" className="font-medium [overflow-wrap:anywhere]">
+            {name}
+          </p>
+          <p className="mt-1 text-sm [overflow-wrap:break-word] text-muted-foreground">
+            {platformForms[destination.platform].label} ·{" "}
+            {destination.credential_hint}
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {destination.enabled
+              ? "On: new summaries are sent here"
+              : "Off: nothing is sent here"}
+          </p>
+        </div>
+        {/* Not `disabled` while busy: a disabled button drops the keyboard focus. */}
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button
+            variant="outline"
+            className="h-11 md:h-9"
+            aria-disabled={isBusy}
+            onClick={() => {
+              if (!isBusy) test.mutate();
+            }}
+          >
+            {test.isPending && <Spinner aria-hidden="true" />}
+            {test.isPending ? "Sending…" : "Send test message"}
+          </Button>
+          <Button
+            ref={toggleButton}
+            variant="outline"
+            className="h-11 md:h-9"
+            aria-disabled={isBusy}
+            onClick={() => {
+              if (!isBusy) setEnabled.mutate(!destination.enabled);
+            }}
+          >
+            {destination.enabled ? "Turn off" : "Turn on"}
+          </Button>
+          <Button
+            ref={removeButton}
+            variant="outline"
+            className="h-11 md:h-9"
+            aria-disabled={isBusy}
+            aria-expanded={confirmingRemoval}
+            onClick={() => {
+              if (!isBusy) setConfirmingRemoval(true);
+            }}
+          >
+            Remove
+          </Button>
+        </div>
+      </div>
+      {confirmingRemoval && (
+        <RemovalConfirmation
+          name={name}
+          canTurnOff={destination.enabled}
+          isBusy={isBusy}
+          onRemove={() => remove.mutate()}
+          onTurnOff={() => setEnabled.mutate(false)}
+          onKeep={() => {
+            setConfirmingRemoval(false);
+            removeButton.current?.focus();
+          }}
+        />
+      )}
+      <Outcome
+        latestAction={latestAction}
+        test={test}
+        setEnabled={setEnabled}
+        remove={remove}
+      />
+    </li>
+  );
+}
+
+/** What the latest action came to: a test's result, or why a change failed. */
+function Outcome({
+  latestAction,
+  test,
+  setEnabled,
+  remove,
+}: {
+  latestAction: Action;
+  test: { data?: { sent: boolean; detail: string }; error: unknown };
+  setEnabled: { error: unknown };
+  remove: { error: unknown };
+}) {
+  // Both regions are always present, so that screen readers notice what is put in them.
+  let status = "";
+  let alert = "";
+  if (latestAction === "test" && test.data?.sent) {
+    status = test.data.detail;
+  } else if (latestAction === "test" && test.data) {
+    alert = `The test message was not sent. ${test.data.detail}`;
+  } else if (latestAction === "test" && test.error) {
+    alert = failureMessage(test.error, "Sending the test message");
+  } else if (latestAction === "change" && setEnabled.error) {
+    alert = failureMessage(setEnabled.error, "Changing this destination");
+  } else if (latestAction === "remove" && remove.error) {
+    alert = failureMessage(remove.error, "Removing this destination");
+  }
+  return (
+    <>
+      <p
+        role="status"
+        className="mt-2 text-sm font-medium [overflow-wrap:anywhere] empty:mt-0"
+      >
+        {status}
+      </p>
+      <p
+        role="alert"
+        className="mt-2 text-sm [overflow-wrap:anywhere] text-destructive empty:mt-0"
+      >
+        {alert}
+      </p>
+    </>
+  );
+}
+
+function RemovalConfirmation({
+  name,
+  canTurnOff,
+  isBusy,
+  onRemove,
+  onTurnOff,
+  onKeep,
+}: {
+  name: string;
+  canTurnOff: boolean;
+  isBusy: boolean;
+  onRemove: () => void;
+  onTurnOff: () => void;
+  onKeep: () => void;
+}) {
+  const keepButton = useRef<HTMLButtonElement>(null);
+  // The safe choice has the focus when the question appears.
+  useEffect(() => keepButton.current?.focus(), []);
+
+  return (
+    <div
+      role="group"
+      aria-label={`Remove ${name}?`}
+      className="mt-3 rounded-md bg-muted p-3"
+    >
+      <p className="text-sm [overflow-wrap:anywhere]">
+        Remove <span lang="">{name}</span>? Nothing more is sent there, and
+        N2Watch forgets its token or webhook URL: to use it again you would
+        paste it again.
+        {canTurnOff &&
+          " Turning it off also stops what is sent, but keeps it for later."}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button
+          variant="destructive"
+          className="h-11 md:h-9"
+          aria-disabled={isBusy}
+          onClick={() => {
+            if (!isBusy) onRemove();
+          }}
+        >
+          Remove destination
+        </Button>
+        {canTurnOff && (
+          <Button
+            variant="outline"
+            className="h-11 md:h-9"
+            aria-disabled={isBusy}
+            onClick={() => {
+              if (!isBusy) onTurnOff();
+            }}
+          >
+            Turn off instead
+          </Button>
+        )}
+        <Button
+          ref={keepButton}
+          variant="outline"
+          className="h-11 md:h-9"
+          onClick={onKeep}
+        >
+          Keep destination
+        </Button>
+      </div>
+    </div>
+  );
+}
