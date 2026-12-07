@@ -35,6 +35,11 @@ def create_broker(settings: JobSettings, stream: str = JOB_STREAM) -> RedisStrea
         # A message delivered to a worker that never acknowledged it (it died) is
         # handed to another worker after this long.
         idle_timeout=settings.job_redelivery_seconds * 1000,
+        # Take one message at a time, new or handed over, and only when the worker
+        # can start it. Taskiq's default of 100 would hold messages this worker
+        # has not started, stranded for the redelivery interval if it restarts.
+        xread_count=1,
+        unacknowledged_batch_size=1,
         socket_timeout=REDIS_TIMEOUT_SECONDS,
         socket_connect_timeout=REDIS_TIMEOUT_SECONDS,
     )

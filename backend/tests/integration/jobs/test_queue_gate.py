@@ -8,6 +8,7 @@ worker killed before or after it commits, Redis losing its data.
 import asyncio
 import subprocess
 import sys
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -151,6 +152,27 @@ async def test_gate_a_duplicate_arriving_while_the_job_runs_is_acknowledged_and_
         await wait_until(lambda: _no_pending(redis, stream))
 
     assert (runs, job.attempts) == (1, 1)
+
+
+async def test_gate_a_worker_takes_from_the_stream_only_the_message_it_starts(
+    job_settings: JobSettings, stream: str, redis: Redis
+) -> None:
+    # A message a worker has read but not started is stranded until the
+    # redelivery interval if that worker restarts or dies.
+    publisher = create_broker(job_settings, stream)
+    for _ in range(3):
+        await publish_job(publisher, uuid.uuid4())
+    await publisher.shutdown()
+
+    worker = create_broker(job_settings, stream)
+    await worker.startup()
+    messages = worker.listen()
+    try:
+        await anext(messages)
+        assert await pending_message_count(redis, stream) == 1
+    finally:
+        await messages.aclose()
+        await worker.shutdown()
 
 
 async def test_gate_crash_before_commit_the_job_is_reclaimed_and_finished_on_the_next_attempt(

@@ -42,7 +42,11 @@ from n2watch.jobs.service import (
 
 Work = Callable[[Lease], Coroutine[Any, Any, None]]
 """What a job does. Blocking work must run in a thread (`asyncio.to_thread`),
-so that it cannot stop the heartbeat, which runs on the event loop (spec §19.9)."""
+so that it cannot stop the heartbeat, which runs on the event loop (spec §19.9).
+
+When the lease is lost the work is cancelled, which stops it at its next await.
+A thread is not stopped by that: it runs on, and fencing keeps its writes out.
+Stages that block for long need a cooperative stop of their own."""
 
 # Jobs one worker process runs at the same time. A no-op job needs no tuning;
 # the pipeline stages get a setting each (spec §17.3).
