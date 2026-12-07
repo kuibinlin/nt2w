@@ -73,12 +73,11 @@ export function DestinationItem({
 
   return (
     <li className="py-4">
-      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+      {/* The buttons sit under the details at every width, so that the name
+          (at most 80 characters) is never squeezed or cut off. */}
+      <div className="flex flex-col gap-3">
         <div className="min-w-0">
-          <p
-            lang=""
-            className="line-clamp-2 font-medium [overflow-wrap:anywhere]"
-          >
+          <p lang="" className="font-medium [overflow-wrap:anywhere]">
             {name}
           </p>
           <p className="mt-1 text-sm [overflow-wrap:break-word] text-muted-foreground">

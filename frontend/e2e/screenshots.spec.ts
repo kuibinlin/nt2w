@@ -207,7 +207,8 @@ for (const colourScheme of ["light", "dark"] as const) {
           json: {
             sent: false,
             detail:
-              "Telegram refused the message (HTTP 400): “Bad Request: chat not found”",
+              "Telegram refused the message (HTTP 400): “Bad Request: chat not found”. " +
+              "Check this destination in Telegram, or remove it and add it again.",
           },
         }),
       );
@@ -215,6 +216,17 @@ for (const colourScheme of ["light", "dark"] as const) {
       await page.goto("/notifications");
       await page.getByText("No destinations yet").waitFor();
       await capture(page, `${prefix}-empty`);
+
+      // Adding is real (it sends nothing); the list then shows the same row.
+      listed = sampleDestinations.slice(0, 1);
+      await page.getByLabel("Name (optional)").fill("家庭群组");
+      await page
+        .getByLabel("Bot token")
+        .fill("123456789:AAExampleExampleExampleExample_x9Qa");
+      await page.getByLabel("Chat ID").fill("-1001234567890");
+      await page.getByRole("button", { name: "Add destination" }).click();
+      await page.getByRole("main").getByRole("listitem").first().waitFor();
+      await capture(page, `${prefix}-added`);
 
       listed = sampleDestinations;
       await page.reload();

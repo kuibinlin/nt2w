@@ -211,7 +211,7 @@ describe("adding a destination", () => {
     });
     expect(
       await screen.findByText(
-        "Added Slack. Send it a test message to check that it arrives.",
+        "Added Slack. Send it a test message, just below, to check that it arrives.",
       ),
     ).toBeTruthy();
     // The secret leaves the form once it is saved.

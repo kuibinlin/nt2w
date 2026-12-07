@@ -55,7 +55,7 @@ test("C10: a Slack destination is added, shown by its hint only, tested, turned 
   await addSlack(page, name, url);
 
   await expect(page.getByRole("status").last()).toHaveText(
-    `Added ${name}. Send it a test message to check that it arrives.`,
+    `Added ${name}. Send it a test message, just below, to check that it arrives.`,
   );
   const row = rowOf(page, name);
   await expect(row).toContainText(

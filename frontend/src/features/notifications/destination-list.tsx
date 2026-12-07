@@ -57,7 +57,7 @@ export function DestinationList({
       <EmptyState
         icon={<BellIcon />}
         title="No destinations yet"
-        description="Add one below, send it a test message, and summaries of new videos will be sent there."
+        description="Add one above and send it a test message. Summaries of new videos are then sent there."
         action={null}
       />
     );
