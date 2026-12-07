@@ -411,7 +411,7 @@ Search response example (fictional):
 }
 ```
 
-Pagination and error responses are defined by ADR-0002 (2026-12-07): cursor pagination, RFC 9457 problem-details errors, and in URLs random UUIDs for N2Watch's own resources and YouTube's IDs for videos and channels. The integer IDs in the examples above are illustrative. All object IDs must be checked against authenticated user permissions. Rate-limit expensive manual requests and place sensible configurable caps on concurrent work and historical backfills.
+Pagination and error responses are defined by ADR-0002 (2026-12-07): cursor pagination, RFC 9457 problem-details errors, and in URLs random UUIDs for N2Watch's own resources and YouTube's IDs for videos and channels. The integer IDs in the examples above are illustrative, and so is the `/v1` segment: paths are `/api/<resource>` without a version, because the API and its only client, the frontend, are always deployed together (WI-003). All object IDs must be checked against authenticated user permissions. Rate-limit expensive manual requests and place sensible configurable caps on concurrent work and historical backfills.
 
 ## 12. Non-functional requirements
 
@@ -879,6 +879,7 @@ Dongle's pipeline tests run without models, YouTube or a database, using fake mo
 
 ## 20. Revision history and unresolved approvals
 
+- v0.5, revised 2026-12-08 (WI-003): API paths carry no version segment; the `/api/v1/` paths in section 11 are illustrative. No requirement changes.
 - v0.5, revised 2026-12-07 (WI-001): The Next.js application's folder is `frontend/`, not `web/` (owner's decision, ADR-0003; section 18.2). The pnpm pin is corrected to 12.26.0, the registry's latest; 12.27.0 does not exist (sections 18 and 18.2). No requirement changes.
 - v0.5, revised 2026-12-07 (owner decisions): ASR loading route decided as transformers-native (ADR-0001; sections 16, 18.1, 18.4, 19.10). API conventions decided (ADR-0002; section 11). Add the Maintainability and Interface requirements to section 12, the N2Watch link in notifications to FR-16, and AC-32 and AC-33. Section 16 notes the proposed defaults the owner confirmed. The technology stack is unchanged.
 - v0.5, revised 2026-12-07: Add section 19, lessons from the Dongle reference implementation for download, chunking, recognition, forced alignment, segment building and transcription workers. Update FR-07, FR-09, FR-10, the data model, sections 16, 17.5, 17.9 and 18, and add AC-25 to AC-31. The technology stack is unchanged. New open decision: ASR loading route (`qwen-asr` package or transformers-native).
