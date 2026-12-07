@@ -60,7 +60,24 @@ def upgrade() -> None:
     )
     op.create_index("ix_sessions_user_id", "sessions", ["user_id"])
 
+    # summaries (WI-012). video_id gets its foreign key to videos.id when that table is added.
+    op.create_table(
+        "summaries",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("video_id", sa.Uuid(), nullable=False),
+        sa.Column("language", sa.String(16), nullable=False),
+        sa.Column("configuration_key", sa.String(), nullable=False),
+        sa.Column("summary_text", sa.String(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.UniqueConstraint("video_id", "language", "configuration_key"),
+        sa.CheckConstraint("language IN ('en', 'zh')", name="language"),
+        sa.CheckConstraint("summary_text <> ''", name="summary_text_not_empty"),
+    )
+
 
 def downgrade() -> None:
+    op.drop_table("summaries")
     op.drop_table("sessions")
     op.drop_table("users")

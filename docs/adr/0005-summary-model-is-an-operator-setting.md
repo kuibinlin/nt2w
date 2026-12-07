@@ -27,7 +27,7 @@ The summary stage reads `N2WATCH_SUMMARY_MODEL` (no default), `N2WATCH_SUMMARY_B
 
 - The model name and context length are part of each summary's configuration key, so changing either makes a new variant instead of silently mixing outputs.
 - No external provider can be configured yet: there is no API key setting. Adding one is a setting and a header when an operator needs it; transcripts go only to the configured address (§12, privacy).
-- Ollama's OpenAI-compatible endpoint does not take a context length per request, so `N2WATCH_SUMMARY_CONTEXT_TOKENS` must match how the model is served; if it is larger, the server may cut the prompt. The setup guide (M6 slice 7) must say so.
+- An OpenAI chat completions request has no field for the context length, so the server's own configuration decides it and `N2WATCH_SUMMARY_CONTEXT_TOKENS` must match how the model is served; if it is larger, the server may cut the prompt. The setup guide (M6 slice 7) must say so.
 - Still to do under OD-12, in M3 slice 7: choose and pin the model (tag and digest), its context length and quantisation from measurements, and check the weight licence. Models that write their reasoning into the reply (a "thinking" mode) are not handled and would fill the output limit; choose a model or mode that does not.
 
 ## How we will know it was wrong
