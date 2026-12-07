@@ -1,4 +1,4 @@
-# ADR-0006: Skip, before download, a video YouTube labels as neither English nor Chinese
+# ADR-0007: Skip, before download, a video YouTube labels as neither English nor Chinese
 
 - **Status:** Accepted under delegation, 2026-12-08 — owner to confirm
 - **Date:** 2026-12-08

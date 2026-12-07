@@ -28,7 +28,7 @@ Decisions the specification leaves open (marked TBD, proposed, recommended or "p
 | OD-12 | Ollama summary model, context length and quantisation | Configurable; not chosen; licence to verify | §2, §17.5, §18.4 | M3 | Open |
 | OD-13 | Summary language and variants (source language by default; multilingual videos) | Proposed: source language; final policy TBD | FR-11 | M3 | Proposed |
 | OD-14 | Degraded result when timestamp alignment fails: fail the video, or show a marked text-only transcript | TBD. Dongle fails the video | FR-09, §19.11 | M3 | Open |
-| OD-15 | Videos YouTube labels as neither English nor Mandarin: skip before download, or attempt | Skip before download when the label is present and is neither English nor Chinese; a missing label never skips | §16, §19.8 | M3 | Decided (ADR-0006), accepted under the owner's delegation on 2026-12-08; confirm at hand-over |
+| OD-15 | Videos YouTube labels as neither English nor Mandarin: skip before download, or attempt | Skip before download when the label is present and is neither English nor Chinese; a missing label never skips | §16, §19.8 | M3 | Decided (ADR-0007), accepted under the owner's delegation on 2026-12-08; confirm at hand-over |
 | OD-16 | Keep each segment's timed tokens (JSONB) | Proposed | FR-10, §10, §19.6 | M3 | Proposed |
 | OD-17 | English and mixed-language segment rules (full stop, chunk joining, maximum segment length of 30 s) | Proposed; never run. Must be validated on real audio | §19.7 | M3 | Confirmed (2026-12-08, owner's delegation); built in WI-007, validation on real audio in M3 slice 7 |
 | OD-18 | CUDA build of the transcription image | Needed for GPU hosts; never built | §16, §19.10 | M3 (if OD-01 chooses a GPU host) | Open |

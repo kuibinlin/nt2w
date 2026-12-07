@@ -4,7 +4,7 @@
 - **Milestone:** M3 (slice 3)
 - **Requirements:** FR-07 (temporary audio, job folder), FR-08 (bounded, classified retries), FR-06 and OD-09 (live and upcoming are skipped), FR-09 (English and Mandarin)
 - **Spec sections:** §5, §15 (no stored audio), §17.3 (permanent and transient failures), §18.1, §18.4, §19.2, §19.8, §19.9 (clean-up, messages for users), §19.12 ("Download")
-- **Depends on:** WI-001 · decisions OD-15 (Decided, ADR-0006, under delegation), OD-09 live part (Confirmed under delegation)
+- **Depends on:** WI-001 · decisions OD-15 (Decided, ADR-0007, under delegation), OD-09 live part (Confirmed under delegation)
 
 ## Outcome
 
@@ -14,7 +14,7 @@ The worker of a later slice can call one function with a video ID and its job ID
 
 - `backend/src/n2watch/download/`, a new feature package:
   - **video IDs:** the 11-character check and the canonical watch URL, the only text that reaches yt-dlp (§19.2);
-  - **checks before download** on the details YouTube gives: live, upcoming and `post_live`; availability; the language label (ADR-0006); duration over the maximum or missing (§19.8);
+  - **checks before download** on the details YouTube gives: live, upcoming and `post_live`; availability; the language label (ADR-0007); duration over the maximum or missing (§19.8);
   - **failures:** one exception with a reason; each reason is permanent or retryable and has a message written for users or none (§17.3, §19.8, §19.9); yt-dlp's error text mapped to a reason;
   - **the yt-dlp adapter:** asks YouTube once for details, hands them to the checks, then downloads the same result, audio only (`bestaudio/best`), into the attempt's folder; progress as fractions; an overall deadline;
   - **conversion** with FFmpeg to 16 kHz mono 16-bit WAV, as an argument list with no shell, with a timeout;
@@ -49,7 +49,7 @@ Failure cases to test: hostile input · crash or stop in the middle · duplicate
 
 Port Dongle's `pipeline/download.py` and `youtube.py` (ID check and URL only) with their tests, at commit `677bf600c384a80807bd0f58f6280b08ff56d186`. Deliberate differences:
 
-- **Language:** Dongle refuses anything not Chinese; N2Watch refuses a label that is neither English nor Chinese, and never a missing label (ADR-0006).
+- **Language:** Dongle refuses anything not Chinese; N2Watch refuses a label that is neither English nor Chinese, and never a missing label (ADR-0007).
 - **Permanent and retryable:** Dongle fails every error alike. Here each reason is classified (§17.3): the bot check and unknown yt-dlp errors are retryable, so a network fault does not lose a video; the queue bounds the retries.
 - **Availability** is checked on the details too (`private`, `premium_only`, `subscriber_only`, `needs_auth`), so a video yt-dlp describes without erroring is still refused before download.
 - **Our own FFmpeg step.** Dongle used yt-dlp's `FFmpegExtractAudio` to a WAV at the source rate (over 1 GB for 2 hours, §19.3). Here yt-dlp only downloads, and one FFmpeg call writes 16 kHz mono 16-bit WAV (about 230 MB for 2 hours): the rate the model takes, with a timeout and our own error classification. The transcription worker's decode (§19.3) reads it unchanged.
@@ -63,7 +63,7 @@ Port Dongle's `pipeline/download.py` and `youtube.py` (ID check and URL only) wi
 
 ## Steps
 
-1. Work item, ADR-0006, OD-09 live part, the yt-dlp pin.
+1. Work item, ADR-0007, OD-09 live part, the yt-dlp pin.
 2. Video IDs, failures and checks (pure), with their tests.
 3. Conversion with FFmpeg, with its tests.
 4. The yt-dlp adapter with a fake YoutubeDL.
@@ -121,4 +121,4 @@ Three reviewers in fresh contexts. Every finding was checked against the code or
 - **Wiring (M3 slice 4 or 7):** a worker calls `downloaded_audio` inside its job, in a thread (it blocks), builds `YtDlpAudioSource` from the download settings, passes those settings in compose (the `x-backend-environment` anchor), maps `DownloadFailed.retryable` to retry (with a long delay for `BLOCKED_AS_BOT`: a rate limit lasts up to an hour) and `available_later` to a reschedule that spends no attempt, records `reason` and `detail` on the job and shows `message_for_users`; catches errors in its `on_progress`; runs `remove_abandoned_job_folders` periodically; and ideally touches the attempt folder on each heartbeat so that the sweep can never take a running job. Settle OD-35.
 - **Live and upcoming videos (OD-09, M2 slice 3):** they come back as `available_later`; the worker or discovery must offer a finished recording again once it is available.
 - **One video ID check:** WI-009 (channels) parses links; when video pages arrive, link parsing and this ID check should live in one place.
-- **ADR number:** ADR-0006 may collide with an ADR from a parallel branch; renumber at merge if so.
+- **ADR number:** first written as ADR-0006, renumbered ADR-0007 because WI-012 took 0006 on m1-integration.

@@ -1,4 +1,4 @@
-"""The checks before download (spec §19.8, OD-09, ADR-0006)."""
+"""The checks before download (spec §19.8, OD-09, ADR-0007)."""
 
 from dataclasses import replace
 
@@ -82,13 +82,13 @@ def test_c2_a_public_or_unlisted_video_is_accepted(availability: str | None) -> 
     ["en", "en-US", "EN-gb", "zh", "zh-Hans", "zh-TW", "zh_CN", "zh-HK", "cmn", None, ""],
 )
 def test_c2_english_chinese_and_unlabelled_videos_are_accepted(language: str | None) -> None:
-    """ADR-0006: a missing label never counts against a video (§19.8)."""
+    """ADR-0007: a missing label never counts against a video (§19.8)."""
     check_before_download(replace(ORDINARY, language=language), LIMIT_SECONDS)
 
 
 @pytest.mark.parametrize("language", ["fr", "ja", "ms", "yue", "es-419", "eng"])
 def test_c2_a_video_labelled_neither_english_nor_chinese_is_refused(language: str) -> None:
-    """ADR-0006. `eng` is not a code YouTube uses; only the subtags en, zh and cmn count."""
+    """ADR-0007. `eng` is not a code YouTube uses; only the subtags en, zh and cmn count."""
     failure = refusal(replace(ORDINARY, language=language))
 
     assert failure.reason == FailureReason.UNSUPPORTED_LANGUAGE

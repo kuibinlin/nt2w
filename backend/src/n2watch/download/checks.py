@@ -1,7 +1,7 @@
 """The checks on a video's details that decide, before any download, whether it is processed.
 
 Spec section 19.8, OD-09 (live and upcoming are skipped, finished recordings
-taken) and ADR-0006 (a language label other than English or Chinese is
+taken) and ADR-0007 (a language label other than English or Chinese is
 skipped; a missing label never is).
 """
 
