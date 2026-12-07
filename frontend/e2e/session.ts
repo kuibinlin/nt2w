@@ -12,7 +12,7 @@ export async function signIn(page: Page, next = "/") {
     .getByLabel("Username")
     .fill(process.env.N2WATCH_BROWSER_TEST_USERNAME ?? "");
   await page
-    .getByLabel("Password")
+    .getByLabel("Password", { exact: true })
     .fill(process.env.N2WATCH_BROWSER_TEST_PASSWORD ?? "");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(next);

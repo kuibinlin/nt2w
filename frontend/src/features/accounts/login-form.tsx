@@ -1,16 +1,21 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
+import type { components } from "@/shared/api/schema";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Spinner } from "@/shared/ui/spinner";
+
+type Problem = Partial<components["schemas"]["Problem"]>;
+type ProblemCode = components["schemas"]["ProblemCode"];
 
 const signInSchema = z.object({
   username: z.string().trim().min(1, "Enter your username."),
@@ -19,21 +24,13 @@ const signInSchema = z.object({
 
 type SignIn = z.infer<typeof signInSchema>;
 
-interface Problem {
-  code?: string;
-  detail?: string;
-  request_id?: string;
-}
-
 // The API's own wording for these is written for people (WI-006).
-const explainedCodes = new Set([
+const explainedCodes = new Set<ProblemCode>([
   "invalid_credentials",
   "account_not_active",
-  "too_many_attempts",
 ]);
 
-/** What to tell the person when signing in did not work. */
-export async function failureMessage(response: Response): Promise<string> {
+async function failureMessage(response: Response): Promise<string> {
   const problem = (await response.json().catch(() => ({}))) as Problem;
   if (problem.code === "too_many_attempts") {
     const seconds = Number(response.headers.get("retry-after") ?? "0");
@@ -56,9 +53,12 @@ export async function failureMessage(response: Response): Promise<string> {
 export function LoginForm({ next }: { next: string }) {
   const router = useRouter();
   const [failure, setFailure] = useState<string | null>(null);
+  const [passwordShown, setPasswordShown] = useState(false);
   const {
     register,
     handleSubmit,
+    resetField,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm<SignIn>({ resolver: zodResolver(signInSchema) });
 
@@ -79,6 +79,11 @@ export function LoginForm({ next }: { next: string }) {
     }
     if (!response.ok) {
       setFailure(await failureMessage(response));
+      // After a refusal the password is the thing to type again.
+      if (response.status === 401) {
+        resetField("password");
+        setFocus("password");
+      }
       return;
     }
     router.replace(next);
@@ -91,53 +96,67 @@ export function LoginForm({ next }: { next: string }) {
       onSubmit={(event) => void handleSubmit(signIn)(event)}
       className="space-y-5"
     >
-      {failure && (
-        <Alert variant="destructive" role="alert">
-          <AlertDescription>{failure}</AlertDescription>
-        </Alert>
-      )}
-      <Field
-        id="username"
-        label="Username"
-        error={errors.username?.message}
-        input={
-          <Input
-            id="username"
-            autoComplete="username"
-            autoCapitalize="none"
-            spellCheck={false}
-            className="h-11"
-            aria-invalid={errors.username ? true : undefined}
-            aria-describedby={errors.username ? "username-error" : undefined}
-            {...register("username")}
-          />
-        }
-      />
-      <Field
-        id="password"
-        label="Password"
-        error={errors.password?.message}
-        input={
+      <Field id="username" label="Username" error={errors.username?.message}>
+        <Input
+          id="username"
+          autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="next"
+          className="h-11"
+          aria-invalid={errors.username ? true : undefined}
+          aria-describedby={errors.username ? "username-error" : undefined}
+          {...register("username")}
+        />
+      </Field>
+      <Field id="password" label="Password" error={errors.password?.message}>
+        <div className="relative">
           <Input
             id="password"
-            type="password"
+            type={passwordShown ? "text" : "password"}
             autoComplete="current-password"
-            className="h-11"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="go"
+            className="h-11 pr-12"
             aria-invalid={errors.password ? true : undefined}
             aria-describedby={errors.password ? "password-error" : undefined}
             {...register("password")}
           />
-        }
-      />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="absolute inset-y-0 right-0 h-11 w-11"
+            aria-label="Show password"
+            aria-pressed={passwordShown}
+            onClick={() => setPasswordShown((shown) => !shown)}
+          >
+            {passwordShown ? (
+              <EyeOff aria-hidden="true" />
+            ) : (
+              <Eye aria-hidden="true" />
+            )}
+          </Button>
+        </div>
+      </Field>
       <Button
         type="submit"
         size="lg"
-        className="w-full"
+        className="h-11 w-full"
         disabled={isSubmitting}
       >
         {isSubmitting && <Spinner aria-hidden="true" />}
         {isSubmitting ? "Signing in…" : "Sign in"}
       </Button>
+      {/* Below the button, so that the fields do not move when it appears. */}
+      {failure && (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{failure}</AlertDescription>
+        </Alert>
+      )}
     </form>
   );
 }
@@ -146,17 +165,17 @@ function Field({
   id,
   label,
   error,
-  input,
+  children,
 }: {
   id: string;
   label: string;
   error: string | undefined;
-  input: React.ReactNode;
+  children: React.ReactNode;
 }) {
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
-      {input}
+      {children}
       {error && (
         <p id={`${id}-error`} className="text-sm text-destructive">
           {error}

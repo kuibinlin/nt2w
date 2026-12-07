@@ -1,6 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { PAGE_PATH_HEADER } from "@/features/accounts/sign-in-path";
+import {
+  PAGE_PATH_HEADER,
+  SESSION_COOKIE,
+  signInPathFor,
+} from "@/features/accounts/sign-in-path";
 import { readServerConfig } from "@/shared/lib/config";
 
 /**
@@ -8,7 +12,12 @@ import { readServerConfig } from "@/shared/lib/config";
  * one origin and the session cookie needs no CORS (spec section 17.1).
  * /api/health reaches the API's /health.
  *
- * For a page, tell the page which address was asked for, so that a person
+ * A page asked for without a session cookie goes to the Login page at once.
+ * This runs on every navigation, including those inside the browser, which do
+ * not render the signed-in layout again; the layout then checks with the API
+ * that the session is still good.
+ *
+ * Otherwise the page is told which address was asked for, so that a person
  * sent to sign in can be brought back to it. The header is always replaced,
  * so a browser cannot choose its value.
  */
@@ -18,8 +27,12 @@ export function proxy(request: NextRequest) {
     const { apiInternalUrl } = readServerConfig(process.env);
     return NextResponse.rewrite(apiAddressFor(request.nextUrl, apiInternalUrl));
   }
+  const path = `${pathname}${search}`;
+  if (pathname !== "/login" && !request.cookies.has(SESSION_COOKIE)) {
+    return NextResponse.redirect(new URL(signInPathFor(path), request.url));
+  }
   const pageHeaders = new Headers(request.headers);
-  pageHeaders.set(PAGE_PATH_HEADER, `${pathname}${search}`);
+  pageHeaders.set(PAGE_PATH_HEADER, path);
   return NextResponse.next({ request: { headers: pageHeaders } });
 }
 

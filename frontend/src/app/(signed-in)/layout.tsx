@@ -10,9 +10,12 @@ import {
 import { PageShell } from "@/features/shell/page-shell";
 
 /**
- * Every page but the Login page: only for a signed-in user, inside the shell.
- * The API decides who is signed in; nobody is sent to the Login page, and
- * back here afterwards.
+ * Every page but the Login page, inside the shell. Anyone the API does not
+ * know is sent to the Login page, and brought back here afterwards.
+ *
+ * This is a convenience, not the access check: Next.js can render a page
+ * without its layout. Each page gets its data from the API with the person's
+ * own cookie, and the API decides what they may see.
  */
 export default async function SignedInLayout({
   children,

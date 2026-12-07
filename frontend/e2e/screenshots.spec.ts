@@ -34,7 +34,9 @@ test.describe("signed out", () => {
 
         // A name per screenshot, so that the attempt limit is never reached.
         await page.getByLabel("Username").fill(`nobody-${prefix}`);
-        await page.getByLabel("Password").fill("not the password");
+        await page
+          .getByLabel("Password", { exact: true })
+          .fill("not the password");
         await page.getByRole("button", { name: "Sign in" }).click();
         await page.getByRole("main").getByRole("alert").waitFor();
         await capture(page, `${prefix}-refused`);

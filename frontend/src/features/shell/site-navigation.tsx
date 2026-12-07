@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
 import { cn } from "cn";
 
 import type { SignedInUser } from "@/features/shell/signed-in-user";
@@ -110,6 +111,7 @@ function AccountMenu({
   user: SignedInUser;
 }) {
   const router = useRouter();
+  const [signOutFailed, setSignOutFailed] = useState(false);
   const destinations = accountDestinations.filter(
     ({ adminOnly }) => !adminOnly || user.role === "admin",
   );
@@ -117,10 +119,17 @@ function AccountMenu({
     isCurrent(href, pathname),
   );
 
+  // On a shared computer, believing you signed out when you did not is the
+  // failure that matters: say so, and stay where you are.
   async function signOut() {
-    // Whatever the answer, the Login page is the right place to go next: it
-    // sends a person who is somehow still signed in straight back.
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    setSignOutFailed(false);
+    const response = await fetch("/api/auth/logout", { method: "POST" }).catch(
+      () => null,
+    );
+    if (!response?.ok) {
+      setSignOutFailed(true);
+      return;
+    }
     router.replace("/login");
     router.refresh();
   }
@@ -130,48 +139,62 @@ function AccountMenu({
   // On an account page the trigger is marked current ("true": it is the
   // section, not the page), since the items that say so are hidden when closed.
   return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger
-        aria-current={onAccountPage ? "true" : undefined}
-        className={cn(
-          itemClassName,
-          "data-[state=open]:bg-accent data-[state=open]:text-foreground",
-          onAccountPage && currentItemClassName,
-        )}
-      >
-        <CircleUserIcon aria-hidden="true" />
-        Account
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="end" className="min-w-48">
-        <DropdownMenuLabel className="font-normal text-muted-foreground">
-          Signed in as{" "}
-          <span className="font-medium text-foreground">{user.username}</span>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {destinations.map(({ href, label, icon: Icon }) => {
-          const current = isCurrent(href, pathname);
-          return (
-            <DropdownMenuItem
-              key={href}
-              asChild
-              className={cn("min-h-11 md:min-h-9", current && "font-semibold")}
-            >
-              <Link href={href} aria-current={current ? "page" : undefined}>
-                <Icon aria-hidden="true" />
-                {label}
-              </Link>
-            </DropdownMenuItem>
-          );
-        })}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          className="min-h-11 md:min-h-9"
-          onSelect={() => void signOut()}
+    <>
+      {signOutFailed && (
+        <p
+          role="alert"
+          className="fixed inset-x-0 top-0 z-50 border-b border-destructive bg-background px-4 py-3 text-sm font-medium text-destructive"
         >
-          <LogOutIcon aria-hidden="true" />
-          Sign out
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          You are still signed in: signing out did not work. Check your
+          connection and try again.
+        </p>
+      )}
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger
+          aria-current={onAccountPage ? "true" : undefined}
+          className={cn(
+            itemClassName,
+            "data-[state=open]:bg-accent data-[state=open]:text-foreground",
+            onAccountPage && currentItemClassName,
+          )}
+        >
+          <CircleUserIcon aria-hidden="true" />
+          Account
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" align="end" className="min-w-48">
+          <DropdownMenuLabel className="font-normal text-muted-foreground">
+            Signed in as{" "}
+            <span className="font-medium text-foreground">{user.username}</span>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {destinations.map(({ href, label, icon: Icon }) => {
+            const current = isCurrent(href, pathname);
+            return (
+              <DropdownMenuItem
+                key={href}
+                asChild
+                className={cn(
+                  "min-h-11 md:min-h-9",
+                  current && "font-semibold",
+                )}
+              >
+                <Link href={href} aria-current={current ? "page" : undefined}>
+                  <Icon aria-hidden="true" />
+                  {label}
+                </Link>
+              </DropdownMenuItem>
+            );
+          })}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="min-h-11 md:min-h-9"
+            onSelect={() => void signOut()}
+          >
+            <LogOutIcon aria-hidden="true" />
+            Sign out
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   );
 }

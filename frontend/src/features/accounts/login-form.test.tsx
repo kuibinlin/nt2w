@@ -84,6 +84,61 @@ describe("LoginForm", () => {
       "The username or password is incorrect.",
     );
     expect(router.replace).not.toHaveBeenCalled();
+    // The username stays; the password is cleared, ready to type again.
+    expect(screen.getByLabelText<HTMLInputElement>("Username").value).toBe(
+      "owner",
+    );
+    const password = screen.getByLabelText<HTMLInputElement>("Password");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(password);
+    });
+    expect(password.value).toBe("");
+  });
+
+  it("says an account is not active in the API's words", async () => {
+    fetchMock.mockResolvedValue(
+      problem(403, {
+        code: "account_not_active",
+        detail: "This account is not active. Ask an administrator.",
+      }),
+    );
+    render(<LoginForm next="/" />);
+
+    fillIn("owner", "correct horse battery staple");
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "This account is not active. Ask an administrator.",
+    );
+  });
+
+  it("shows that it is signing in, and cannot be sent twice meanwhile", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    fetchMock.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    render(<LoginForm next="/" />);
+
+    fillIn("owner", "correct horse battery staple");
+
+    const button = await screen.findByRole("button", { name: "Signing in…" });
+    expect(button.hasAttribute("disabled")).toBe(true);
+    answer(new Response(null, { status: 204 }));
+    await waitFor(() => {
+      expect(router.replace).toHaveBeenCalledWith("/");
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("can show the password while it is typed", () => {
+    render(<LoginForm next="/" />);
+    const toggle = screen.getByRole("button", { name: "Show password" });
+
+    fireEvent.click(toggle);
+
+    expect(screen.getByLabelText("Password").getAttribute("type")).toBe("text");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
   });
 
   it("says how long to wait after too many attempts", async () => {

@@ -19,12 +19,14 @@ export default async function LoginPage({
   return (
     <main
       id="content"
-      className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-4 py-12"
+      className="mx-auto w-full max-w-sm px-4 pt-12 pb-12 md:pt-24"
     >
       <p className="text-base font-semibold tracking-tight">N2Watch</p>
       <h1 className="mt-6 text-2xl font-semibold tracking-tight">Sign in</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        An administrator gives you your username and password.
+        {nextPath === "/"
+          ? "An administrator gives you your username and password."
+          : "Sign in to see the page you opened. An administrator gives you your username and password."}
       </p>
       <div className="mt-8">
         <LoginForm next={nextPath} />
