@@ -29,7 +29,7 @@ The initial deployment targets a self-hosted production service for 10–100 use
 | Notifications | Telegram, Google Chat, Slack through native HTTPS adapters on httpx (ADR-0012) | Destinations confirmed; adapters decided under delegation, to be confirmed |
 | Tests | Pytest and frontend tests; Vitest/Testing Library/Playwright recommended | Confirmed testing requirement |
 | Logs | Configurable structured application logs | Confirmed |
-| Timezone | Asia/Singapore default, configurable per user | Recommended |
+| Timezone | Asia/Singapore default (`N2WATCH_DEFAULT_TIMEZONE`), configurable per user on the Settings page (WI-021) | Built under delegation, to be confirmed |
 
 Use latest compatible stable releases at implementation time; pin exact dependency and container versions, including model revisions. Do not use floating production image tags. Recommendations in this document are proposed design defaults, not claims of explicit owner approval or validated performance.
 
@@ -205,7 +205,7 @@ Trim surrounding query whitespace. Empty query must not trigger a full library s
 - Show highlighted matching snippets and timestamps; multiple occurrences within a segment may be displayed together, while occurrences across segments include sufficient context.
 - Sort video groups newest publication first; sort occurrences chronologically. Use deterministic tie-breakers and server-side pagination.
 - Filter by subscribed channel and publication date range. Display times in the user's timezone.
-- For each transcript result, provide a clickable timestamp and a direct YouTube link that starts three seconds before the matching segment begins, clamped to zero. Proposed: user-configurable lead-in, default 3 seconds.
+- For each transcript result, provide a clickable timestamp and a direct YouTube link that starts three seconds before the matching segment begins, clamped to zero. The lead-in is the user's own, 0 to 30 seconds, default 3 (WI-021, under the owner's delegation; to be confirmed).
 - Highlight text safely in the UI; escape untrusted transcript text and never inject raw HTML.
 
 ### FR-14 — Timestamp URL generation
@@ -287,7 +287,7 @@ This schema is a developer starting point, not final migration DDL. PostgreSQL i
 
 | Entity | Principal fields | Constraints / notes |
 |---|---|---|
-| users | id UUID, username, email, display_name, password_hash, role, status, email_verified_at (nullable), timezone, preferences, created_at, updated_at, last_login_at | Case-insensitive unique username/email; private |
+| users | id UUID, username, email, display_name, password_hash, role, status, email_verified_at (nullable), timezone, preferences, created_at, updated_at, last_login_at | Case-insensitive unique username/email; private. `timezone` is an IANA name the server's tz database knows, null until the user chooses one (the operator's default applies); the preferences so far are one column, `lead_in_seconds` (0 to 30, default 3; WI-021) |
 | sessions | id, user_id, token_hash, expires_at, revoked_at | Store hashed opaque token; revoke on suspension/password reset |
 | outbox_events | job_id, available_at, published_at | One row per job, written with it; the job ID is the event key and the whole message. Re-armed (published_at cleared) for a retry, a reclaimed lease or a replay after broker loss (ADR-0005) |
 | audit_events | id, actor_user_id, action, target_id, created_at, metadata | Redacted administrative/security events |
@@ -368,7 +368,8 @@ Logical components share a Python package where appropriate. Deploy Next.js web,
 |---|---|
 | POST /api/v1/auth/login | Authenticate |
 | POST /api/v1/auth/logout | End session |
-| GET /api/v1/me | Current user/preferences |
+| GET /api/v1/me | Current user, with their time zone |
+| GET, PUT /api/v1/preferences | The user's own settings (time zone, lead-in); PUT replaces them (WI-021) |
 | GET, POST /api/v1/subscriptions | List/create subscriptions |
 | PATCH, DELETE /api/v1/subscriptions/{id} | Enable, disable or remove own subscription |
 | POST /api/v1/sync-requests | Start manual date/range/channel sync; return 202 and the request ID with its runs (WI-019) |
@@ -881,6 +882,8 @@ Dongle's pipeline tests run without models, YouTube or a database, using fake mo
 | Tests | `backend/tests/unit/pipeline/`, `backend/tests/unit/worker/` |
 
 ## 20. Revision history and unresolved approvals
+
+- v0.5, revised 2026-12-08 (WI-021): Users choose their own time zone and playback lead-in on the Settings page. Section 2's time zone row, FR-13's proposed lead-in (now 0 to 30 seconds, default 3), section 10's `users` (a null `timezone` means the operator's default; the preferences are a `lead_in_seconds` column) and section 11's routes (`/preferences`; `/me` gives the time zone) record what was built under the owner's delegation. No requirement changes.
 
 - v0.5, revised 2026-12-08 (WI-019): OD-06 decided under the owner's delegation (ADR-0015): the scheduler is a tick under a PostgreSQL advisory lock, not APScheduler (sections 2, 16, 17.1, 17.4 and 18). Section 10's `schedules` holds check times or an interval, one row per user; a new `sync_requests` groups the runs of one initial sync, scheduled check or manual request, and `sync_history` gains the request, its job and the shortened-window flag. Section 11's illustrative routes become `/schedule` and `/sync-requests`, as built; the manual request names one subscription or none (all), as FR-06 says, and carries no notification switch until notifications are built. A schedule holds several daily times or one interval, which FR-05's "one or more check times or intervals" allows. No requirement changes.
 - v0.5, revised 2026-12-08 (WI-016): OD-21 decided under the owner's delegation (ADR-0012): notifications are sent through native HTTPS adapters on httpx, not Apprise (sections 2, 17.7 and 18). Section 10's `notification_settings` becomes `notification_destinations`, with a name, a credential hint and a creation time, as built. No requirement changes.
