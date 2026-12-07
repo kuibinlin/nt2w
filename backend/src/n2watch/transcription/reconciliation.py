@@ -47,7 +47,8 @@ def reconcile(text: str, tokens: Sequence[TimedToken]) -> Iterator[Piece]:
 
     Raises:
         AlignmentError: tokens are left over, the text has speech no token covers,
-            or a token's characters differ from the text's.
+            or a token's characters differ from the text's. The message gives
+            positions, never transcript text, so that it can be logged (spec §17.8).
     """
     position = 0
     for index, token in enumerate(tokens):
@@ -58,19 +59,19 @@ def reconcile(text: str, tokens: Sequence[TimedToken]) -> Iterator[Piece]:
             yield text[position]
             position += 1
         if position == len(text):
-            leftover = "".join(t.text for t in tokens[index:])
-            raise AlignmentError(f"Tokens left over after the text ended: {leftover!r}")
-        end = _end_of_span(text, position, spoken, token)
+            raise AlignmentError(
+                f"{len(tokens) - index} of {len(tokens)} tokens left over after the text ended"
+            )
+        end = _end_of_span(text, position, spoken, index)
         yield from _split_at_unspoken(token, text[position:end])
         position = end
 
-    rest = text[position:]
-    if any(is_spoken(char) for char in rest):
-        raise AlignmentError(f"Text has more speech than tokens at {rest[:20]!r}")
-    yield from rest
+    if any(is_spoken(char) for char in text[position:]):
+        raise AlignmentError(f"Text has more speech than tokens from character {position}")
+    yield from text[position:]
 
 
-def _end_of_span(text: str, start: int, spoken: list[str], token: TimedToken) -> int:
+def _end_of_span(text: str, start: int, spoken: list[str], token_index: int) -> int:
     """Where the stretch of text from start that holds the token's spoken characters ends."""
     position = start
     for char in spoken:
@@ -78,7 +79,7 @@ def _end_of_span(text: str, start: int, spoken: list[str], token: TimedToken) ->
             position += 1
         if position == len(text) or text[position].casefold() != char.casefold():
             raise AlignmentError(
-                f"Token {token.text!r} does not match the text at {text[start : start + 10]!r}"
+                f"Token {token_index} does not match the text at character {position}"
             )
         position += 1
     return position

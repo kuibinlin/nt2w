@@ -37,18 +37,18 @@ def build_segments(text: str, tokens: Sequence[TimedToken]) -> list[Segment]:
             impossible (a negative start, an end before its start, or a segment
             starting before the one ahead of it).
     """
-    segments = group_into_segments(reconcile(text, tokens))
+    segments = _group_into_segments(reconcile(text, tokens))
     _check_order(segments)
     return segments
 
 
-def group_into_segments(pieces: Iterable[Piece]) -> list[Segment]:
+def _group_into_segments(pieces: Iterable[Piece]) -> list[Segment]:
     """Cut reconciled pieces into segments, ending each at a sentence-ending mark.
 
     Opening brackets, opening quotes and symbols such as $ belong to the segment
     that follows; other punctuation after an ending mark (the ” in 。”) belongs to
     the segment just closed. Whitespace between segments is dropped. Every other
-    character is kept somewhere, so no written text is lost.
+    character is kept somewhere, and in order, so no written text is lost.
     """
     segments: list[Segment] = []
     text_parts: list[str] = []
@@ -58,7 +58,13 @@ def group_into_segments(pieces: Iterable[Piece]) -> list[Segment]:
         if isinstance(piece, TimedToken):
             text_parts.append(piece.text)
             tokens.append(piece)
-        elif text_parts or not segments or _opens_what_follows(piece):
+            continue
+
+        # An unspoken character joins the next segment once that segment has
+        # begun, before the first segment (leading punctuation), or when it
+        # opens what follows. Otherwise it closes the previous segment.
+        joins_next_segment = bool(text_parts) or not segments or _opens_what_follows(piece)
+        if joins_next_segment:
             text_parts.append(piece)
             if tokens and piece in SEGMENT_ENDINGS:
                 segments.append(_make_segment(text_parts, tokens))

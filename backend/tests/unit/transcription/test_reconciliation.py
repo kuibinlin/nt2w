@@ -76,3 +76,18 @@ def test_ac30_tokens_that_do_not_match_the_text_raise_alignment_error(
 
     with pytest.raises(AlignmentError, match=message):
         list(reconcile(text, tokens))
+
+
+@pytest.mark.parametrize(
+    ("text", "units"),
+    [("秘密的话吗。", ["秘", "密"]), ("秘密。", ["秘", "密", "话"]), ("秘密。", ["秘", "话"])],
+    ids=["missing-token", "extra-token", "different-character"],
+)
+def test_ac30_the_error_gives_positions_not_transcript_text(text: str, units: list[str]) -> None:
+    """AC-30: the error is recorded, so it must not carry transcript text into logs (spec §17.8)."""
+    tokens = [TimedToken(unit, index * 200, (index + 1) * 200) for index, unit in enumerate(units)]
+
+    with pytest.raises(AlignmentError) as raised:
+        list(reconcile(text, tokens))
+
+    assert not set("秘密的话吗") & set(str(raised.value))

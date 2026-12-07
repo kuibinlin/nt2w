@@ -76,7 +76,7 @@ def test_ac26_prefers_a_pause_between_sentences_to_a_gap_between_words() -> None
 def test_ac26_a_pause_long_before_the_limit_is_not_used() -> None:
     """AC-26: only the last 10 seconds before the limit are searched, so chunks stay long."""
     samples = noise(50)
-    quiet(samples, 10, 11)
+    quiet(samples, 16, 17)  # within half the limit, but more than 10 seconds before it
 
     chunks = split_at_quiet_points(samples, max_chunk_ms=30_000)
 

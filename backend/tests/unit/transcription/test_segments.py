@@ -102,9 +102,17 @@ def test_c1_segment_time_spans_its_first_to_last_token_in_integer_milliseconds()
 
     assert (first.start_ms, first.end_ms) == (0, 400)
     assert (second.start_ms, second.end_ms) == (400, 800)
-    assert all(
-        type(ms) is int for segment in (first, second) for ms in (segment.start_ms, segment.end_ms)
-    )
+
+
+def test_c1_time_shared_around_a_symbol_stays_in_whole_milliseconds() -> None:
+    """C1: a segment boundary inside a token split at a symbol is still a whole millisecond."""
+    tokens = [TimedToken("等", 0, 200), TimedToken("34", 200, 501), TimedToken("个", 501, 700)]
+
+    first, second = build_segments("等3。4个。", tokens)
+
+    times = [ms for s in (first, second) for t in s.tokens for ms in (t.start_ms, t.end_ms)]
+    assert all(type(ms) is int for ms in times + [first.end_ms, second.start_ms])
+    assert first.end_ms == second.start_ms == 350
 
 
 def test_segment_keeps_the_timing_of_each_token() -> None:
@@ -181,6 +189,8 @@ def test_ac25_symbols_between_tokens_are_kept_as_text() -> None:
         ("你好。“", ["你", "好"], ["你好。“"]),
         ("你好。再见。（", ["你", "好", "再", "见"], ["你好。", "再见。（"]),
         ("Hi! ( yes )", ["Hi", "yes"], ["Hi!", "( yes )"]),
+        ("你好。（）再见。", ["你", "好", "再", "见"], ["你好。", "（）再见。"]),
+        ("你好。（）", ["你", "好"], ["你好。（）"]),
     ],
     ids=[
         "leading-ellipsis",
@@ -188,6 +198,8 @@ def test_ac25_symbols_between_tokens_are_kept_as_text() -> None:
         "trailing-opening-quote",
         "trailing-opening-bracket",
         "space-after-an-opening-bracket",
+        "brackets-between-segments",
+        "brackets-after-the-last-segment",
     ],
 )
 def test_c2_punctuation_and_spaces_dongle_dropped_are_kept(
