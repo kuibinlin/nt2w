@@ -4,8 +4,8 @@
 #   scripts/browser-test.sh               the browser tests in frontend/e2e/, axe included
 #   scripts/browser-test.sh screenshots   screenshots into frontend/screenshots/
 #
-# Starts a stack of its own from the working tree (compose project
-# n2watch-browser-test, its own volumes, a throwaway database password), makes
+# Starts a stack of its own from the working tree (its own compose project,
+# volumes and network, a throwaway database password), makes
 # a made-up administrator in it, and runs Playwright from its official image on
 # the stack's network, with frontend/ mounted. No browser is installed on the
 # host, and a running development stack is left alone. Needs `make install`
@@ -26,8 +26,10 @@ esac
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
-export COMPOSE_PROJECT_NAME=n2watch-browser-test
-export N2WATCH_PORT=3902
+# Unique to this run, so that two runs (two worktrees, say) never share a stack.
+export COMPOSE_PROJECT_NAME="n2watch-browser-test-$$"
+# Playwright reaches the stack over its network; the host port is any free one.
+export N2WATCH_PORT=0
 export N2WATCH_POSTGRES_PASSWORD
 N2WATCH_POSTGRES_PASSWORD=$(openssl rand -hex 24)
 # Playwright reaches the frontend over plain HTTP, at http://frontend:3000.

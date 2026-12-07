@@ -1,7 +1,10 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 
-import { PAGE_PATH_HEADER } from "@/features/accounts/sign-in-path";
+import {
+  PAGE_PATH_HEADER,
+  SESSION_COOKIE,
+} from "@/features/accounts/sign-in-path";
 
 import { apiAddressFor, proxy } from "./proxy";
 
@@ -37,9 +40,30 @@ describe("apiAddressFor", () => {
 });
 
 describe("proxy", () => {
+  it("sends a page asked for without a session cookie to the Login page", () => {
+    const request = new NextRequest("http://127.0.0.1:3000/videos/abc?t=42");
+
+    const location = new URL(proxy(request).headers.get("location") ?? "");
+
+    // Next.js writes 127.0.0.1 as localhost here, and makes the address
+    // relative to the request before it reaches the browser.
+    expect(`${location.pathname}${location.search}`).toBe(
+      "/login?next=%2Fvideos%2Fabc%3Ft%3D42",
+    );
+  });
+
+  it("lets the Login page through without a session cookie", () => {
+    const request = new NextRequest("http://127.0.0.1:3000/login?next=%2F");
+
+    expect(proxy(request).headers.get("location")).toBeNull();
+  });
+
   it("tells a page which address was asked for, replacing any value the browser sent", () => {
     const request = new NextRequest("http://127.0.0.1:3000/videos/abc?t=42", {
-      headers: { [PAGE_PATH_HEADER]: "//evil.example" },
+      headers: {
+        [PAGE_PATH_HEADER]: "//evil.example",
+        cookie: `${SESSION_COOKIE}=any`,
+      },
     });
 
     const response = proxy(request);

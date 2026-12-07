@@ -22,8 +22,15 @@ describe("safeNextPath", () => {
     "/\\evil.example/",
     "/videos\n/x",
     "/\tfoo",
+    "/..//evil.example",
+    "/.//evil.example",
+    "/%2e%2e//evil.example",
   ])("sends %j to the feed instead", (next) => {
     expect(safeNextPath(next)).toBe("/");
+  });
+
+  it("keeps an encoded backslash as part of a path on this site", () => {
+    expect(safeNextPath("/%5Cevil.example")).toBe("/%5Cevil.example");
   });
 });
 

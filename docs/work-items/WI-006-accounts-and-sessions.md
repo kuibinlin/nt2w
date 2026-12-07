@@ -1,6 +1,6 @@
 # WI-006: An administrator created at installation signs in and out, and only an active account with a valid session reaches the API
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M1
 - **Requirements:** FR-01 (accounts, passwords, account states), §17.2 (sessions, CSRF, rate limits, enumeration)
 - **Spec sections:** §3, §10 (users, sessions), §11 (Login page, auth routes), §12 (security), §17.2
@@ -70,20 +70,22 @@ Risky work item: these tests were written before the code they test.
 
 ## Progress
 
-2026-12-08: steps 1 to 5 built, reviewed (change and security) and fixed; the backend is done. Next: step 6, the Login page and sign-out, once WI-004's page shell is merged into `m1-integration`; then C12 by hand with screenshots, and `/ux-review`.
+2026-12-08: steps 1 to 5 built, reviewed (change and security) and fixed; the backend is done.
+
+2026-12-08: step 6 built on `m1-integration` (WI-004's shell merged in): the Login page, the signed-in layout, the proxy's redirect without a session cookie, sign-out in the account menu. Reviewed (change, UX, security) and fixed. Ready for the owner.
 
 ## Done checklist
 
-- [ ] Every criterion has a passing test or a dated manual check
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] Pages were looked at: screenshots at phone and desktop widths
-- [ ] Dependencies added are pinned and recorded
-- [ ] No secret, credential or transcript text in logs, fixtures or commits
-- [ ] The schema change is in `0001_initial` and builds from empty
-- [ ] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done (`change-reviewer` and `security-reviewer`); findings handled
-- [ ] What was not verified is stated
+- [x] Every criterion has a passing test or a dated manual check
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [x] Pages were looked at: screenshots at phone and desktop widths
+- [x] Dependencies added are pinned and recorded
+- [x] No secret, credential or transcript text in logs, fixtures or commits
+- [x] The schema change is in `0001_initial` and builds from empty
+- [x] Specification, ADRs, open decisions and code agree
+- [x] Independent review done (`change-reviewer` and `security-reviewer`); findings handled
+- [x] What was not verified is stated
 
 ## Evidence
 
@@ -122,7 +124,34 @@ Risky work item: these tests were written before the code they test.
 - **Anyone can keep a known username refused** (accepted, low): a per-username limit lets a stranger delay the real owner for one window at a time. The alternative, a softer limit for a browser that held a session, adds state for a case the deployment (10 to 100 known people) makes unlikely. Recorded against OD-24, which sets per-client limits.
 - Noted: two `create_admin` runs at once are not tested; the table lock is PostgreSQL's own guarantee.
 
+### Step 6: the Login page and sign-out
+
+2026-12-08, same machine.
+
+- `make check` after the last change: Ruff "All checks passed!"; pytest "167 passed" (WI-003 to WI-007 merged in); Vitest "50 passed"; ESLint, `tsc` and API types clean.
+- `make browser-test`: "42 passed, 3 skipped" (the skips are width-specific shell tests on the other width). `make screenshots`: "17 passed".
+- C12: proved in a real stack by `e2e/login.spec.ts` at phone and desktop widths, which replaces the planned manual check: a signed-out visit to `/search?q=hello` lands on `/login?next=…` and returns there after sign-in; wrong details get one message that names neither field; sign-out returns to the Login page, and the old cookie, put back, no longer works (the session is revoked, not only the cookie cleared); a failed sign-out says so and stays on the page; `next=//evil.example/` lands on the feed. Screenshots `frontend/screenshots/login-{phone,desktop}-{light,dark}[-refused].png`, looked at 2026-12-08: top-aligned, the refusal shown below the button, the password cleared and focused, the username kept.
+- Unit tests: `src/features/accounts/login-form.test.tsx` (both fields asked for, success and return, refusal, account not active, too many attempts, server failure with a reference, unreachable, submitting state, show password); `sign-in-path.test.ts` (open-redirect cases including `/..//evil.example` and `/%2e%2e//evil.example`); `src/proxy.test.ts` (redirect without a cookie, the Login page let through, the path header replaced).
+- axe passes on the Login page, with and without the error, in both themes and widths (`e2e/accessibility.spec.ts`).
+
+Reviews of step 6, 2026-12-08: `change-reviewer`, `ux-reviewer`, `security-reviewer` (three low findings, nothing higher). Handled:
+
+- **A failed sign-out was swallowed** (security and change; real): on a shared computer the person would walk away signed in. It now says so and stays (`a failed sign-out says so and stays on the page`).
+- **A browser navigation did not re-check the session** (change; real): client navigations do not render the layout again. The proxy now sends any page without a session cookie to the Login page; the layout still checks the session with the API.
+- **The layout's comment presented it as the access check** (security; real): Next.js can render a page without its layout. The comment now says the API decides, page by page.
+- **`safeNextPath` relied on Next.js to collapse `/..//host`** (security; defence in depth): the path is now resolved as a browser would, and anything leaving the site goes to the feed.
+- **Errors in the layout or the Login page had no error page** (change; real): a root `app/error.tsx`.
+- **The form's wire types were written by hand** (change): they come from the generated schema.
+- **Untested states** (change): account not active, submitting.
+- **Two browser-test runs shared one project and port** (change): each run has its own project and a free port.
+- **Form usability** (UX): `enterkeyhint`, autocorrect off, the password cleared and focused after a refusal, a show-password control, the message below the button so the fields do not move, the page top-aligned, a subtitle when a page is waiting.
+- Not done: telling the person how many attempts remain (UX). It would tell a stranger the limit; the 429 message already says how long to wait.
+- Not done: refusing a `Host` that is not the deployment's own (security, low; DNS rebinding on a LAN could let an anonymous outsider trip the sign-in limit through a visitor's browser). It needs a public-address setting, which the deployment guide (M6) and notification links (FR-14) will need anyway. Follow-up below.
+- Not tested here: that a regular user does not see Admin in the menu; WI-010 adds regular users and the test.
+
 ## Follow-ups
+
+- Security hardening with the public-address setting (M5 or M6): refuse requests whose `Host` is not the configured one (DNS rebinding), and add `frame-ancestors 'none'`. The back-forward cache can show a signed-in page after sign-out until it is reloaded.
 
 - OD-24 (M6): per-client and global sign-in limits; the per-username limit lets a stranger delay a known user's sign-in for a window at a time.
 - `make install` writes `N2WATCH_SESSION_COOKIE_SECURE=false` for this machine; the deployment guide (M6 slice 7) must say to set it true behind HTTPS.

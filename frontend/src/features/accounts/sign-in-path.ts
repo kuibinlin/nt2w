@@ -6,18 +6,29 @@
 /** Set by the proxy on every page request: the path and query the browser asked for. */
 export const PAGE_PATH_HEADER = "x-n2watch-path";
 
+/** The cookie the API sets at sign-in (backend: accounts/sessions.py). */
+export const SESSION_COOKIE = "n2watch_session";
+
+// Only for resolving a path; never contacted.
+const THIS_SITE = "http://n2watch.invalid";
+
 /**
  * The page to return to after signing in: a path on this site, or the feed.
  *
- * Anything else ("//evil.example", "https://…", "/\evil.example", control
- * characters) would let a crafted link send a person to another site just
- * after they trusted it with their password.
+ * Anything else ("//evil.example", "https://…", "/\\evil.example",
+ * "/..//evil.example", control characters) would let a crafted link send a
+ * person to another site just after they trusted it with their password. The
+ * path is resolved here, as a browser would, so that no later step can turn
+ * what is returned into another site's address.
  */
 export function safeNextPath(next: string | null | undefined): string {
   if (!next?.startsWith("/")) return "/";
-  if (next.startsWith("//") || next.startsWith("/\\")) return "/";
   if (/[\u0000-\u001f\u007f]/.test(next)) return "/";
-  return next;
+  const resolved = new URL(next, THIS_SITE);
+  if (resolved.origin !== THIS_SITE || resolved.pathname.startsWith("//")) {
+    return "/";
+  }
+  return `${resolved.pathname}${resolved.search}${resolved.hash}`;
 }
 
 export function signInPathFor(next: string): string {
