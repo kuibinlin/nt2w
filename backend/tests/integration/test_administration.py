@@ -487,10 +487,12 @@ def test_a_reset_password_must_be_changed_too(
     ]
     alice = session_of(client, "alice", temporary_password)
 
-    response = client.get("/admin/accounts", headers=holding(alice))
+    administration = client.get("/admin/accounts", headers=holding(alice))
+    own_data = client.get("/subscriptions", headers=holding(alice))
 
-    assert response.status_code == HTTPStatus.FORBIDDEN
-    assert response.json()["code"] == "password_change_required"
+    for response in (administration, own_data):
+        assert response.status_code == HTTPStatus.FORBIDDEN
+        assert response.json()["code"] == "password_change_required"
     assert client.post("/auth/logout", headers=holding(alice)).status_code == (
         HTTPStatus.NO_CONTENT
     )
