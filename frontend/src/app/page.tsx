@@ -30,10 +30,10 @@ export default function HomePage() {
         <h2 id="reading-sample" className="text-lg font-semibold">
           How summaries will read
         </h2>
-        <p className="text-muted-foreground mt-1 text-sm">
+        <p className="mt-1 text-sm text-muted-foreground">
           A sample in English and Chinese, until the feed arrives.
         </p>
-        <div className="text-reading mt-4 space-y-4">
+        <div className="mt-4 text-reading space-y-4">
           <p lang="en">
             Singapore has invested heavily in artificial intelligence over the
             past decade. The speaker argues that the next gains will come less
