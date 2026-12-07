@@ -61,7 +61,7 @@ class DestinationResponse(BaseModel):
 
     @classmethod
     def of(
-        cls, destination: NotificationDestination, last_delivery: LastDelivery | None = None
+        cls, destination: NotificationDestination, last_delivery: LastDelivery | None
     ) -> DestinationResponse:
         return cls(
             id=destination.id,

@@ -470,10 +470,9 @@ def upgrade() -> None:
         ),
     )
     op.create_index(
-        "ix_notification_deliveries_destination_outcome",
+        "ix_notification_deliveries_destination_latest",
         "notification_deliveries",
         ["destination_id", "updated_at"],
-        postgresql_where=sa.text("status IN ('sent', 'failed')"),
     )
 
     # search (WI-020) compares lower(normalize(text, NFC)) and maps offsets in

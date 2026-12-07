@@ -11,13 +11,15 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 import httpx2
 import structlog
-from sqlalchemy import delete, select, true, tuple_
+from sqlalchemy import Select, SQLColumnExpression, and_, case, delete, or_, select, true, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from n2watch.core.pagination import ListPosition
+from n2watch.jobs.tables import JobStatus, ProcessingJob
 from n2watch.notifications.credentials import CredentialCipher, UnreadableCredentials
 from n2watch.notifications.notifier import (
     InvalidDestination,
@@ -83,30 +85,56 @@ class LastDelivery:
     """Why it was not sent; None when it was."""
 
 
-async def list_destinations(
-    session: AsyncSession, user_id: uuid.UUID, limit: int, after: ListPosition | None
-) -> list[tuple[NotificationDestination, LastDelivery | None]]:
-    """The user's destinations, newest first, starting after a position in that order, each with its last delivery.
+STOPPED_UNSURE = (
+    "Something unexpected stopped it partway; if it was already being sent, it may have arrived "
+    "after all."
+)
 
-    Deliveries skipped before sending, and those still on their way, are not
-    a destination's outcome and are passed over.
+
+def _latest_outcome(destination_id: SQLColumnExpression[uuid.UUID] | uuid.UUID) -> Select[Any]:
+    """The destination's latest delivery that was sent or will not be sent: its status, time and reason.
+
+    Deliveries skipped before sending, and those still on their way, are passed
+    over. One whose job failed while it was still pending or sending (its
+    worker stopped on the last attempt, say) will not be sent, though nothing
+    marked it so: it counts as not sent, with `STOPPED_UNSURE`.
     """
-    last = (
+    finished = NotificationDelivery.status.in_([DeliveryStatus.SENT, DeliveryStatus.FAILED])
+    job_gave_up = and_(
+        NotificationDelivery.status.in_([DeliveryStatus.PENDING, DeliveryStatus.SENDING]),
+        ProcessingJob.status == JobStatus.FAILED,
+    )
+    return (
         select(
             NotificationDelivery.status,
             NotificationDelivery.updated_at,
-            NotificationDelivery.last_error,
+            case((job_gave_up, STOPPED_UNSURE), else_=NotificationDelivery.last_error).label(
+                "reason"
+            ),
         )
-        .where(
-            NotificationDelivery.destination_id == NotificationDestination.id,
-            NotificationDelivery.status.in_([DeliveryStatus.SENT, DeliveryStatus.FAILED]),
-        )
+        .outerjoin(ProcessingJob, ProcessingJob.id == NotificationDelivery.job_id)
+        .where(NotificationDelivery.destination_id == destination_id, or_(finished, job_gave_up))
         .order_by(NotificationDelivery.updated_at.desc())
         .limit(1)
-        .lateral("last_delivery")
     )
+
+
+def _last_delivery(
+    status: DeliveryStatus | None, at: datetime, reason: str | None
+) -> LastDelivery | None:
+    if status is None:
+        return None
+    sent = status == DeliveryStatus.SENT
+    return LastDelivery(sent=sent, at=at, reason=None if sent else reason)
+
+
+async def list_destinations(
+    session: AsyncSession, user_id: uuid.UUID, limit: int, after: ListPosition | None
+) -> list[tuple[NotificationDestination, LastDelivery | None]]:
+    """The user's destinations, newest first, starting after a position in that order, each with its last delivery."""
+    last = _latest_outcome(NotificationDestination.id).lateral("last_delivery")
     statement = (
-        select(NotificationDestination, last.c.status, last.c.updated_at, last.c.last_error)
+        select(NotificationDestination, last.c.status, last.c.updated_at, last.c.reason)
         .outerjoin(last, true())
         .where(NotificationDestination.user_id == user_id)
         .order_by(NotificationDestination.created_at.desc(), NotificationDestination.id.desc())
@@ -120,18 +148,19 @@ async def list_destinations(
     async with session.begin():
         rows = (await session.execute(statement)).all()
     return [
-        (
-            row.NotificationDestination,
-            None
-            if row.status is None
-            else LastDelivery(
-                sent=row.status == DeliveryStatus.SENT,
-                at=row.updated_at,
-                reason=None if row.status == DeliveryStatus.SENT else row.last_error,
-            ),
-        )
+        (row.NotificationDestination, _last_delivery(row.status, row.updated_at, row.reason))
         for row in rows
     ]
+
+
+async def last_delivery(
+    session: AsyncSession, user_id: uuid.UUID, destination_id: uuid.UUID
+) -> LastDelivery | None:
+    """The latest outcome of the user's destination, as `list_destinations` gives it."""
+    statement = _latest_outcome(destination_id).where(NotificationDelivery.user_id == user_id)
+    async with session.begin():
+        row = (await session.execute(statement)).one_or_none()
+    return None if row is None else _last_delivery(row.status, row.updated_at, row.reason)
 
 
 async def update_destination(

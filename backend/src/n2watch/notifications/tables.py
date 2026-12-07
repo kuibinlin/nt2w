@@ -14,7 +14,7 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, UniqueConstraint, func, text, true
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, UniqueConstraint, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from n2watch.core.database import Base
@@ -77,13 +77,9 @@ class NotificationDelivery(Base):
     __tablename__ = "notification_deliveries"
     __table_args__ = (
         UniqueConstraint("user_id", "video_id", "destination_id"),
-        # Each destination's latest outcome, for the Notifications page.
-        Index(
-            "ix_notification_deliveries_destination_outcome",
-            "destination_id",
-            "updated_at",
-            postgresql_where=text("status IN ('sent', 'failed')"),
-        ),
+        # Each destination's latest outcome, for the Notifications page. Not
+        # partial: a delivery whose job failed unfinished counts too.
+        Index("ix_notification_deliveries_destination_latest", "destination_id", "updated_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
