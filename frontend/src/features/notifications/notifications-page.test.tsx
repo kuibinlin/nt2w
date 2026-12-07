@@ -429,7 +429,9 @@ describe("each destination's latest summary (WI-022 C8, UX-017)", () => {
 
     const item = itemWith(await textOf("Team"));
     expect(
-      within(item).getByText("Last summary sent Mon 7 Dec, 20:00."),
+      within(item).getByText(
+        "On: new summaries are sent here. Last one sent Mon 7 Dec, 20:00.",
+      ),
     ).toBeTruthy();
   });
 
@@ -458,6 +460,8 @@ describe("each destination's latest summary (WI-022 C8, UX-017)", () => {
     renderPage();
 
     const item = itemWith(await textOf("Team"));
-    expect(within(item).getByText("No summary sent here yet.")).toBeTruthy();
+    expect(
+      within(item).getByText("On: new summaries are sent here. None sent yet."),
+    ).toBeTruthy();
   });
 });

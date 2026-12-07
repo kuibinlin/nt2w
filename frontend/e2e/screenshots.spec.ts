@@ -46,13 +46,17 @@ const sampleSubscriptions = [
   sampleSubscription("5", "Morning Markets", true, "2026-12-07T12:46:00Z"),
 ];
 
-// Made-up destinations on each platform, one turned off, with a long name and a Chinese one.
+// Made-up destinations on each platform, one turned off, with a long name and
+// a Chinese one; the latest summary sent to one, refused by another (WI-022).
+type LastDelivery = { sent: boolean; at: string; reason: string | null };
+
 function sampleDestination(
   id: string,
   platform: "telegram" | "google_chat" | "slack",
   name: string,
   credentialHint: string,
   enabled = true,
+  lastDelivery: LastDelivery | null = null,
 ) {
   return {
     id: `00000000-0000-4000-8000-${id.padStart(12, "0")}`,
@@ -61,6 +65,7 @@ function sampleDestination(
     enabled,
     credential_hint: credentialHint,
     created_at: "2026-12-08T09:00:00Z",
+    last_delivery: lastDelivery,
   };
 }
 
@@ -71,13 +76,24 @@ const sampleDestinations = [
     "家庭群组",
     "Chat -1001234567890, bot token ending …x9Qa",
   ),
-  sampleDestination("2", "slack", "Work Slack", "Webhook ending …uvwx"),
+  sampleDestination("2", "slack", "Work Slack", "Webhook ending …uvwx", true, {
+    sent: true,
+    at: "2026-12-08T04:00:00Z",
+    reason: null,
+  }),
   sampleDestination(
     "3",
     "google_chat",
     "The research team's very long-named Google Chat space for video summaries",
     "Space AAAAexample1, webhook ending …789=",
     false,
+    {
+      sent: false,
+      at: "2026-12-07T12:05:00Z",
+      reason:
+        "Google Chat refused the message (HTTP 404): “Requested entity was not found.”. " +
+        "Check this destination in Google Chat, or remove it and add it again.",
+    },
   ),
 ];
 
@@ -334,6 +350,14 @@ for (const colourScheme of ["light", "dark"] as const) {
         .first();
       await firstDestination.waitFor();
       await capture(page, `${prefix}-list`);
+
+      // The latest summaries: one sent, one refused (WI-022, UX-017).
+      await page
+        .getByRole("main")
+        .getByRole("listitem")
+        .nth(2)
+        .scrollIntoViewIfNeeded();
+      await capture(page, `${prefix}-last-delivery`);
 
       await firstDestination
         .getByRole("button", { name: "Send test message" })

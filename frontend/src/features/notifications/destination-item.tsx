@@ -88,10 +88,11 @@ export function DestinationItem({
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
             {destination.enabled
-              ? "On: new summaries are sent here"
-              : "Off: nothing is sent here"}
+              ? "On: new summaries are sent here."
+              : "Off: nothing is sent here."}
+            <LastSent lastDelivery={destination.last_delivery} />
           </p>
-          <LastDelivery lastDelivery={destination.last_delivery} />
+          <LastFailure lastDelivery={destination.last_delivery} />
         </div>
         {/* Not `disabled` while busy: a disabled button drops the keyboard focus. */}
         <div className="flex shrink-0 flex-wrap gap-2">
@@ -157,31 +158,30 @@ export function DestinationItem({
 /**
  * What came of the latest summary sent here, so that a destination that stopped
  * working says so after a reload too (UX-017). Test messages are not counted.
+ * A success sits beside the destination's state; a failure gets its own line.
  */
-function LastDelivery({
+function LastSent({
   lastDelivery,
 }: {
   lastDelivery: Destination["last_delivery"];
 }) {
   const timeZone = useTimeZone();
-  if (lastDelivery === null) {
-    return (
-      <p className="mt-1 text-sm text-muted-foreground">
-        No summary sent here yet.
-      </p>
-    );
-  }
-  const when = formatMoment(lastDelivery.at, timeZone);
-  if (lastDelivery.sent) {
-    return (
-      <p className="mt-1 text-sm text-muted-foreground">
-        Last summary sent {when}.
-      </p>
-    );
-  }
+  if (lastDelivery === null) return " None sent yet.";
+  if (!lastDelivery.sent) return null;
+  return ` Last one sent ${formatMoment(lastDelivery.at, timeZone)}.`;
+}
+
+function LastFailure({
+  lastDelivery,
+}: {
+  lastDelivery: Destination["last_delivery"];
+}) {
+  const timeZone = useTimeZone();
+  if (lastDelivery === null || lastDelivery.sent) return null;
   return (
     <p className="mt-1 text-sm [overflow-wrap:anywhere] text-destructive">
-      The last summary, {when}, was not sent. {lastDelivery.reason}
+      The last summary, {formatMoment(lastDelivery.at, timeZone)}, was not sent.{" "}
+      {lastDelivery.reason}
     </p>
   );
 }
