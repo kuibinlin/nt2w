@@ -86,4 +86,16 @@ Port Dongle's `pipeline/download.py` and `youtube.py` (ID check and URL only) wi
 
 ## Evidence
 
+All on 2026-12-08, on macOS (Apple Silicon), CPython 3.15.2, FFmpeg 9.1 (Homebrew, already installed; nothing was installed for this item).
+
+- **Ported from** Dongle at commit `677bf600c384a80807bd0f58f6280b08ff56d186` (read only, through the `dongle-researcher` agent): `backend/src/dongle/pipeline/download.py` (options, the two yt-dlp calls, `check_supported`, `spoken_language`, `_reason`, the refusal wording, the progress hook) and the ID check and URL of `backend/src/dongle/youtube.py`; the job folder and `finally` clean-up of `worker/handlers/transcribe.py`. Tests from `tests/unit/pipeline/test_download.py` (the fake `YoutubeDL`, options, refusals, language, progress) and `tests/unit/worker/test_transcribe_handler.py` (own folder, deleted after success and failure). Not ported: link parsing (`VideoId.from_url`), the pre-queue `YouTubeVideoChecker`, `download_ranges`, `keep_audio`, metadata (title, channel). Every intended difference is under Approach.
+- **Tests that fail without the behaviour** (each change undone after the run, `__pycache__` cleared): no `finally` clean-up → 10 tests fail; `post_live` allowed → 1 fails; FFmpeg's `-protocol_whitelist file` removed → 1 fails; a leftover folder reused instead of replaced → 1 fails.
+- FFmpeg tests ran for real here (not skipped): `test_c4_any_audio_becomes_16_khz_mono_16_bit_wav`, the unreadable-file case and the five stage tests marked `needs_ffmpeg`.
+
 ## Follow-ups
+
+- **Worker image (needs the owner):** the image that runs the download stage needs the Debian `ffmpeg` package; the yt-dlp runtime (yt-dlp-ejs and Deno) already comes through `uv.lock`. Spec §19.10 suggests one Dockerfile with two targets. The backend image is not changed here, so the API image now carries Deno through the lockfile without using it.
+- **Wiring (M3 slice 4 or 7):** a worker calls `downloaded_audio` inside its job, in a thread (it blocks), passes the download settings in compose, maps `DownloadFailed.retryable` to retry or fail, records `reason` and `detail` on the job and shows `message_for_users`; calls `remove_abandoned_job_folders` at start-up. Settle the disagreement under Approach (one job for download and transcription, or a hand-over of audio between jobs).
+- **Live and upcoming videos (OD-09, M2 slice 3):** they are refused permanently here; discovery must offer a finished recording again once it is available, or the job key must allow a new job for it.
+- **One video ID check:** WI-009 (channels) parses links; when video pages arrive, link parsing and this ID check should live in one place.
+- **ADR number:** ADR-0006 may collide with an ADR from a parallel branch; renumber at merge if so.
