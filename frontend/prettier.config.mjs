@@ -8,6 +8,11 @@ import { fileURLToPath } from "node:url";
  */
 const prettierConfig = {
   plugins: [fileURLToPath(import.meta.resolve("prettier-plugin-tailwindcss"))],
+  // Where the design tokens are, so that classes such as bg-background sort
+  // like Tailwind's own. An absolute path, for the same reason as above.
+  tailwindStylesheet: fileURLToPath(
+    new URL("./src/app/globals.css", import.meta.url),
+  ),
 };
 
 export default prettierConfig;

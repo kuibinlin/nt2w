@@ -31,6 +31,11 @@ logger = structlog.stdlib.get_logger(__name__)
 class ProblemCode(StrEnum):
     NOT_FOUND = "not_found"
     METHOD_NOT_ALLOWED = "method_not_allowed"
+    NOT_AUTHENTICATED = "not_authenticated"
+    INVALID_CREDENTIALS = "invalid_credentials"
+    ACCOUNT_NOT_ACTIVE = "account_not_active"
+    TOO_MANY_ATTEMPTS = "too_many_attempts"
+    CROSS_SITE_REQUEST = "cross_site_request"
     BAD_REQUEST = "bad_request"
     VALIDATION_FAILED = "validation_failed"
     INTERNAL_ERROR = "internal_error"
@@ -59,11 +64,18 @@ class ProblemError(Exception):
     raise errors in the domain's terms, and the route turns those into problems.
     """
 
-    def __init__(self, status: HTTPStatus, code: ProblemCode, detail: str) -> None:
+    def __init__(
+        self,
+        status: HTTPStatus,
+        code: ProblemCode,
+        detail: str,
+        headers: Mapping[str, str] | None = None,
+    ) -> None:
         super().__init__(detail)
         self.status = status
         self.code = code
         self.detail = detail
+        self.headers = headers
 
 
 def problem_response(
@@ -105,7 +117,7 @@ def install_problem_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(ProblemError)
     async def from_problem_error(_: Request, error: ProblemError) -> JSONResponse:
-        return problem_response(error.status, error.code, error.detail)
+        return problem_response(error.status, error.code, error.detail, headers=error.headers)
 
     @app.exception_handler(HTTPException)
     async def from_http_exception(_: Request, error: HTTPException) -> JSONResponse:

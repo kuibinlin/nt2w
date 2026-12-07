@@ -1,0 +1,64 @@
+#!/bin/sh
+# Browser tests and screenshots of the pages (WI-004, WI-006).
+#
+#   scripts/browser-test.sh               the browser tests in frontend/e2e/, axe included
+#   scripts/browser-test.sh screenshots   screenshots into frontend/screenshots/
+#
+# Starts a stack of its own from the working tree (its own compose project,
+# volumes and network, a throwaway database password), makes
+# a made-up administrator in it, and runs Playwright from its official image on
+# the stack's network, with frontend/ mounted. No browser is installed on the
+# host, and a running development stack is left alone. Needs `make install`
+# first: Playwright's test runner comes from frontend/node_modules.
+
+set -eu
+
+# The same version as @playwright/test in frontend/package.json (spec §18.1);
+# change both together.
+playwright_image=mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
+
+case "${1:-tests}" in
+  tests) selection=--grep-invert=@screenshot ;;
+  screenshots) selection=--grep=@screenshot ;;
+  *) echo "usage: $0 [screenshots]" >&2 && exit 2 ;;
+esac
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+
+# Unique to this run, so that two runs (two worktrees, say) never share a stack.
+export COMPOSE_PROJECT_NAME="n2watch-browser-test-$$"
+# Playwright reaches the stack over its network; the host port is any free one.
+export N2WATCH_PORT=0
+export N2WATCH_POSTGRES_PASSWORD
+N2WATCH_POSTGRES_PASSWORD=$(openssl rand -hex 24)
+# Playwright reaches the frontend over plain HTTP, at http://frontend:3000.
+export N2WATCH_SESSION_COOKIE_SECURE=false
+# A made-up account that exists only in this throwaway stack.
+export N2WATCH_BROWSER_TEST_USERNAME=browser-test
+export N2WATCH_BROWSER_TEST_PASSWORD=browser-test-password
+
+clean_up() {
+  docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+  # The session the tests shared; worthless once the stack is gone.
+  rm -f "$root/frontend/e2e/.session.json"
+}
+trap clean_up EXIT
+
+echo "Starting a stack of its own"
+if ! docker compose up --build --detach --wait >/dev/null 2>&1; then
+  docker compose logs --tail 40 >&2
+  echo "browser-test FAILED: the stack did not start" >&2
+  exit 1
+fi
+printf '%s\n' "$N2WATCH_BROWSER_TEST_PASSWORD" | docker compose exec -T api \
+  python -m n2watch.accounts.create_admin --username "$N2WATCH_BROWSER_TEST_USERNAME" \
+  --email browser-test@example.org --password-stdin >/dev/null
+
+docker run --rm --init --ipc=host --network "${COMPOSE_PROJECT_NAME}_default" \
+  --user "$(id -u):$(id -g)" --env HOME=/tmp \
+  --env N2WATCH_BROWSER_TEST_URL=http://frontend:3000 \
+  --env N2WATCH_BROWSER_TEST_USERNAME --env N2WATCH_BROWSER_TEST_PASSWORD \
+  --volume "$root/frontend:/frontend" --workdir /frontend \
+  "$playwright_image" \
+  node node_modules/@playwright/test/cli.js test "$selection"

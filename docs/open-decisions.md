@@ -30,18 +30,18 @@ Decisions the specification leaves open (marked TBD, proposed, recommended or "p
 | OD-14 | Degraded result when timestamp alignment fails: fail the video, or show a marked text-only transcript | TBD. Dongle fails the video | FR-09, §19.11 | M3 | Open |
 | OD-15 | Videos YouTube labels as neither English nor Mandarin: skip before download, or attempt | Open | §16, §19.8 | M3 | Open |
 | OD-16 | Keep each segment's timed tokens (JSONB) | Proposed | FR-10, §10, §19.6 | M3 | Proposed |
-| OD-17 | English and mixed-language segment rules (full stop, chunk joining, maximum segment length of 30 s) | Proposed; never run. Must be validated on real audio | §19.7 | M3 | Proposed |
+| OD-17 | English and mixed-language segment rules (full stop, chunk joining, maximum segment length of 30 s) | Proposed; never run. Must be validated on real audio | §19.7 | M3 | Confirmed (2026-12-08, owner's delegation); built in WI-007, validation on real audio in M3 slice 7 |
 | OD-18 | CUDA build of the transcription image | Needed for GPU hosts; never built | §16, §19.10 | M3 (if OD-01 chooses a GPU host) | Open |
 | OD-19 | Search normalisation: Unicode NFC, internal whitespace kept literal, CJK joining rule | Proposed | FR-12, §17.6 | M4 | Proposed |
 | OD-20 | Search also covers titles and summaries (video-level results) | Proposed | FR-13 | M4 | Proposed |
 | OD-21 | Notification library: Apprise 2.x, or native HTTP adapters | Recommended; verify the three integrations | §2, §17.7 | M5 | Proposed |
 | OD-22 | Notifications for initial and historical syncs | Proposed: initial yes, historical no, configurable | FR-16, §17.7 | M5 | Proposed |
 | OD-23 | Retention and deletion of shared content no user references any longer | TBD | FR-02, §16 | M6 | Open |
-| OD-24 | Rate limits, backfill ceilings, per-user quotas and measurable SLOs | Set after benchmarking | §11, §12, §16, §17.8 | M6 (some limits in M2) | Open |
+| OD-24 | Rate limits, backfill ceilings, per-user quotas and measurable SLOs | Set after benchmarking | §11, §12, §16, §17.8 | M6 (some limits in M2) | Open. A per-username sign-in limit exists (WI-006); per-client limits are still to set |
 | OD-25 | Project licence and commercial distribution (Redis AGPLv3, FFmpeg build, model weights) | Review before any public release | §16, §18.5 | M6 | Open |
 | OD-26 | Phone-width pages: every key task works at phone width | Not stated; the spec excludes a mobile application only. The design brief proposes yes | §15, design brief | M1 (page shell) | Confirmed (2026-12-07) |
 | OD-27 | How the web application gets its request and response types: generated from the API's OpenAPI schema (which tool), or written by hand | Generated from the OpenAPI schema, so the two sides cannot drift. The tool is chosen through `/dependency` in the API conventions slice | §17.1 | M1 (API conventions) | Confirmed (2026-12-07); tool: openapi-typescript (WI-003) |
-| OD-28 | Frontend libraries: TanStack Query, React Hook Form, Zod, Lucide | Recommended | §17.1, §18.1 | M1 (page shell) | Confirmed (2026-12-07) |
+| OD-28 | Frontend libraries: TanStack Query, React Hook Form, Zod, Lucide | Recommended | §17.1, §18.1 | M1 (page shell) | Confirmed (2026-12-07); React Hook Form and Zod in use from WI-006, TanStack Query arrives with the first page that reads API data |
 | OD-29 | Interface language: English only for the first release, with English and Chinese content | Not stated. English only is suggested | §9, §11 | M1 (page shell) | Confirmed (2026-12-07) |
 | OD-30 | Visual direction: theme, accent colour, density, fonts, light and dark | Calm neutral: neutral shadcn/ui theme, light and dark following the system, one restrained accent, system fonts with a Chinese fallback; navigation as in the design brief. May be revisited when the first real page exists | design brief | M1 (page shell) | Confirmed (2026-12-07) |
 | OD-31 | Accessibility target: WCAG 2.2 level AA as the floor | Not in the specification; the project's interface rules assume it | `.claude/rules/ui-ux.md` | M1 (page shell) | Confirmed (2026-12-07) |

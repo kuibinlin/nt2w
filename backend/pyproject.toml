@@ -7,6 +7,7 @@ dependencies = [
     "alembic==1.20.1",
     "fastapi==0.165.2",
     "psycopg[binary]==3.3.9",
+    "pwdlib[argon2]==0.4.2",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
     "redis==8.2.0",
@@ -65,19 +66,21 @@ mypy_path = ["src", "."]
 [tool.importlinter]
 root_package = "n2watch"
 
-# One direction of imports (ADR-0003): main → features → core. Every module
-# directly under n2watch must be listed (exhaustive), so a new feature cannot
-# skip the check. Features go on the middle line, separated by " | ", which
-# also forbids them from importing each other; when a feature must call another
-# feature's service.py, add an ignore for exactly that import.
+# One direction of imports (ADR-0003): main → features → accounts → core.
+# Every module directly under n2watch must be listed (exhaustive), so a new
+# feature cannot skip the check. Features go on the "health" line, separated by
+# " | ", which also forbids them from importing each other; when a feature must
+# call another feature's service.py, add an ignore for exactly that import.
+# accounts has a layer of its own because every feature takes its CurrentUser.
 [[tool.importlinter.contracts]]
-name = "main imports features, features import core, core imports neither"
+name = "main imports features, features import accounts and core, core imports none of them"
 type = "layers"
 containers = ["n2watch"]
 layers = [
-    "openapi",
+    "openapi | all_tables",
     "main",
     "health | jobs | transcription",
+    "accounts",
     "core",
 ]
 exhaustive = true

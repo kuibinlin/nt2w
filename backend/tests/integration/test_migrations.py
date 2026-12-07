@@ -1,6 +1,9 @@
 """WI-001 C4: the migrations upgrade an empty database to the latest revision and back.
 
-Also that the revision builds the schema the table classes describe.
+Also: the migrated schema has the tables, columns, types, indexes and unique
+and foreign keys the code declares, so that editing one without the other
+fails here (ADR-0004 keeps both in step by hand). Alembic does not compare
+check constraints or server defaults; the feature tests exercise those.
 """
 
 from alembic import command
@@ -9,8 +12,7 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, text
 
-import n2watch.jobs.tables  # noqa: F401  # registers the job tables on Base.metadata
-from n2watch.core.database import Base
+from n2watch.all_tables import metadata
 from tests.integration.conftest import alembic_config
 
 
@@ -42,12 +44,11 @@ def test_migrations_upgrade_an_empty_database_to_head_and_back(empty_database_ur
     assert _current_revision(empty_database_url) is None
 
 
-def test_the_migrated_schema_matches_the_table_classes(migrated_database_url: str) -> None:
-    """WI-008: the hand-written revision and the SQLAlchemy tables describe the same schema."""
+def test_the_migrated_schema_matches_the_declared_tables(migrated_database_url: str) -> None:
     engine = create_engine(migrated_database_url)
     try:
         with engine.connect() as connection:
-            differences = compare_metadata(MigrationContext.configure(connection), Base.metadata)
+            differences = compare_metadata(MigrationContext.configure(connection), metadata)
     finally:
         engine.dispose()
 

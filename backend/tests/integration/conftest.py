@@ -35,13 +35,6 @@ def compose_image(name: str) -> str:
     return match.group(1)
 
 
-def alembic_config(database_url: str) -> Config:
-    config = Config(ALEMBIC_INI)
-    config.attributes["settings"] = Settings(database_url=SecretStr(database_url))
-    config.attributes["configure_logger"] = False
-    return config
-
-
 @pytest.fixture(scope="session")
 def postgres_server_url() -> Iterator[str]:
     """The address of the test server's default database, as an administrator."""
@@ -75,8 +68,16 @@ def empty_database_url(postgres_server_url: str) -> Iterator[str]:
         administrator.dispose()
 
 
+def alembic_config(database_url: str) -> Config:
+    """Alembic's configuration for a test database, leaving pytest's logging alone."""
+    config = Config(ALEMBIC_INI)
+    config.attributes["settings"] = Settings(database_url=SecretStr(database_url))
+    config.attributes["configure_logger"] = False
+    return config
+
+
 @pytest.fixture
 def migrated_database_url(empty_database_url: str) -> str:
-    """The address of a new database that only this test uses, with the whole schema."""
+    """The address of a new database with the whole schema, for this test only."""
     command.upgrade(alembic_config(empty_database_url), "head")
     return empty_database_url

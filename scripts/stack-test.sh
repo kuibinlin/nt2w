@@ -42,6 +42,13 @@ echo "C1: health through the frontend"
 health=$(curl --silent --show-error --max-time 10 "http://127.0.0.1:$N2WATCH_PORT/api/health")
 [ "$health" = '{"status":"ok","database":"ok"}' ] || fail "unexpected /api/health response: $health"
 
+echo "WI-006 C9: a cross-site request through the frontend reaches the API's check and is refused"
+cross_site=$(curl --silent --max-time 10 --output /dev/null --write-out '%{http_code}' \
+  --header 'content-type: application/json' --header 'sec-fetch-site: cross-site' \
+  --header 'origin: https://other.example' --data '{"username":"x","password":"x"}' \
+  "http://127.0.0.1:$N2WATCH_PORT/api/auth/login")
+[ "$cross_site" = 403 ] || fail "a cross-site sign-in answered $cross_site, not 403"
+
 echo "C4: migrate ran to the head revision before the API started"
 migrate=$(docker compose ps --all --quiet migrate)
 [ "$(docker inspect --format '{{.State.ExitCode}}' "$migrate")" = 0 ] || fail "migrate did not exit 0"

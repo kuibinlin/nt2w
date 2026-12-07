@@ -17,7 +17,7 @@ FRONTEND := cd frontend && $(FNM) pnpm --silent
 export DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE ?= /var/run/docker.sock
 
-.PHONY: help install check format format-check lint types test api-types up down db-reset stack-test criteria
+.PHONY: help install check format format-check lint types test api-types up down create-admin db-reset stack-test criteria
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-13s %s\n", $$1, $$2}'
@@ -29,8 +29,9 @@ install: ## Install locked dependencies, the git hooks and a local .env
 	@if [ ! -f .env ]; then \
 		sed -e "s/^N2WATCH_POSTGRES_PASSWORD=.*/N2WATCH_POSTGRES_PASSWORD=$$(openssl rand -hex 24)/" \
 			-e "s/^N2WATCH_REDIS_PASSWORD=.*/N2WATCH_REDIS_PASSWORD=$$(openssl rand -hex 24)/" \
+			-e "s/^N2WATCH_SESSION_COOKIE_SECURE=.*/N2WATCH_SESSION_COOKIE_SECURE=false/" \
 			.env.example > .env; \
-		echo "Created .env with random database and Redis passwords."; \
+		echo "Created .env with random database and Redis passwords, for plain HTTP on this machine."; \
 	elif ! grep -q '^N2WATCH_REDIS_PASSWORD=' .env; then \
 		echo "N2WATCH_REDIS_PASSWORD=$$(openssl rand -hex 24)" >> .env; \
 		echo "Added a random Redis password to .env."; \
@@ -70,6 +71,10 @@ up: ## Build and start the stack; the frontend is on http://127.0.0.1:3000
 down: ## Stop the stack, keeping the database
 	docker compose down
 
+create-admin: ## Create the first administrator: make create-admin ADMIN_USERNAME=name ADMIN_EMAIL=address
+	@test -n "$(ADMIN_USERNAME)" -a -n "$(ADMIN_EMAIL)" || { echo "Usage: make create-admin ADMIN_USERNAME=name ADMIN_EMAIL=address"; exit 1; }
+	docker compose exec api python -m n2watch.accounts.create_admin --username "$(ADMIN_USERNAME)" --email "$(ADMIN_EMAIL)"
+
 db-reset: ## Delete the local database and start again from the migration (ADR-0004)
 	docker compose down --volumes
 	docker compose up --build --detach --wait
@@ -79,3 +84,11 @@ stack-test: ## End to end: a clean copy of the committed tree, installed, starte
 
 criteria: ## List acceptance criteria that no test names
 	scripts/untested-criteria.sh
+
+.PHONY: browser-test screenshots
+
+browser-test: ## Pages in a browser at phone and desktop widths, with the axe accessibility check (Docker)
+	scripts/browser-test.sh
+
+screenshots: ## Screenshots at phone and desktop widths, light and dark, into frontend/screenshots/ (Docker)
+	scripts/browser-test.sh screenshots

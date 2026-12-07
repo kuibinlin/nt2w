@@ -19,10 +19,11 @@ OUTSIDE_LIBRARIES = [
 
 
 def test_c3_importing_the_pipeline_loads_no_web_database_queue_or_model_library() -> None:
-    """C3: checked in a fresh interpreter, since this test process has the web framework loaded."""
+    """C3 (WI-005), C5 (WI-007): checked in a fresh interpreter, since this test process has the web
+    framework loaded. chunk_transcripts imports every other module of the package."""
     program = (
         "import sys\n"
-        "import n2watch.transcription.chunking, n2watch.transcription.segments\n"
+        "import n2watch.transcription.chunk_transcripts\n"
         f"print(','.join(name for name in {OUTSIDE_LIBRARIES!r} if name in sys.modules))\n"
     )
 

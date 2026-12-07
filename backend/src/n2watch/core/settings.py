@@ -7,7 +7,14 @@ code is given a Settings object.
 
 from typing import Literal
 
-from pydantic import Field, SecretStr, ValidationError, ValidationInfo, field_validator
+from pydantic import (
+    Field,
+    SecretStr,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
@@ -17,6 +24,10 @@ ENVIRONMENT_PREFIX = "N2WATCH_"
 # The async psycopg 3 driver (spec section 17.1). Alembic uses the same
 # address with a synchronous engine, which this driver also supports.
 DATABASE_DRIVER = "postgresql+psycopg"
+
+# The API container may use 512 MiB (compose.yaml); password hashes running at
+# once may take this much of it.
+PASSWORD_HASH_MEMORY_BUDGET_KIB = 384 * 1024
 
 
 class SettingsError(Exception):
@@ -34,6 +45,26 @@ class Settings(BaseSettings):
     log_format: Literal["json", "console"] = "json"
     """json for the running stack; console for reading by eye during development."""
 
+    # Argon2id cost (spec section 17.2). The floor is OWASP's minimum; the
+    # defaults are RFC 9106's second recommendation. Higher is slower to sign in.
+    password_hash_time_cost: int = Field(default=3, ge=2, le=10)
+    password_hash_memory_kib: int = Field(
+        default=65_536, ge=19_456, le=PASSWORD_HASH_MEMORY_BUDGET_KIB
+    )
+    password_hash_parallelism: int = Field(default=4, ge=1, le=16)
+    password_hash_concurrency: int = Field(default=2, ge=1, le=16)
+    """Hashes computed at once; each holds password_hash_memory_kib while it runs."""
+
+    session_lifetime_days: int = Field(default=14, ge=1, le=90)
+
+    session_cookie_secure: bool = True
+    """Send the session cookie over HTTPS only. Off only for plain HTTP on this machine."""
+
+    login_failure_limit: int = Field(default=5, ge=1, le=100)
+    """Failed sign-ins allowed for one username within the window before it is refused."""
+
+    login_failure_window_minutes: int = Field(default=15, ge=1, le=1440)
+
     @field_validator("database_url")
     @classmethod
     def _must_be_a_psycopg_postgres_address(cls, value: SecretStr) -> SecretStr:
@@ -46,12 +77,25 @@ class Settings(BaseSettings):
             raise ValueError(f"must start with {DATABASE_DRIVER}://")
         return value
 
+    @model_validator(mode="after")
+    def _password_hashing_must_fit_in_memory(self) -> Settings:
+        if self.password_hash_memory_kib * self.password_hash_concurrency > (
+            PASSWORD_HASH_MEMORY_BUDGET_KIB
+        ):
+            raise ValueError(
+                f"{ENVIRONMENT_PREFIX}PASSWORD_HASH_MEMORY_KIB times "
+                f"{ENVIRONMENT_PREFIX}PASSWORD_HASH_CONCURRENCY must not exceed "
+                f"{PASSWORD_HASH_MEMORY_BUDGET_KIB} KiB"
+            )
+        return self
+
 
 class JobSettings(Settings):
     """Settings of the processes that run jobs: the dispatcher and the workers.
 
     The API writes jobs to PostgreSQL only, so it needs none of these. The
-    defaults and their reasons are in ADR-0005 (OD-11).
+    defaults and their reasons are in ADR-0005 (OD-11). The sign-in settings
+    come along with the database address and keep their defaults unused here.
     """
 
     redis_url: SecretStr
@@ -121,7 +165,11 @@ def _load[SettingsType: Settings](settings_type: type[SettingsType]) -> Settings
         return settings_type()
     except ValidationError as error:
         problems = [
+            # A check across several settings has no single location; its
+            # message names the variables itself.
             f"{ENVIRONMENT_PREFIX}{'_'.join(str(part) for part in detail['loc']).upper()}: {detail['msg']}"
+            if detail["loc"]
+            else detail["msg"]
             for detail in error.errors(include_input=False)
         ]
         raise SettingsError("Invalid configuration. " + "; ".join(problems)) from None

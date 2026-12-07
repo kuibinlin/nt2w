@@ -46,7 +46,9 @@ repos:
         entry: uv run --project backend --locked --quiet ruff check
         files: ^backend/.*\.py$
 
-      # Prettier from the frontend's own install (frontend/package.json).
+      # Prettier from the frontend's own install (frontend/package.json). It
+      # runs from the repository root, so it is pointed at the frontend's
+      # ignore file; otherwise it rewrites pnpm-lock.yaml.
       - id: prettier
         name: prettier (frontend)
         language: system
