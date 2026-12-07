@@ -104,13 +104,13 @@ Ported from Dongle at commit `677bf600c384a80807bd0f58f6280b08ff56d186`: `pipeli
 
 ## Evidence
 
-**Checks** (`make check`, 2026-12-08, after the merge of m1-integration and the last code change, exit 0): `131 files already formatted`; Ruff `All checks passed!`; import-linter `Contracts: 1 kept, 0 broken.`; mypy `Success: no issues found in 131 source files`; pytest `746 passed in 53.97s`; Vitest `Tests  86 passed (86)`; API types up to date.
+**Checks** (`make check`, 2026-12-08, after the merge of m1-integration and the last code change, exit 0): `131 files already formatted`; Ruff `All checks passed!`; import-linter `Contracts: 1 kept, 0 broken.`; mypy `Success: no issues found in 131 source files`; pytest `746 passed in 56.95s`; Vitest `Tests  86 passed (86)`; API types up to date.
 
 **Tests that fail when the behaviour breaks.** Each mutation below was applied, the named tests run, and the code restored:
 
 - release without the attempt decrement; the stop ignored in `run_job`; no stop check in the chunk loop; no `stop.set()` on cancellation; truncation forced false; no `AlignmentFailed` mapping; inference outside a thread; no permanent branch in `fail_job`; no save: each failed at least one test.
 - the job slot not held: missed at first, so `test_wi014_c4_a_job_from_the_stream_holds_a_slot_of_the_process_until_it_ends` was added, which fails under it.
-- after the reviews: no stop check in the download progress callback; no early return before claiming; unstorable transcripts not permanent; the path left in FFmpeg's message; no stop check before loading or while waiting for the models: each failed one test.
+- after the reviews: no stop check in the download progress callback; no early return before claiming; unstorable transcripts not permanent; the path left in FFmpeg's message; no stop check before loading or while waiting for the models; no resend of a job a stopping worker did not claim: each failed one test.
 
 **yt-dlp and a progress-hook exception.** Checked on 2026-12-08 against a local HTTP server on 127.0.0.1 (nothing left the machine): an exception raised in a progress hook reached the caller unchanged (`Stop propagated unchanged after ['downloading']`), which is what the stop during download relies on.
 
@@ -119,6 +119,7 @@ Ported from Dongle at commit `677bf600c384a80807bd0f58f6280b08ff56d186`: `pipeli
 - change-reviewer, "ready after small fixes". Handled: stop is now checked during the download, after decoding and while waiting for the models; a stage test stops mid-download through `youtube_audio` and checks the job's folder is removed; FR-09, §17.5, §19.5 and §19.11 now agree (own commit); the C1 and C4 test names corrected; the stage's imports of other features noted in ADR-0008 as named exceptions to ADR-0003 for M3 slice 7 to fold into the pipeline; FFmpeg's message no longer carries the path, with a test; `run_job`'s failure path made one helper instead of a shared variable. Declined: decoding the downloaded WAV with `wave` instead of FFmpeg, since §19.3 specifies FFmpeg and `transcribe` takes any audio file.
 - security-reviewer, "no security findings", two low points. Handled: the aligner's refusal names the language only when it is one N2Watch knows, and never the processor's message, with a test (`test_ac23_an_aligner_refusal_names_no_transcript_text`). Left: other exception types from the model libraries are not rewritten; catching them all would also hide faults such as running out of memory, and whether any quotes the text is to be seen with the real models (M3 slice 7).
 - reliability-reviewer, findings. Handled: a transcript that cannot be stored (`VideoNotFound`, `AlignmentError`) fails the job at once; stop is checked during the download, after decoding and while waiting for the models; a stopping worker claims no new job. Left for M3 slice 7, which wires the worker (recorded in ADR-0008 and below): one transcription job per worker process instead of the queue's shared limit of ten; possibly a dedicated thread pool; refusing to start without model revisions or the `asr/` packages.
+- reliability-reviewer again, on the fixes (73 tests run by the reviewer, passed): folder removal after a stop mid-download, the lock wait and `run_job`'s restructure found sound. Handled: a job whose message reaches a stopping worker was left waiting up to 15 minutes for redelivery; its message is now sent again at once (`resend_job`, tested). Left: yt-dlp reports progress, and so the stop is checked, only while it knows the download's size; with no size, a stopped download runs to its end or its deadline (job outcome unaffected; follow-up for WI-011's download hook).
 
 **Not verified.**
 
@@ -129,6 +130,7 @@ Ported from Dongle at commit `677bf600c384a80807bd0f58f6280b08ff56d186`: `pipeli
 ## Follow-ups
 
 - M3 slice 7: run `process_video` jobs one at a time per transcription worker (a typed setting, default 1), not under `MAX_CONCURRENT_JOBS = 10`; consider a dedicated thread pool for blocking work; refuse to start without pinned revisions and the `asr/` packages.
+- Download (WI-011's hook): call the progress callback on every progress report, so a stopped download also ends when yt-dlp does not know its size; check a stop in fragment (HLS, DASH) downloads.
 - M3 slice 7: postpone a download that will be available later (a live stream) without spending an attempt; today it is retried like a transient failure.
 - WI-015 and M3 slice 7: the job's video reference (payload `{"video_id": ...}` or a column) and `find_input`, which must return None when the video already has a complete transcript (store only while incomplete; replacing only on an explicit reprocess, WI-013).
 - M3 slice 7: move the stage's cross-feature imports into the pipeline that chains stages, or behind each feature's `service.py` (ADR-0008).
