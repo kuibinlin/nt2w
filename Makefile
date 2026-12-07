@@ -65,9 +65,9 @@ up: ## Build and start the stack; the frontend is on http://127.0.0.1:3000
 down: ## Stop the stack, keeping the database
 	docker compose down
 
-create-admin: ## Create the first administrator: make create-admin USERNAME=name EMAIL=address
-	@test -n "$(USERNAME)" -a -n "$(EMAIL)" || { echo "Usage: make create-admin USERNAME=name EMAIL=address"; exit 1; }
-	docker compose exec api python -m n2watch.accounts.create_admin --username "$(USERNAME)" --email "$(EMAIL)"
+create-admin: ## Create the first administrator: make create-admin ADMIN_USERNAME=name ADMIN_EMAIL=address
+	@test -n "$(ADMIN_USERNAME)" -a -n "$(ADMIN_EMAIL)" || { echo "Usage: make create-admin ADMIN_USERNAME=name ADMIN_EMAIL=address"; exit 1; }
+	docker compose exec api python -m n2watch.accounts.create_admin --username "$(ADMIN_USERNAME)" --email "$(ADMIN_EMAIL)"
 
 db-reset: ## Delete the local database and start again from the migration (ADR-0004)
 	docker compose down --volumes

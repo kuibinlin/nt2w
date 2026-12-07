@@ -68,7 +68,7 @@ name = "main imports features, features import accounts and core, core imports n
 type = "layers"
 containers = ["n2watch"]
 layers = [
-    "openapi | tables",
+    "openapi | all_tables",
     "main",
     "health",
     "accounts",

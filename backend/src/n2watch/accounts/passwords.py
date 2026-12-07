@@ -1,6 +1,6 @@
 """Password hashes: Argon2id at the cost the settings give (spec section 17.2)."""
 
-from functools import cached_property
+import asyncio
 
 from pwdlib import PasswordHash
 from pwdlib.hashers.argon2 import Argon2Hasher
@@ -11,8 +11,10 @@ from n2watch.core.settings import Settings
 class PasswordHasher:
     """Hash passwords and check them, taking as long for an unknown user as for a known one.
 
-    Both calls take tens of milliseconds of CPU on purpose: run them in a thread
-    from async code.
+    Each hash or check takes tens of milliseconds of CPU and the configured
+    memory on purpose. It runs in a thread, and at most
+    `password_hash_concurrency` run at once, so that a burst of sign-ins cannot
+    exhaust the container's memory.
     """
 
     def __init__(self, settings: Settings) -> None:
@@ -25,17 +27,20 @@ class PasswordHasher:
                 ),
             )
         )
+        self._stand_in_hash = self._argon2.hash("stand-in for an account that does not exist")
+        self._running = asyncio.Semaphore(settings.password_hash_concurrency)
 
-    def hash(self, password: str) -> str:
-        return self._argon2.hash(password)
+    async def hash(self, password: str) -> str:
+        async with self._running:
+            return await asyncio.to_thread(self._argon2.hash, password)
 
-    def verify(self, password: str, password_hash: str | None) -> bool:
-        """Whether the password matches; with no hash (no such user), check a stand-in and say no."""
-        if password_hash is None:
-            self._argon2.verify(password, self._stand_in_hash)
-            return False
-        return self._argon2.verify(password, password_hash)
+    async def verify(self, password: str, password_hash: str | None) -> tuple[bool, str | None]:
+        """Whether the password matches, and a new hash if the stored one has an older cost.
 
-    @cached_property
-    def _stand_in_hash(self) -> str:
-        return self._argon2.hash("stand-in for an account that does not exist")
+        With no hash (no such user) a stand-in is checked and the answer is no.
+        """
+        async with self._running:
+            if password_hash is None:
+                await asyncio.to_thread(self._argon2.verify, password, self._stand_in_hash)
+                return False, None
+            return await asyncio.to_thread(self._argon2.verify_and_update, password, password_hash)

@@ -1,15 +1,15 @@
 """Accounts and sessions: the rules, with no HTTP in them (FR-01, spec section 17.2).
 
-Each function owns its transactions. Password hashing runs in a thread and
-outside any transaction, since it deliberately takes tens of milliseconds.
+Each function owns its transactions. Password hashing happens outside any
+transaction, since it deliberately takes tens of milliseconds.
 """
 
-import asyncio
 import hashlib
 import re
 import secrets
 from datetime import timedelta
 
+from psycopg.errors import UniqueViolation
 from sqlalchemy import exists, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -62,7 +62,7 @@ async def create_first_administrator(
     """Create the one administrator an installation starts with; refuse if there is one."""
     username = normalise_username(username)
     _check_account_details(username, email, password)
-    password_hash = await asyncio.to_thread(passwords.hash, password)
+    password_hash = await passwords.hash(password)
 
     async with session.begin():
         # Two runs at once must not both find no administrator.
@@ -80,7 +80,9 @@ async def create_first_administrator(
         try:
             await session.flush()
         except IntegrityError as error:
-            raise AccountTaken(_field_of(error)) from None
+            if not isinstance(error.orig, UniqueViolation):
+                raise
+            raise AccountTaken(_field_of(error.orig)) from None
     return user
 
 
@@ -105,8 +107,8 @@ async def sign_in(
         user = await session.scalar(
             select(User).where(User.username == normalise_username(username))
         )
-    password_matches = await asyncio.to_thread(
-        passwords.verify, password, user.password_hash if user else None
+    password_matches, updated_hash = await passwords.verify(
+        password, user.password_hash if user else None
     )
     if user is None or not password_matches:
         raise InvalidCredentials
@@ -125,6 +127,10 @@ async def sign_in(
             )
         )
         user.last_login_at = func.now()
+        if updated_hash is not None:
+            # The hashing cost has changed since this hash was made: keep every
+            # stored hash at the current cost, so that all checks take as long.
+            user.password_hash = updated_hash
     return token
 
 
@@ -163,10 +169,9 @@ def _check_account_details(username: str, email: str, password: str) -> None:
         )
 
 
-def _field_of(error: IntegrityError) -> str:
+def _field_of(violation: UniqueViolation) -> str:
     """Which unique column the insert collided with, from the constraint's name."""
-    constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", "") or ""
-    return "email" if "email" in constraint else "username"
+    return "email" if "email" in (violation.diag.constraint_name or "") else "username"
 
 
 def _token_hash(token: str) -> bytes:

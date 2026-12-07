@@ -78,7 +78,7 @@ def add_user(settings: Settings, username: str, status: UserStatus) -> None:
             insert(User).values(
                 username=username,
                 email=f"{username}@example.org",
-                password_hash=PasswordHasher(settings).hash(PASSWORD),
+                password_hash=asyncio.run(PasswordHasher(settings).hash(PASSWORD)),
                 role=UserRole.USER,
                 status=status,
             )
@@ -284,6 +284,18 @@ def test_an_account_that_is_not_active_cannot_sign_in(
     assert "set-cookie" not in response.headers
 
 
+def test_a_wrong_password_for_an_account_that_is_not_active_reveals_nothing(
+    settings: Settings, client: TestClient
+) -> None:
+    add_user(settings, "alice", UserStatus.PENDING)
+
+    wrong_password = sign_in(client, username="alice", password="not the password")
+    unknown_user = sign_in(client, username="nobody", password="not the password")
+
+    assert wrong_password.status_code == HTTPStatus.UNAUTHORIZED
+    assert without_request_id(wrong_password) == without_request_id(unknown_user)
+
+
 # C6: who a session lets through
 
 
@@ -301,7 +313,9 @@ def test_an_expired_session_is_not_authenticated(settings: Settings, client: Tes
 
     run_sql(settings, "UPDATE sessions SET expires_at = now() - interval '1 second'")
 
-    assert me_with(client, token).status_code == HTTPStatus.UNAUTHORIZED
+    response = me_with(client, token)
+    assert response.status_code == HTTPStatus.UNAUTHORIZED
+    assert response.json()["code"] == "not_authenticated"
 
 
 def test_a_session_of_an_account_no_longer_active_is_not_authenticated(
@@ -313,7 +327,9 @@ def test_a_session_of_an_account_no_longer_active_is_not_authenticated(
 
     set_status(settings, "alice", UserStatus.SUSPENDED)
 
-    assert me_with(client, token).status_code == HTTPStatus.UNAUTHORIZED
+    response = me_with(client, token)
+    assert response.status_code == HTTPStatus.UNAUTHORIZED
+    assert response.json()["code"] == "not_authenticated"
 
 
 # C7: signing out, and signing in again
@@ -368,6 +384,40 @@ def test_after_repeated_failures_even_the_right_password_is_refused_for_a_while(
     assert response.json()["code"] == "too_many_attempts"
     assert int(response.headers["retry-after"]) > 0
     assert "set-cookie" not in response.headers
+
+
+def test_attempts_are_counted_per_username_whatever_its_case(
+    settings: Settings, client: TestClient
+) -> None:
+    create_administrator(settings)
+    for spelling in ("ROOT", "Root", "rOOt")[:FAILURE_LIMIT]:
+        sign_in(client, username=spelling, password="wrong")
+
+    assert sign_in(client, username="root").status_code == HTTPStatus.TOO_MANY_REQUESTS
+
+
+def test_a_hash_made_at_an_older_cost_is_replaced_at_sign_in(
+    settings: Settings, client: TestClient
+) -> None:
+    older_cost = settings.model_copy(update={"password_hash_time_cost": 3})
+    engine = create_engine(settings.database_url.get_secret_value())
+    with engine.begin() as connection:
+        connection.execute(
+            insert(User).values(
+                username="alice",
+                email="alice@example.org",
+                password_hash=asyncio.run(PasswordHasher(older_cost).hash(PASSWORD)),
+                role=UserRole.USER,
+                status=UserStatus.ACTIVE,
+            )
+        )
+
+    assert sign_in(client, username="alice").status_code == HTTPStatus.NO_CONTENT
+
+    with engine.connect() as connection:
+        stored = connection.execute(text("SELECT password_hash FROM users")).scalar_one()
+    engine.dispose()
+    assert ",t=2," in stored
 
 
 # C10: nothing secret in logs

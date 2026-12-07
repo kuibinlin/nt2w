@@ -66,6 +66,7 @@ def test_invalid_log_setting_names_the_variable(
         ("N2WATCH_PASSWORD_HASH_TIME_COST", "1"),
         ("N2WATCH_PASSWORD_HASH_MEMORY_KIB", "1024"),
         ("N2WATCH_PASSWORD_HASH_PARALLELISM", "0"),
+        ("N2WATCH_PASSWORD_HASH_CONCURRENCY", "17"),
         ("N2WATCH_SESSION_LIFETIME_DAYS", "0"),
         ("N2WATCH_SESSION_COOKIE_SECURE", "maybe"),
         ("N2WATCH_LOGIN_FAILURE_LIMIT", "0"),
@@ -81,3 +82,18 @@ def test_out_of_bounds_account_setting_names_the_variable(
 
     with pytest.raises(SettingsError, match=variable):
         load_settings()
+
+
+def test_hashing_that_could_exceed_its_memory_budget_names_both_variables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WI-006, security review: concurrent hashes must fit in the API container."""
+    monkeypatch.setenv(VARIABLE, "postgresql+psycopg://n2watch@postgres:5432/n2watch")
+    monkeypatch.setenv("N2WATCH_PASSWORD_HASH_MEMORY_KIB", "262144")
+    monkeypatch.setenv("N2WATCH_PASSWORD_HASH_CONCURRENCY", "2")
+
+    with pytest.raises(SettingsError) as refused:
+        load_settings()
+
+    assert "N2WATCH_PASSWORD_HASH_MEMORY_KIB" in str(refused.value)
+    assert "N2WATCH_PASSWORD_HASH_CONCURRENCY" in str(refused.value)

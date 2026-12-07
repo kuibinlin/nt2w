@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request, Response
 
 from n2watch.accounts import service
-from n2watch.accounts.login_failures import LoginFailures
+from n2watch.accounts.login_attempts import LoginAttempts
 from n2watch.accounts.passwords import PasswordHasher
 from n2watch.accounts.schemas import Me, SignInRequest
 from n2watch.accounts.sessions import (
@@ -27,9 +27,9 @@ def _password_hasher(request: Request) -> PasswordHasher:
     return hasher
 
 
-def _login_failures(request: Request) -> LoginFailures:
-    failures: LoginFailures = request.app.state.login_failures
-    return failures
+def _login_attempts(request: Request) -> LoginAttempts:
+    attempts: LoginAttempts = request.app.state.login_attempts
+    return attempts
 
 
 @router.post("/auth/login", status_code=HTTPStatus.NO_CONTENT)
@@ -39,11 +39,11 @@ async def login(
     session: DatabaseSession,
     settings: AppSettings,
     passwords: Annotated[PasswordHasher, Depends(_password_hasher)],
-    failures: Annotated[LoginFailures, Depends(_login_failures)],
+    attempts: Annotated[LoginAttempts, Depends(_login_attempts)],
     previous_token: SessionToken = None,
 ) -> None:
     username = service.normalise_username(credentials.username)
-    retry_after = failures.retry_after_seconds(username)
+    retry_after = attempts.admit(username)
     if retry_after:
         raise ProblemError(
             HTTPStatus.TOO_MANY_REQUESTS,
@@ -61,19 +61,19 @@ async def login(
             previous_token,
         )
     except service.InvalidCredentials:
-        failures.record(username)
         raise ProblemError(
             HTTPStatus.UNAUTHORIZED,
             ProblemCode.INVALID_CREDENTIALS,
             "The username or password is incorrect.",
         ) from None
     except service.AccountNotActive:
+        attempts.forget(username)
         raise ProblemError(
             HTTPStatus.FORBIDDEN,
             ProblemCode.ACCOUNT_NOT_ACTIVE,
             "This account is not active. An administrator can activate it.",
         ) from None
-    failures.clear(username)
+    attempts.forget(username)
     set_session_cookie(response, token, settings)
 
 

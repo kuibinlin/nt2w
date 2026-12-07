@@ -7,7 +7,7 @@ from datetime import timedelta
 from fastapi import Depends, FastAPI
 
 from n2watch.accounts import routes as accounts_routes
-from n2watch.accounts.login_failures import LoginFailures
+from n2watch.accounts.login_attempts import LoginAttempts
 from n2watch.accounts.passwords import PasswordHasher
 from n2watch.core.cross_site import refuse_cross_site_requests
 from n2watch.core.database import create_database_engine
@@ -41,7 +41,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.settings = settings
     app.state.engine = engine
     app.state.password_hasher = PasswordHasher(settings)
-    app.state.login_failures = LoginFailures(
+    app.state.login_attempts = LoginAttempts(
         settings.login_failure_limit, timedelta(minutes=settings.login_failure_window_minutes)
     )
     app.add_middleware(RequestContextMiddleware)

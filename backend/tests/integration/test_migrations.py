@@ -1,7 +1,9 @@
 """WI-001 C4: the migrations upgrade an empty database to the latest revision and back.
 
-Also: the migrated schema is the one the tables declare, so that editing one
-without the other fails here (ADR-0004 keeps both in step by hand).
+Also: the migrated schema has the tables, columns, types, indexes and unique
+and foreign keys the code declares, so that editing one without the other
+fails here (ADR-0004 keeps both in step by hand). Alembic does not compare
+check constraints or server defaults; the feature tests exercise those.
 """
 
 from alembic import command
@@ -10,7 +12,7 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, text
 
-from n2watch.tables import metadata
+from n2watch.all_tables import metadata
 from tests.integration.conftest import alembic_config
 
 
