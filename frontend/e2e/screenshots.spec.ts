@@ -380,7 +380,7 @@ function sampleVideo(
     processing_state: "ready",
     summary: {
       text:
-        "Overview: ports across Southeast Asia are trying automated cranes and shared data systems, " +
+        "Overview: Ports across Southeast Asia are trying automated cranes and shared data systems, " +
         "and the speakers weigh what that means for jobs and for smaller ports that cannot afford them.\n\n" +
         "Key takeaways:\n- Singapore and Port Klang lead the trials.\n- Unions ask for retraining before machines arrive.\n" +
         "- Shared data cuts waiting times more than cranes do.\n\n" +
@@ -521,7 +521,10 @@ for (const colourScheme of ["light", "dark"] as const) {
       await capture(page, `${prefix}-processing`);
 
       await page.goto("/videos/failed00000?tab=transcript");
-      await page.getByText("Could not be processed").waitFor();
+      await page
+        .getByRole("tabpanel")
+        .getByText("Could not be processed")
+        .waitFor();
       await capture(page, `${prefix}-failed`);
 
       await page.goto("/videos/chinese0000");

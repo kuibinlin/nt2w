@@ -134,13 +134,18 @@ export function VideoDetailsPage({ videoId }: { videoId: string }) {
           <TabsList className="h-11 w-full md:w-fit">
             {TABS.map(({ value, label, phoneHides }) => (
               <TabsTrigger key={value} value={value} className="px-2 sm:px-3">
-                {label}
-                {phoneHides && (
-                  <>
-                    {" "}
-                    <span className="sr-only sm:not-sr-only">{phoneHides}</span>
-                  </>
-                )}
+                {/* One inline box, so that the trigger's flex gap does not widen the space. */}
+                <span>
+                  {label}
+                  {phoneHides && (
+                    <>
+                      {" "}
+                      <span className="sr-only sm:not-sr-only">
+                        {phoneHides}
+                      </span>
+                    </>
+                  )}
+                </span>
               </TabsTrigger>
             ))}
           </TabsList>
