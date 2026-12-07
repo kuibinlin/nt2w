@@ -1,1 +1,182 @@
+/*
+ * Design tokens and base styles (docs/ux/design-brief.md, "Visual direction").
+ *
+ * The neutral shadcn/ui theme, light and dark following the system setting,
+ * one restrained accent (--primary) for what can be pressed and for search
+ * highlights, and system fonts with a Chinese fallback. Components use the
+ * semantic names (bg-background, text-muted-foreground, …), never raw colours.
+ * Contrast was checked in both themes: text at least 4.5:1, focus ring 3:1.
+ */
+
 @import "tailwindcss";
+@import "tw-animate-css";
+
+:root {
+  color-scheme: light dark;
+
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.48 0.13 255);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  /* Darker than shadcn/ui's 0.556, which is 4.3:1 on --muted. */
+  --muted-foreground: oklch(0.52 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: var(--primary);
+  /* The background of a search match (<mark>), a tint of the accent. */
+  --highlight: oklch(0.92 0.05 250);
+  --highlight-foreground: var(--foreground);
+
+  /* A Latin system face first, then named Simplified and Traditional Chinese faces. */
+  --font-latin:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial;
+  --font-chinese-simplified:
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
+    "Source Han Sans SC";
+  --font-chinese-traditional:
+    "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC",
+    "Source Han Sans TC";
+  --font-emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.76 0.1 250);
+    --primary-foreground: oklch(0.2 0.03 255);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --highlight: oklch(0.4 0.09 255);
+  }
+}
+
+@theme inline {
+  --font-sans:
+    var(--font-latin), var(--font-chinese-simplified),
+    var(--font-chinese-traditional), sans-serif, var(--font-emoji);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/*
+ * Long-form reading: summaries and transcripts. 16 px, about 65 Latin or 35
+ * Chinese characters to a line (a Chinese character is about two "ch" wide),
+ * and a taller line for Chinese.
+ */
+@utility text-reading {
+  max-width: 65ch;
+  font-size: 1rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+
+  &:lang(zh),
+  & :lang(zh) {
+    line-height: 1.85;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  /* On a phone, an element scrolled into view by focus stops above the navigation bar (3.5 rem). */
+  html {
+    scroll-padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+
+    @variant md {
+      scroll-padding-bottom: 0;
+    }
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    /* Keep content clear of a notch when the phone is on its side. */
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+
+  :lang(zh-Hant) {
+    font-family:
+      var(--font-latin), var(--font-chinese-traditional),
+      var(--font-chinese-simplified), sans-serif, var(--font-emoji);
+  }
+
+  mark {
+    @apply bg-highlight text-highlight-foreground rounded-sm px-0.5;
+    box-decoration-break: clone;
+  }
+}
+
+/*
+ * One focus indicator for everything that can be focused from the keyboard,
+ * at 3:1 or more in both themes. It is outside any layer so that it wins over
+ * component classes that remove the outline. Elements that only receive focus
+ * from a script (tabindex="-1", such as the skip link's target) do not get it.
+ */
+:focus-visible:not([tabindex="-1"]) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+[role="menuitem"]:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
