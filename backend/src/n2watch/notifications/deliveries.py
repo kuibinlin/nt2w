@@ -229,7 +229,7 @@ async def deliver(
 
         return save_sent
 
-    is_last_attempt = isinstance(result, PermanentFailure) or (
+    fails_for_good = isinstance(result, PermanentFailure) or (
         lease.attempt >= settings.job_max_attempts
     )
     async with sessions.begin() as session:
@@ -238,7 +238,7 @@ async def deliver(
             update(NotificationDelivery)
             .where(NotificationDelivery.id == message.delivery_id)
             .values(
-                status=DeliveryStatus.FAILED if is_last_attempt else DeliveryStatus.PENDING,
+                status=DeliveryStatus.FAILED if fails_for_good else DeliveryStatus.PENDING,
                 last_error=result.reason,
             )
         )
