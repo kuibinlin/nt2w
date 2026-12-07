@@ -1,0 +1,53 @@
+"""A worker for the SIGTERM test: it runs a job whose work blocks a thread until it is told to stop.
+
+The test runs it as a child process and sends it SIGTERM, as `docker stop` does.
+The work stands in for inference: a thread that cannot be cancelled, only asked
+to stop.
+
+Usage: python stopping_worker.py DATABASE_URL REDIS_URL STREAM
+"""
+
+import asyncio
+import sys
+import threading
+
+from pydantic import SecretStr
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from n2watch.core.database import create_database_engine
+from n2watch.core.settings import JobSettings
+from n2watch.jobs.broker import create_broker
+from n2watch.jobs.lifecycle import stop_on_signals
+from n2watch.jobs.service import Lease
+from n2watch.jobs.worker import SaveResult, work_until_stopped
+
+
+async def block_a_thread_until_stopped(lease: Lease) -> SaveResult | None:
+    told_to_stop = threading.Event()
+    try:
+        await asyncio.to_thread(told_to_stop.wait)
+    finally:
+        told_to_stop.set()
+    return None
+
+
+async def main(database_url: str, redis_url: str, stream: str) -> None:
+    settings = JobSettings(
+        database_url=SecretStr(database_url),
+        redis_url=SecretStr(redis_url),
+        job_heartbeat_seconds=1,
+    )
+    engine = create_database_engine(settings)
+    broker = create_broker(settings, stream)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        await work_until_stopped(
+            broker, sessions, settings, block_a_thread_until_stopped, stop_on_signals()
+        )
+    finally:
+        await broker.shutdown()
+        await engine.dispose()
+
+
+if __name__ == "__main__":
+    asyncio.run(main(*sys.argv[1:]))
