@@ -16,7 +16,7 @@ from uuid import UUID
 
 import structlog
 
-from n2watch.core.settings import Settings
+from n2watch.core.settings import JobSettings
 from n2watch.download.checks import VideoDetails, check_before_download
 from n2watch.download.conversion import convert_for_recognition
 from n2watch.download.failures import DownloadFailed, FailureReason
@@ -32,7 +32,7 @@ AUDIO_FILE_NAME = "audio.wav"
 def downloaded_audio(
     video_id: str,
     job_id: UUID,
-    settings: Settings,
+    settings: JobSettings,
     source: AudioSource,
     on_progress: ProgressCallback | None = None,
 ) -> Iterator[Path]:
@@ -69,7 +69,7 @@ def downloaded_audio(
         _remove_job_folder(folder)
 
 
-def remove_abandoned_job_folders(settings: Settings, now: datetime) -> int:
+def remove_abandoned_job_folders(settings: JobSettings, now: datetime) -> int:
     """Remove job folders not changed for longer than the configured age, and return how many.
 
     Only folders named like a job ID are removed, so a wrongly configured
