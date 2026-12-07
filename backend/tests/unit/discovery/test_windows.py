@@ -1,4 +1,4 @@
-"""WI-015 AC-02 and C3: the initial sync window, and the exact and date-only rules of ADR-0011."""
+"""WI-015 AC-02 and C3: the initial sync window, and the exact and date-only rules of ADR-0011; WI-019: scheduled and manual windows."""
 
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -8,8 +8,10 @@ import pytest
 from n2watch.discovery.windows import (
     Publication,
     SyncWindow,
+    dates_window,
     initial_sync_window,
     may_be_in_window,
+    scheduled_window,
 )
 
 SINGAPORE = ZoneInfo("Asia/Singapore")
@@ -113,3 +115,60 @@ def test_c3_a_date_only_publication_is_inside_when_its_date_anywhere_touches_the
 
     assert publication.published_at is None  # no time is made up
     assert may_be_in_window(publication, WINDOW) is inside
+
+
+# WI-019: scheduled and manual windows.
+
+SCHEDULED_RUN_START = datetime(2026, 12, 7, 12, 0, tzinfo=SINGAPORE)
+
+
+def test_wi019_c3_a_scheduled_window_looks_back_three_local_dates_when_the_watermark_is_recent() -> (
+    None
+):
+    watermark = datetime(2026, 12, 7, 8, 0, tzinfo=SINGAPORE)
+
+    window, is_shortened = scheduled_window(watermark, SCHEDULED_RUN_START, SINGAPORE, 31)
+
+    assert window == SyncWindow(
+        start=datetime(2026, 12, 5, 0, 0, tzinfo=SINGAPORE), end=SCHEDULED_RUN_START
+    )
+    assert not is_shortened
+
+
+def test_ac05_a_scheduled_window_after_an_outage_starts_at_the_watermark() -> None:
+    watermark = datetime(2026, 11, 30, 20, 0, tzinfo=SINGAPORE)
+
+    window, is_shortened = scheduled_window(watermark, SCHEDULED_RUN_START, SINGAPORE, 31)
+
+    assert window == SyncWindow(start=watermark, end=SCHEDULED_RUN_START)
+    assert window.start.tzinfo is UTC
+    assert not is_shortened
+
+
+def test_wi019_c3_an_outage_longer_than_the_limit_is_shortened_and_says_so() -> None:
+    watermark = datetime(2026, 10, 1, tzinfo=SINGAPORE)
+
+    window, is_shortened = scheduled_window(watermark, SCHEDULED_RUN_START, SINGAPORE, 31)
+
+    assert window == SyncWindow(
+        start=SCHEDULED_RUN_START - timedelta(days=31), end=SCHEDULED_RUN_START
+    )
+    assert is_shortened
+
+
+def test_ac04_a_past_date_ends_at_the_next_local_midnight() -> None:
+    window = dates_window(date(2026, 12, 5), date(2026, 12, 5), SINGAPORE, SCHEDULED_RUN_START)
+
+    assert window == SyncWindow(
+        start=datetime(2026, 12, 4, 16, 0, tzinfo=UTC),
+        end=datetime(2026, 12, 5, 16, 0, tzinfo=UTC),
+    )
+
+
+def test_wi019_c6_a_range_that_includes_today_ends_at_the_request() -> None:
+    window = dates_window(date(2026, 12, 5), date(2026, 12, 7), SINGAPORE, SCHEDULED_RUN_START)
+
+    assert window == SyncWindow(
+        start=datetime(2026, 12, 5, 0, 0, tzinfo=SINGAPORE), end=SCHEDULED_RUN_START
+    )
+    assert window.end.tzinfo is UTC
