@@ -21,7 +21,7 @@ The summary stage (WI-012) talks to a local Ollama through its OpenAI-compatible
 
 ## Decision
 
-The summary stage reads `N2WATCH_SUMMARY_MODEL` (no default), `N2WATCH_SUMMARY_BASE_URL` (default `http://ollama:11434/v1`, the address §17.5 gives), `N2WATCH_SUMMARY_CONTEXT_TOKENS` (default 8192, a conservative placeholder that the operator must set to the context the server really gives the model) and `N2WATCH_SUMMARY_TIMEOUT_SECONDS`. Quantisation is part of the Ollama model tag, so it is not a setting of its own. The adapter calls `POST <base URL>/chat/completions` with httpx2, which moves from the development to the runtime dependencies.
+The summary stage reads `N2WATCH_SUMMARY_MODEL` (no default), `N2WATCH_SUMMARY_BASE_URL` (default `http://ollama:11434/v1`, the address §17.5 gives), `N2WATCH_SUMMARY_CONTEXT_TOKENS` (default and minimum 8192, a conservative placeholder that the operator must set to the context the server really gives the model; below it, notes on a long transcript might not fit two to a prompt) and `N2WATCH_SUMMARY_TIMEOUT_SECONDS`. Quantisation is part of the Ollama model tag, so it is not a setting of its own. The adapter calls `POST <base URL>/chat/completions` with httpx2, which moves from the development to the runtime dependencies.
 
 ## Consequences
 

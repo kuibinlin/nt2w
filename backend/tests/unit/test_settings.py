@@ -119,7 +119,7 @@ def test_summary_settings_default_to_a_local_server_and_no_model(
         ("N2WATCH_SUMMARY_BASE_URL", "ollama:11434"),
         ("N2WATCH_SUMMARY_BASE_URL", "file:///etc/passwd"),
         ("N2WATCH_SUMMARY_MODEL", ""),
-        ("N2WATCH_SUMMARY_CONTEXT_TOKENS", "2048"),
+        ("N2WATCH_SUMMARY_CONTEXT_TOKENS", "8191"),
         ("N2WATCH_SUMMARY_TIMEOUT_SECONDS", "0"),
     ],
 )

@@ -64,8 +64,11 @@ class Settings(BaseSettings):
     summary_model: str | None = Field(default=None, min_length=1)
     """The model's name on the server, quantisation included (an Ollama tag). Summaries wait until it is set."""
 
-    summary_context_tokens: int = Field(default=8192, ge=4096, le=1_048_576)
-    """The context the server gives the model; prompts are sized to fit it."""
+    summary_context_tokens: int = Field(default=8192, ge=8192, le=1_048_576)
+    """The context the server gives the model; prompts are sized to fit it.
+
+    Below 8192, notes on a long transcript might not fit two to a prompt to be combined.
+    """
 
     summary_timeout_seconds: int = Field(default=600, ge=10, le=7200)
     """How long one reply from the model may take."""
