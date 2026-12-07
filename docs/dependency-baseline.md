@@ -36,6 +36,7 @@ Pinned exactly in `backend/pyproject.toml`; the whole tree in `backend/uv.lock`.
 | ruff | 0.17.6 (dev) | Format and lint | MIT | PyPI, 2026-12-07 | As above | Rule families from `docs/process/sdlc.md` section 5 |
 | mypy | 2.4.1 (dev) | Strict type checking | MIT | PyPI, 2026-12-07 | As above | |
 | import-linter | 2.17 (dev) | Import-boundary contracts | BSD-2-Clause | PyPI, 2026-12-07 | Contracts pass (WI-001 C8) | Named in `docs/process/sdlc.md` section 5 |
+| yt-dlp | 2026.12.6 | Finding a channel's ID from a handle or a `/c/` or `/user/` URL (`channels/youtube.py`) | Unlicense | PyPI, 2026-12-08 (released 2026-12-06) | `uv sync --locked`; the channel tests use a fake resolver, so nothing here has run against YouTube (WI-009) | Spec §2 and §18. Installed without extras: looking up a channel page needs neither yt-dlp-ejs nor Deno. The download slice (M3 slice 3) adds `[default,deno]`, as §19.8 records from Dongle. Ships no type information; mypy treats it as untyped (`pyproject.toml`) |
 
 ## Frontend (Node and npm packages)
 
@@ -70,6 +71,7 @@ Added in WI-004 (page shell). Checked on registry.npmjs.org on 2026-12-07. Compa
 | radix-ui | 1.8.2 | Primitives under the shadcn/ui components (menu, slot) | MIT | npm registry, 2026-12-07 (released 2026-12-04; 1.8.3 was too young) | As above | Installed by the shadcn CLI |
 | react-hook-form | 7.93.0 | Forms (OD-28); first used by the Login form | MIT | npm registry, 2026-12-08 (released 2026-12-05) | Login form component tests and browser tests (WI-006) | |
 | zod | 4.6.7 | Form validation schemas (OD-28) | MIT | npm registry, 2026-12-08 (released 2026-10-12) | As above | |
+| @tanstack/react-query | 5.108.6 | Server data on the pages (OD-28); first used by the Channels page, its provider in the signed-in layout | MIT | npm registry, 2026-12-08 (released 2026-12-06) | Channels component tests and browser tests (WI-009) | Spec §18.1. Brings @tanstack/query-core 5.108.6 (MIT). Peer React ^18 or ^19 |
 | @hookform/resolvers | 7.0.12 | Connects zod schemas to react-hook-form | MIT | npm registry, 2026-12-08 (released 2026-12-04) | As above | Its other validator peers are optional and not installed |
 | class-variance-authority | 0.7.1 | Variants in the shadcn/ui components | Apache-2.0 | npm registry, 2026-12-07 (released 2024-11-26) | As above | Installed by the shadcn CLI. No release since 2024 |
 | cn | 0.5.2 | `cn()` class merging in the shadcn/ui components | MIT | npm registry, 2026-12-07 (released 2026-11-02); repository github.com/shadcn-ui/cn, published by shadcn | As above | shadcn 4.24 writes `import { cn } from "cn"` into every component it adds, replacing clsx and tailwind-merge; accepted so that each later `shadcn add` works unchanged. Before 1.0 |
