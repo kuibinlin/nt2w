@@ -73,3 +73,11 @@ stack-test: ## End to end: a clean copy of the committed tree, installed, starte
 
 criteria: ## List acceptance criteria that no test names
 	scripts/untested-criteria.sh
+
+.PHONY: browser-test screenshots
+
+browser-test: ## Pages in a browser at phone and desktop widths, with the axe accessibility check (Docker)
+	scripts/browser-test.sh
+
+screenshots: ## Screenshots at phone and desktop widths, light and dark, into frontend/screenshots/ (Docker)
+	scripts/browser-test.sh screenshots

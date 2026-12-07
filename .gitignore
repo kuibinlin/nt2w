@@ -24,3 +24,7 @@ next-env.d.ts
 
 # Worktrees of parallel agents (Claude Code).
 .claude/worktrees/
+
+# Browser test output and screenshots (make browser-test, make screenshots).
+frontend/test-results/
+frontend/screenshots/
