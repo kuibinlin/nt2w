@@ -28,9 +28,15 @@ install: ## Install locked dependencies, the git hooks and a local .env
 	cd frontend && $(FNM) pnpm install --frozen-lockfile
 	@if [ ! -f .env ]; then \
 		sed -e "s/^N2WATCH_POSTGRES_PASSWORD=.*/N2WATCH_POSTGRES_PASSWORD=$$(openssl rand -hex 24)/" \
-			-e "s/^N2WATCH_SESSION_COOKIE_SECURE=.*/N2WATCH_SESSION_COOKIE_SECURE=false/" .env.example > .env; \
-		echo "Created .env with a random database password, for plain HTTP on this machine."; \
+			-e "s/^N2WATCH_REDIS_PASSWORD=.*/N2WATCH_REDIS_PASSWORD=$$(openssl rand -hex 24)/" \
+			-e "s/^N2WATCH_SESSION_COOKIE_SECURE=.*/N2WATCH_SESSION_COOKIE_SECURE=false/" \
+			.env.example > .env; \
+		echo "Created .env with random database and Redis passwords, for plain HTTP on this machine."; \
+	elif ! grep -q '^N2WATCH_REDIS_PASSWORD=' .env; then \
+		echo "N2WATCH_REDIS_PASSWORD=$$(openssl rand -hex 24)" >> .env; \
+		echo "Added a random Redis password to .env."; \
 	fi
+	@chmod 600 .env  # it holds passwords: readable by its owner only
 
 check: format-check lint types test ## Format check, lint, types, tests and API types: run before every commit
 	scripts/api-types.sh --check

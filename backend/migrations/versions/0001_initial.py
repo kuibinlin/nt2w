@@ -61,6 +61,77 @@ def upgrade() -> None:
     )
     op.create_index("ix_sessions_user_id", "sessions", ["user_id"])
 
+    # Jobs and their outbox (WI-008, spec §10 and §17.3).
+    op.create_table(
+        "processing_jobs",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("job_key", sa.Text(), nullable=False),
+        sa.Column("stage", sa.Text(), nullable=False),
+        sa.Column("status", sa.Text(), nullable=False),
+        sa.Column("attempts", sa.Integer(), nullable=False),
+        sa.Column("fencing_token", sa.Integer(), nullable=False),
+        sa.Column(
+            "available_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
+        sa.Column("claimed_at", sa.DateTime(timezone=True)),
+        sa.Column("heartbeat_at", sa.DateTime(timezone=True)),
+        sa.Column("lease_expires_at", sa.DateTime(timezone=True)),
+        sa.Column("finished_at", sa.DateTime(timezone=True)),
+        sa.Column("last_error", sa.Text()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.CheckConstraint("stage IN ('noop')", name="ck_processing_jobs_stage"),
+        sa.CheckConstraint(
+            "status IN ('queued', 'running', 'retry_wait', 'succeeded', 'failed')",
+            name="ck_processing_jobs_status",
+        ),
+        sa.PrimaryKeyConstraint("id", name="pk_processing_jobs"),
+    )
+    # One active job per key. `INSERT … ON CONFLICT` names this condition, and
+    # PostgreSQL matches it only when both are written as the same literal SQL.
+    op.create_index(
+        "uq_processing_jobs_active_job_key",
+        "processing_jobs",
+        ["job_key"],
+        unique=True,
+        postgresql_where=sa.text("status IN ('queued', 'running', 'retry_wait')"),
+    )
+    op.create_index(
+        "ix_processing_jobs_running_lease_expires_at",
+        "processing_jobs",
+        ["lease_expires_at"],
+        postgresql_where=sa.text("status = 'running'"),
+    )
+
+    op.create_table(
+        "outbox_events",
+        sa.Column("job_id", sa.Uuid(), nullable=False),
+        sa.Column(
+            "available_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
+        sa.Column("published_at", sa.DateTime(timezone=True)),
+        sa.PrimaryKeyConstraint("job_id", name="pk_outbox_events"),
+        sa.ForeignKeyConstraint(
+            ["job_id"],
+            ["processing_jobs.id"],
+            name="fk_outbox_events_job_id_processing_jobs",
+            ondelete="CASCADE",
+        ),
+    )
+    op.create_index(
+        "ix_outbox_events_unpublished_available_at",
+        "outbox_events",
+        ["available_at"],
+        postgresql_where=sa.text("published_at IS NULL"),
+    )
+
     # videos and their transcripts (WI-013); discovery adds the rest of the videos columns
     op.create_table(
         "videos",
@@ -109,5 +180,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("transcript_segments")
     op.drop_table("videos")
+    op.drop_table("outbox_events")
+    op.drop_table("processing_jobs")
     op.drop_table("sessions")
     op.drop_table("users")

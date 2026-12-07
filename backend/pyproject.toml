@@ -10,8 +10,11 @@ dependencies = [
     "pwdlib[argon2]==0.4.2",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
+    "redis==8.2.0",
     "sqlalchemy[asyncio]==2.1.10",
     "structlog==26.1.0",
+    "taskiq==0.13.0",
+    "taskiq-redis==1.2.4",
     "uvicorn==0.55.0",
 ]
 
@@ -22,8 +25,9 @@ dev = [
     "mypy==2.4.1",
     "pre-commit==4.7.0",
     "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
     "ruff==0.17.6",
-    "testcontainers[postgres]==4.15.0",
+    "testcontainers[postgres,redis]==4.15.0",
 ]
 
 [build-system]
@@ -44,6 +48,11 @@ line-length = 100
 # length) is the formatter's business.
 select = ["E", "F", "I", "UP", "B", "SIM", "C4"]
 ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+# Ruff guesses first-party modules from files on disk, so an import of a module
+# not yet written (a test written before its code) would sort as third-party.
+known-first-party = ["n2watch"]
 
 [tool.mypy]
 strict = true
@@ -73,7 +82,7 @@ containers = ["n2watch"]
 layers = [
     "openapi | all_tables",
     "main",
-    "health | videos",
+    "health | jobs | videos",
     "transcription",
     "accounts",
     "core",
@@ -83,3 +92,6 @@ exhaustive = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "--import-mode=importlib"]
+# Async tests and fixtures need no marker; each test gets its own event loop.
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
