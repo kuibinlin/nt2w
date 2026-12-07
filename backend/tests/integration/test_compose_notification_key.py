@@ -23,6 +23,12 @@ def test_c9_only_the_api_and_the_worker_get_the_notification_key() -> None:
             str(ROOT / "compose.yaml"),
             "--env-file",
             str(ROOT / ".env.example"),
+            # Every service, those behind profiles too: the transcription
+            # worker, which handles downloaded media, must never get the key.
+            "--profile",
+            "asr",
+            "--profile",
+            "ollama",
             "config",
             "--format",
             "json",

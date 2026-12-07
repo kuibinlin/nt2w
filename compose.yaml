@@ -165,6 +165,8 @@ services:
   worker:
     <<: *jobs
     command: ["python", "-m", "n2watch.worker_main", "general"]
+    # The only service that reaches Ollama (see `ollama` below).
+    networks: [default, summary-model]
     environment:
       <<: *jobs-environment
       N2WATCH_NOTIFICATION_KEY: ${N2WATCH_NOTIFICATION_KEY:?run make install to add it to .env}
@@ -226,14 +228,18 @@ services:
           memory: ${N2WATCH_TRANSCRIPTION_MEMORY:-8G}
 
   # The summary model's server (spec §17.5, ADR-0006), for an installation
-  # that runs it here rather than elsewhere: only with `--profile ollama`. Not
-  # reachable from outside the stack. The operator pulls the model named by
-  # N2WATCH_SUMMARY_MODEL once, with
+  # that runs it here rather than elsewhere: only with `--profile ollama`. The
+  # operator pulls the model named by N2WATCH_SUMMARY_MODEL once, with
   # `docker compose exec ollama ollama pull <model>:<tag>`. CPU only; a GPU is OD-18.
+  # Its API has no login, so it is on a network of its own that only `worker`
+  # joins: not the transcription worker, which handles downloaded media.
   ollama:
     profiles: [ollama]
     image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
-    # The image runs as root; without capabilities it can write only its own files.
+    networks: [summary-model]
+    # The image's user is root, and a new named volume is root's too, so it
+    # runs as root (ADR-0013); without capabilities and new privileges, root
+    # cannot read others' files, bind low ports or become anyone else.
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     volumes:
@@ -297,3 +303,6 @@ volumes:
   redis-data:
   model-cache:
   ollama-models:
+
+networks:
+  summary-model:
