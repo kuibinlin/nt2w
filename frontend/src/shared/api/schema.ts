@@ -741,6 +741,8 @@ export interface components {
       channel: components["schemas"]["SearchChannel"];
       /** Language */
       language: string | null;
+      /** More Places */
+      more_places: boolean;
       /** Occurrence Count */
       occurrence_count: number;
       /** Places */

@@ -168,8 +168,10 @@
       var(--font-chinese-simplified), sans-serif, var(--font-emoji);
   }
 
+  /* No padding: a search matches inside words ("sing" in "using"), and
+     padding would split the word where the match starts and ends. */
   mark {
-    @apply rounded-sm bg-highlight px-0.5 text-highlight-foreground;
+    @apply rounded-sm bg-highlight text-highlight-foreground;
     box-decoration-break: clone;
   }
 }

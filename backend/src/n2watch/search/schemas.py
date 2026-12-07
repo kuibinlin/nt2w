@@ -55,6 +55,8 @@ class SearchVideo(BaseModel):
     occurrence_count: int
     """How many times the transcript says the search; `places` shows the first of them."""
     places: list[Place]
+    more_places: bool
+    """The transcript has places after the last of `places`; the Video details page shows them all."""
     summary_excerpt: list[Run] | None
     """Around the search in a summary that holds it; null if none does (OD-20)."""
     summary_language: str | None
@@ -75,6 +77,7 @@ class SearchVideo(BaseModel):
             language=video.language,
             occurrence_count=video.transcript.occurrence_count,
             places=[_place(video.youtube_video_id, place) for place in video.transcript.places],
+            more_places=video.transcript.more_places,
             summary_excerpt=(
                 _runs(video.summary_excerpt) if video.summary_excerpt is not None else None
             ),

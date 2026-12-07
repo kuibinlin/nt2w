@@ -113,6 +113,8 @@ def test_every_occurrence_is_counted_but_only_the_first_places_are_shown() -> No
 
     assert matches.occurrence_count == 30
     assert [place.segment_index for place in matches.places] == [0, 1, 2, 3, 4]
+    assert matches.more_places
+    assert not transcript_matches(transcript, "sing", max_places=30).more_places
 
 
 def test_a_transcript_with_no_occurrence_has_no_places() -> None:

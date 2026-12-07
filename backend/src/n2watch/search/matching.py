@@ -71,6 +71,8 @@ class TranscriptMatches:
     occurrence_count: int
     places: tuple[TranscriptPlace, ...]
     """In time order, at most the number asked for."""
+    more_places: bool
+    """The transcript has places after the last of `places`."""
 
 
 def find_occurrences(compared_text: str, compared_query: str) -> list[tuple[int, int]]:
@@ -126,6 +128,7 @@ def transcript_matches(
     occurrences = find_occurrences(compared, compared_query)
 
     places: list[_Place] = []
+    more_places = False
     for start, end in occurrences:
         first = bisect_right(starts, start) - 1
         last = bisect_right(starts, end - 1) - 1
@@ -135,11 +138,13 @@ def transcript_matches(
         elif len(places) < max_places:
             places.append(_Place(first, last, [(start, end)]))
         else:
+            more_places = True
             break
 
     return TranscriptMatches(
         occurrence_count=len(occurrences),
         places=tuple(place.shown(segments, starts, shown) for place in places),
+        more_places=more_places,
     )
 
 
