@@ -7,7 +7,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.core.settings import JobSettings
-from n2watch.jobs.broker import create_broker, job_stream
+from n2watch.jobs.broker import create_broker, job_stream, publish_job
 from n2watch.jobs.dispatcher import publish_due_events
 from n2watch.jobs.service import Lease, enqueue_job
 from n2watch.jobs.tables import JobStage, JobStatus
@@ -110,3 +110,20 @@ async def test_c5_a_worker_runs_only_its_stages_and_each_within_its_own_limit(
     assert held.most_at_once == 1
     # No stage of this worker reads the summary's stream, so its job is still waiting.
     assert (await load_job(sessions, summary)).status == JobStatus.QUEUED
+
+
+async def test_c5_a_stream_nobody_reads_keeps_about_its_maximum_and_drops_the_oldest(
+    job_settings: JobSettings, stream_prefix: str, redis: Redis
+) -> None:
+    """Messages for a stage without a worker are sent again and again; the stream stays bounded."""
+    settings = job_settings.model_copy(update={"job_stream_max_messages": 1000})
+    stream = job_stream(JobStage.PROCESS_VIDEO, stream_prefix)
+    publisher = create_broker(settings, stream_prefix)
+    try:
+        for _ in range(3000):
+            await publish_job(publisher, uuid.uuid4(), stream)
+    finally:
+        await publisher.shutdown()
+
+    # MAXLEN ~ keeps at least the maximum, and drops only whole blocks of entries.
+    assert 1000 <= await stream_length(redis, stream) < 1500

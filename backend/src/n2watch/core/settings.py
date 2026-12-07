@@ -188,6 +188,14 @@ class JobSettings(Settings):
     job_redelivery_seconds: int = Field(default=900, ge=60, le=86400)
     """How long a job's message may go unanswered before it is sent again."""
 
+    job_stream_max_messages: int = Field(default=100_000, ge=1000, le=10_000_000)
+    """About how many messages one stage's stream keeps; the oldest beyond it are dropped (ADR-0013).
+
+    A stage with no worker running, such as transcription without its Compose
+    profile, has its messages sent again at every redelivery interval; this
+    keeps Redis from filling. A dropped message is sent again like a lost one.
+    """
+
     # Postponement (ADR-0013): a job that cannot run yet, such as a live stream, waits.
     job_postpone_minutes: int = Field(default=60, ge=1, le=24 * 60)
     """How long a postponed job waits before it is tried again (between half of it and all of it)."""

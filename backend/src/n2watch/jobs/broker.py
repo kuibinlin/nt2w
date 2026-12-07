@@ -43,6 +43,12 @@ def create_broker(settings: JobSettings, stream: str) -> RedisStreamBroker:
         # A message delivered to a worker that never acknowledged it (it died) is
         # handed to another worker after this long.
         idle_timeout=settings.job_redelivery_seconds * 1000,
+        # Messages of a stage nobody reads pile up, one per job per redelivery
+        # interval; Redis refuses every write once full. Trimming drops the
+        # oldest, which PostgreSQL's outbox sends again (ADR-0013). Approximate
+        # trimming (MAXLEN ~) is cheap: Redis drops whole blocks of entries.
+        maxlen=settings.job_stream_max_messages,
+        approximate=True,
         # Take one message at a time, new or handed over, and only when the worker
         # can start it. Taskiq's default of 100 would hold messages this worker
         # has not started, stranded for the redelivery interval if it restarts.
