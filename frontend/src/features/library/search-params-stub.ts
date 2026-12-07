@@ -21,9 +21,9 @@ export function useSearchParams() {
 /** Make pushState and replaceState tell the stub that the address changed. */
 export function followHistory() {
   for (const method of ["pushState", "replaceState"] as const) {
-    const original = History.prototype[method];
+    const original = History.prototype[method].bind(window.history);
     window.history[method] = (...args: Parameters<History["pushState"]>) => {
-      original.apply(window.history, args);
+      original(...args);
       window.dispatchEvent(new Event(CHANGED));
     };
   }

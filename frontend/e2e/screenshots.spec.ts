@@ -353,3 +353,182 @@ for (const colourScheme of ["light", "dark"] as const) {
     },
   );
 }
+
+// The Feed, Videos and Video details pages (WI-018), with made-up videos in
+// every state, a long title and Chinese text; the browser tests use the real API.
+function sampleVideo(
+  id: string,
+  title: string,
+  hoursAgo: number,
+  changes: Record<string, unknown> = {},
+) {
+  const youtubeVideoId = id.padEnd(11, "0");
+  return {
+    youtube_video_id: youtubeVideoId,
+    title,
+    youtube_url: `https://www.youtube.com/watch?v=${youtubeVideoId}`,
+    channel: {
+      youtube_channel_id: "UCexamplechannel00000000",
+      name: "AI Technology Weekly",
+      youtube_url: "https://www.youtube.com/channel/UCexamplechannel00000000",
+    },
+    published_at: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
+    publication_date: "2026-12-07",
+    publication_precision: "exact",
+    duration_seconds: 2_520,
+    language: "en",
+    processing_state: "ready",
+    summary: {
+      text:
+        "Overview: ports across Southeast Asia are trying automated cranes and shared data systems, " +
+        "and the speakers weigh what that means for jobs and for smaller ports that cannot afford them.\n\n" +
+        "Key takeaways:\n- Singapore and Port Klang lead the trials.\n- Unions ask for retraining before machines arrive.\n" +
+        "- Shared data cuts waiting times more than cranes do.",
+      language: "en",
+    },
+    transcript_truncated: false,
+    ...changes,
+  };
+}
+
+const sampleVideos = [
+  sampleVideo(
+    "queued",
+    "Live from the Singapore FinTech Festival: panel on regional payments",
+    1,
+    {
+      processing_state: "transcribing",
+      summary: null,
+    },
+  ),
+  sampleVideo(
+    "ports",
+    "How ports in Southeast Asia are adopting automation",
+    2,
+  ),
+  sampleVideo("chinese", "新加坡的人工智能投资：十年回顾与展望", 5, {
+    language: "zh",
+    channel: {
+      youtube_channel_id: "UCchinesechannel00000000",
+      name: "科技新闻频道",
+      youtube_url: "https://www.youtube.com/channel/UCchinesechannel00000000",
+    },
+    summary: {
+      text: "概述：新加坡在过去十年大力投资人工智能。演讲者认为，接下来的进步与其说来自新的模型，不如说来自把现有的模型用在医院、港口和学校里。",
+      language: "zh",
+    },
+  }),
+  sampleVideo(
+    "long",
+    "The Extraordinarily Long-Winded Video Title About Supply Chains, Shipping Lanes, Port Automation and Everything In Between, Part 3",
+    26,
+    { processing_state: "summarising", summary: null },
+  ),
+  sampleVideo("failed", "Members-only stream: behind the scenes", 50, {
+    processing_state: "failed",
+    summary: null,
+  }),
+];
+
+const sampleTranscript = {
+  youtube_video_id: "ports000000",
+  language: "en",
+  truncated: false,
+  paragraphs: Array.from({ length: 8 }, (_, paragraph) =>
+    Array.from(
+      { length: 5 },
+      (_, sentence) =>
+        `Point ${paragraph * 5 + sentence + 1}: ports in the region are testing automated cranes and shared data systems.`,
+    ).join(" "),
+  ),
+  segments: Array.from({ length: 40 }, (_, index) => ({
+    index,
+    start_ms: index * 63_000 + 2_400,
+    end_ms: index * 63_000 + 7_800,
+    text: `Point ${index + 1}: ports in the region are testing automated cranes and shared data systems.`,
+    playback_url: `https://www.youtube.com/watch?v=ports000000&t=${Math.floor((index * 63_000 + 2_400) / 1000)}s`,
+  })),
+};
+
+for (const colourScheme of ["light", "dark"] as const) {
+  test(
+    `feed and videos in ${colourScheme}`,
+    { tag: "@screenshot" },
+    async ({ page }, testInfo) => {
+      const width = testInfo.project.name;
+      await page.emulateMedia({ colorScheme: colourScheme });
+      let listed: unknown[] = [];
+      await page.route(/\/api\/(feed|videos)\?/, (route) =>
+        route.fulfill({ json: { items: listed, next_cursor: null } }),
+      );
+
+      await page.goto("/");
+      await page.getByText("Nothing new this week").waitFor();
+      await capture(page, `feed-${width}-${colourScheme}-empty`);
+
+      listed = sampleVideos;
+      await page.reload();
+      await page.getByRole("main").getByRole("article").first().waitFor();
+      await capture(page, `feed-${width}-${colourScheme}-list`);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await capture(page, `feed-${width}-${colourScheme}-end`);
+
+      await page.goto("/videos");
+      await page.getByRole("main").getByRole("article").first().waitFor();
+      await capture(page, `videos-${width}-${colourScheme}-list`);
+    },
+  );
+
+  test(
+    `video details in ${colourScheme}`,
+    { tag: "@screenshot" },
+    async ({ page }, testInfo) => {
+      const prefix = `video-${testInfo.project.name}-${colourScheme}`;
+      await page.emulateMedia({ colorScheme: colourScheme });
+      const byId = new Map(
+        sampleVideos.map((video) => [video.youtube_video_id, video]),
+      );
+      await page.route(/\/api\/videos\/[^/?]+$/, (route) => {
+        const id = new URL(route.request().url()).pathname.split("/").pop();
+        const video = byId.get(id ?? "");
+        return video
+          ? route.fulfill({ json: video })
+          : route.fulfill({ status: 404, json: { code: "not_found" } });
+      });
+      await page.route(/\/api\/videos\/[^/]+\/transcript$/, (route) =>
+        route.fulfill({ json: sampleTranscript }),
+      );
+
+      await page.goto("/videos/ports000000");
+      await page.getByRole("region", { name: "Summary" }).waitFor();
+      await capture(page, `${prefix}-summary`);
+
+      await page.getByRole("tab", { name: "Full transcript" }).click();
+      await page.getByRole("button", { name: "Copy transcript" }).waitFor();
+      await capture(page, `${prefix}-transcript`);
+
+      await page.getByRole("tab", { name: "Timestamped" }).click();
+      await page
+        .getByRole("link", { name: /^Play from/ })
+        .first()
+        .waitFor();
+      await capture(page, `${prefix}-timestamps`);
+
+      await page.goto("/videos/queued00000");
+      await page.getByText("Transcribing").first().waitFor();
+      await capture(page, `${prefix}-processing`);
+
+      await page.goto("/videos/failed00000?tab=transcript");
+      await page.getByText("Could not be processed").waitFor();
+      await capture(page, `${prefix}-failed`);
+
+      await page.goto("/videos/chinese0000");
+      await page.getByRole("region", { name: "Summary" }).waitFor();
+      await capture(page, `${prefix}-chinese`);
+
+      await page.goto("/videos/missingVid0");
+      await page.getByText("Video not found").waitFor();
+      await capture(page, `${prefix}-not-found`);
+    },
+  );
+}

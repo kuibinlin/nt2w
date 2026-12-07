@@ -327,7 +327,7 @@ describe("a video still being processed, or failed (T4)", () => {
 
 describe("a video that cannot be shown", () => {
   it("says it is loading, and nothing else, until the API answers", () => {
-    fetchMock.mockReturnValue(new Promise(() => {}));
+    fetchMock.mockReturnValue(new Promise(() => undefined));
     renderPage();
 
     expect(screen.getByRole("status").textContent).toContain(

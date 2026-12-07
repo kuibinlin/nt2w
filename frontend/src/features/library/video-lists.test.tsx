@@ -93,7 +93,7 @@ afterEach(() => {
 
 describe("Feed", () => {
   it("says it is loading, never that there is nothing", () => {
-    fetchMock.mockReturnValue(new Promise(() => {}));
+    fetchMock.mockReturnValue(new Promise(() => undefined));
     renderPage(<FeedPage />);
 
     expect(screen.getByRole("status").textContent).toContain("Loading videos…");
