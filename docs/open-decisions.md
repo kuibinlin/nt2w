@@ -32,8 +32,8 @@ Decisions the specification leaves open (marked TBD, proposed, recommended or "p
 | OD-16 | Keep each segment's timed tokens (JSONB) | Proposed | FR-10, §10, §19.6 | M3 | Confirmed (2026-12-08, under the owner's delegation; confirm at hand-over); built in WI-013 |
 | OD-17 | English and mixed-language segment rules (full stop, chunk joining, maximum segment length of 30 s) | Proposed; never run. Must be validated on real audio | §19.7 | M3 | Confirmed (2026-12-08, owner's delegation); built in WI-007, validation on real audio in M3 slice 7 |
 | OD-18 | CUDA build of the transcription image | Needed for GPU hosts; never built | §16, §19.10 | M3 (if OD-01 chooses a GPU host) | Open |
-| OD-19 | Search normalisation: Unicode NFC, internal whitespace kept literal, CJK joining rule | Proposed | FR-12, §17.6 | M4 | Proposed |
-| OD-20 | Search also covers titles and summaries (video-level results) | Proposed | FR-13 | M4 | Proposed |
+| OD-19 | Search normalisation: Unicode NFC, internal whitespace kept literal, CJK joining rule | Proposed | FR-12, §17.6 | M4 | Confirmed (2026-12-08, under the owner's delegation; confirm at hand-over). Query and text compared as PostgreSQL's `lower(normalize(x, NFC))`; internal whitespace literal; segments joined by WI-007's rule (WI-020) |
+| OD-20 | Search also covers titles and summaries (video-level results) | Proposed | FR-13 | M4 | Confirmed (2026-12-08, under the owner's delegation; confirm at hand-over). Video-level results with no timestamp (WI-020) |
 | OD-21 | Notification library: Apprise 2.x, or native HTTP adapters | Recommended; verify the three integrations | §2, §17.7 | M5 | Decided (ADR-0012, accepted under delegation, 2026-12-08; owner to confirm): native adapters on httpx2 |
 | OD-22 | Notifications for initial and historical syncs | Proposed: initial yes, historical no, configurable | FR-16, §17.7 | M5 | Proposed |
 | OD-23 | Retention and deletion of shared content no user references any longer | TBD | FR-02, §16 | M6 | Open |

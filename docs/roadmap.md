@@ -72,10 +72,10 @@ Exit gate: AC-07 to AC-11, AC-23, AC-25 to AC-31.
 |---|---|---|---|---|
 | 1 | Feed and video details | The **Feed**, **Videos** and **Video details** pages: Summary / Full transcript / Timestamped transcript, with processing state shown where the content is (spec §11; brief tasks T1, T4, T5) | | Not started |
 | 2 | Playback links | Lead-in, clamp to zero; the **Settings page** with timezone and lead-in (FR-14; AC-16, AC-17) | | Not started |
-| 3 | Literal search | Case-insensitive substring, escaping, normalisation (FR-12; AC-12, AC-13, AC-15) | OD-19 | Not started |
-| 4 | Cross-segment search | Joined text with an offset-to-segment map (FR-12; AC-14) | | Not started |
-| 5 | Results | The **Search page**: authorisation inside the query, grouping, ordering, pagination, safe highlighting, filters (FR-13; AC-18; brief task T2) | OD-20 | Not started |
-| 6 | Search performance | `pg_trgm` indexes, query plans on a representative corpus, short-query bounds (spec §17.6) | | Not started |
+| 3 | Literal search | Case-insensitive substring, escaping, normalisation (FR-12; AC-12, AC-13, AC-15) | OD-19 | In progress (WI-020) |
+| 4 | Cross-segment search | Joined text with an offset-to-segment map (FR-12; AC-14) | | In progress (WI-020) |
+| 5 | Results | The **Search page**: authorisation inside the query, grouping, ordering, pagination, safe highlighting, filters (FR-13; AC-18; brief task T2) | OD-20 | In progress (WI-020) |
+| 6 | Search performance | `pg_trgm` indexes, query plans on a representative corpus, short-query bounds (spec §17.6) | | In progress (WI-020) |
 
 Exit gate: AC-12 to AC-18.
 

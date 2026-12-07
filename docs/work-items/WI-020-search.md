@@ -1,0 +1,95 @@
+# WI-020: A user finds where a word or phrase was said in the videos they follow, and opens YouTube at that moment
+
+- **Status:** In progress
+- **Milestone:** M4 (slices 3, 4, 5 and 6)
+- **Requirements:** FR-12 (literal matching), FR-13 (results and navigation), FR-14 (the playback link), FR-02 (only what the user may see)
+- **Spec sections:** §8, §10, §11 (Search page, `GET /api/search`), §13 (AC-12 to AC-15, AC-18), §15 (no semantic search), §17.6
+- **Depends on:** WI-013 (segments and the full text joined by `join_texts`), WI-007 (the joining rule), WI-015 (videos with channel and publication), WI-012 (summaries), WI-018 (the access rule and the two-user fixture, M1 slice 7) · OD-19 and OD-20 (Confirmed 2026-12-08 under the owner's delegation)
+
+## Outcome
+
+A signed-in user types a word or phrase on the Search page, in English or Chinese, and sees the videos they may see whose transcript, title or summary contains it literally, newest first, each with its matching sentences highlighted and a timestamp that opens YouTube three seconds before that sentence. A phrase that straddles two segments is found. Back, refresh and a copied link return the same results.
+
+## In scope
+
+- **Literal matching (M4 slice 3):** trim the query; refuse an empty one; NFC and lower case applied to query and text by one SQL expression; `%`, `_` and `\` escaped, so that the query is only ever a substring (AC-12, AC-13, AC-15).
+- **Cross-segment matching (M4 slice 4):** occurrences are found in the joined transcript, rebuilt with WI-007's joining rule from the segments, and mapped back to the segments they touch; the link targets the first of them (AC-14).
+- **Results (M4 slice 5):** `GET /api/search`: videos grouped, newest publication first with a deterministic tie-breaker, cursor pages; per video, title, channel, publication, YouTube link, the number of matches, and the matching places in time order with highlighted text as runs of plain text; title and summary matches at video level (OD-20); filters by followed channel and by publication date range. The **Search page** (brief task T2), its states, at phone and desktop widths. The access rule of WI-018 inside the query, counts included (AC-18).
+- **Performance (M4 slice 6):** `pg_trgm` and trigram GIN indexes on the normalised transcript, title and summary; an index for the order of results; a statement timeout as the bound on short queries; query plans on a synthetic corpus, recorded below.
+- The playback link of FR-14 with the default lead-in of 3 seconds, as a function the Feed and Video details pages can reuse.
+
+## Out of scope
+
+- The user's own lead-in and timezone (the Settings page, M4 slice 2). Until then the lead-in is the default 3 seconds and date filters and displayed times use the instance's default timezone.
+- The Video details page that a result could also link to (M4 slice 1). Results link to YouTube only.
+- Semantic, stemmed, translated or Simplified/Traditional-equivalent matching (spec §15; FR-12).
+- Benchmarks at production scale and SLOs (M6 slice 5).
+- Highlighting by word time: a result starts at its segment, not at the word (FR-14).
+
+## Criteria and test plan
+
+| Criterion | Statement | Test level | What the test does |
+|---|---|---|---|
+| AC-12 | `sing` and `SING` both match Singapore, Singaporean, singing, missing, using; `Singapore` matches Singaporean; `AI Singapore` matches; `Singapore` does not match 新加坡 | integration | FR-12's table, run through the search service on a real database |
+| AC-13 | `新加坡` matches Chinese text containing it, with no space added between Han characters across segments | integration | Mandarin segments, single and across a boundary |
+| AC-14 | A phrase split across two adjacent segments is found; its link targets the first segment it touches | unit + integration | Offsets mapped to segments; an English and a Mandarin phrase over a boundary; the link's `t=` comes from the first segment |
+| AC-15 | `%`, `_`, `\`, `100%` and punctuation are literal | integration | `%` does not match text without `%`; `a_c` does not match `abc`; `\` matches a backslash |
+| AC-18 | A user's search never returns, counts or hints at a video from a channel they do not follow or have paused | integration | Two users (WI-018 fixture): the second searches for the first's words; empty, with no count; a paused subscription hides its videos |
+| C1 | An empty or whitespace-only query is refused without touching the library; a very long query is refused | integration | 422 for `""`, `"   "`, a query over the limit |
+| C2 | Results are videos, newest publication first, ties broken by ID; pages follow with a cursor and never repeat or skip a video; matches inside a video are in time order | integration | 25 matching videos read in pages of 10; equal publication times |
+| C3 | Every match is counted and the shown places are capped per video; the count says what it counts (matches) | unit + integration | A video with many occurrences |
+| C4 | Text that looks like HTML or script in a transcript, title or summary comes back as plain text and is rendered as text with `<mark>` highlights | integration + component | A segment `<script>alert(1)</script> sing`; the page renders it as text |
+| C5 | Title and summary matches are video-level: no timestamp is invented | integration | A video whose title only matches has no transcript places |
+| C6 | A search that runs past the time limit stops and says so, without results | integration | A one-millisecond limit |
+| C7 | The filters narrow by followed channel and by publication date range; a channel the user does not follow gives no results | integration | Two channels, three dates |
+| C8 | Query plans use the trigram indexes for queries of three or more characters, and the order index for short frequent ones | manual (recorded) | `EXPLAIN (ANALYZE, BUFFERS)` on a synthetic corpus; evidence below |
+| C9 | The Search page: query and filters live in the address; loading, empty, error and success states; results usable at 320 px | component + end-to-end | Vitest for states and safe highlighting; Playwright at both widths with the axe check; screenshots |
+
+Failure cases to test: wrong user · bad or hostile input (wildcards, HTML, very long, empty) · a search that takes too long.
+
+## Interface
+
+- Key task T2: type the phrase, submit, one action on a result opens the video at the moment, three seconds early; going back returns to the same results at the same place.
+- States: loading · empty (no query yet; no results) · error (refused query, timed out, failed) · success · long text · Chinese text · many matches in one video.
+- Open findings this touches: none open for Search (none exist yet).
+
+## Approach
+
+- **One normaliser, in SQL.** Text and query are compared as `lower(normalize(x, NFC))`, computed by PostgreSQL for the indexes, for the query and for the segments a result shows. Using the database's own function in every place means the index, the filter and the highlighting can never disagree. The database's collation is libc `en_US.utf8` (the compose image's default), whose `lower` maps one character to one, so a normalised segment has the same length as its NFC text and offsets carry over to the text shown. Internal whitespace is kept literal (OD-19).
+- **Escaping with backslash**, the default escape character of `LIKE`, because `pg_trgm` only understands that one when it reads a pattern.
+- **Candidates in SQL, places in Python.** SQL finds the page of videos that match (transcript, title or summary), applies the access rule and the filters, orders and pages. Python then reads the segments of only those videos, rebuilds the joined text with `join_with_offsets` (the same code as `join_texts`), finds every occurrence, and maps each to the segments it touches. Counting happens only for videos already authorised.
+- **Highlights as runs.** The API returns text as a list of `{text, highlighted}` runs, so that the page renders plain text nodes and `<mark>`, and no offset has to survive the move from Python's code points to JavaScript's UTF-16.
+- **Short queries** cannot use trigrams. They are bounded by ordering on an index of publication time and stopping at one page, and by a statement timeout (a setting).
+- **The playback link** is `videos/playback.py`, FR-14's function, reused by later pages.
+
+## Steps
+
+1. Work item, roadmap, OD-19 and OD-20.
+2. `join_with_offsets`; the occurrence finder and the playback link, with unit tests.
+3. Migration: `pg_trgm`, the trigram indexes, the order index.
+4. The search service and route without the access rule's filter, tests for AC-12 to AC-15 and C1 to C7.
+5. Measure plans on a synthetic corpus (C8).
+6. When WI-018 is merged: its filter inside the query; AC-18 with its fixture.
+7. The Search page; browser test and screenshots; reviews.
+
+## Progress
+
+2026-12-08: started.
+
+## Done checklist
+
+- [ ] Every criterion has a passing test (or a dated manual check), recorded in `docs/traceability.md` for `AC-` criteria
+- [ ] Format, lint, types and the full test suite pass, run after the last change
+- [ ] A second user cannot see or change what was added
+- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [ ] Pages were looked at: screenshots at phone and desktop widths
+- [ ] Dependencies added are pinned and recorded; nothing unlisted was added without asking
+- [ ] No secret, credential or transcript text in logs, fixtures or commits
+- [ ] A schema change is in the migration and builds from empty (`0001_initial`, ADR-0004)
+- [ ] Specification, ADRs, open decisions and code agree
+- [ ] Independent review done; findings handled
+- [ ] What was not verified is stated
+
+## Evidence
+
+## Follow-ups
