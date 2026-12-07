@@ -71,6 +71,12 @@ mypy_path = ["src", "."]
 module = ["yt_dlp", "yt_dlp.*"]
 ignore_missing_imports = true
 
+# PyTorch, transformers and numpy are installed in the asr/ environment only
+# (spec §18.2); asr/transformers_models.py imports them when loading the models.
+[[tool.mypy.overrides]]
+module = ["numpy", "torch", "transformers"]
+ignore_missing_imports = true
+
 [tool.importlinter]
 root_package = "n2watch"
 
@@ -90,12 +96,24 @@ containers = ["n2watch"]
 layers = [
     "openapi | all_tables",
     "main",
-    "channels | download | health | jobs | notifications | summaries | videos",
+    "asr | channels | download | health | jobs | notifications | summaries | videos",
     "transcription",
     "accounts",
     "core",
 ]
 exhaustive = true
+# The transcription job (asr) downloads its audio and saves its transcript with
+# its job's success (OD-35, ADR-0008), so it calls the download stage, the
+# queue's worker and transcript storage; none of them has a service.py.
+ignore_imports = [
+    "n2watch.asr.stage -> n2watch.download.failures",
+    "n2watch.asr.stage -> n2watch.download.stage",
+    "n2watch.asr.stage -> n2watch.download.youtube",
+    "n2watch.asr.stage -> n2watch.jobs.service",
+    "n2watch.asr.stage -> n2watch.jobs.worker",
+    "n2watch.asr.stage -> n2watch.videos.transcripts",
+    "n2watch.asr.transcribe -> n2watch.videos.transcripts",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
