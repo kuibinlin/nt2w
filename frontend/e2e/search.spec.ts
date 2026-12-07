@@ -32,7 +32,7 @@ test("C9, AC-14, AC-16: a phrase is found at its moment, the time opens YouTube 
   await expect(page).toHaveURL("/search?q=Point+7%3A");
   await expect(results(page)).toHaveCount(1);
   const result = results(page).first();
-  await expect(result.getByRole("heading", { level: 2 })).toHaveText(ENGLISH);
+  await expect(result.getByRole("heading", { level: 3 })).toHaveText(ENGLISH);
   await expect(result).toContainText("Said once");
   const play = result.getByRole("link", { name: /^Play from 00:38/ });
   await expect(play).toHaveAttribute(
@@ -71,7 +71,7 @@ test("C9, AC-14: a phrase across two segments is found, in English and in Chines
   ).toHaveCount(1);
 });
 
-test("C3, AC-13: many places in one video are counted, shown three at a time, then pointed to the transcript", async ({
+test("C3: many places in one video are counted, shown three at a time, then pointed to the transcript", async ({
   page,
 }) => {
   await page.goto("/search?q=automated+cranes");
@@ -80,7 +80,7 @@ test("C3, AC-13: many places in one video are counted, shown three at a time, th
   await expect(result).toContainText("Said 40 times");
   await expect(result.getByRole("link", { name: /^Play from/ })).toHaveCount(3);
   await result
-    .getByRole("button", { name: "Show 17 more places in this video" })
+    .getByRole("button", { name: "Show the first 20 places in this video" })
     .click();
   await expect(result.getByRole("link", { name: /^Play from/ })).toHaveCount(
     20,
@@ -108,7 +108,7 @@ test("C4: text that looks like markup is shown as text, and nothing in it runs",
   await expect(segment.locator("mark")).toHaveText(["onerror="]);
 
   await searchFor(page, "<script>");
-  const title = results(page).first().getByRole("heading", { level: 2 });
+  const title = results(page).first().getByRole("heading", { level: 3 });
   await expect(title).toHaveText(
     'Why <b>bold</b> claims about ports & <script>alert("title")</script> fail',
   );
@@ -148,11 +148,12 @@ test("C7, AC-18: nothing of a channel the person does not follow is found, even 
   await expect(page.getByText("never be shown")).toHaveCount(0);
   await page.getByRole("button", { name: "Remove the filters" }).click();
   await expect(page).toHaveURL("/search?q=A+video");
+  // Found by its title; its words are not searched until it is transcribed.
   await expect(
-    results(page).getByRole("heading", {
-      name: "A video still waiting for its transcript",
+    results(page).filter({
+      hasText: "A video still waiting for its transcript",
     }),
-  ).toBeVisible();
+  ).toContainText("Not transcribed yet: only its title was searched.");
   await expect(
     page.getByText("A video of a channel nobody here follows"),
   ).toHaveCount(0);

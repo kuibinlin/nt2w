@@ -31,6 +31,11 @@ export function searchRequestFrom(params: URLSearchParams): SearchRequest {
   };
 }
 
+/** Whether the search is narrowed by a channel or a date. */
+export function hasFilters(request: SearchRequest): boolean {
+  return Boolean(request.channel ?? request.from ?? request.to);
+}
+
 /** The address of the Search page for a request: what back, reload and a copied link return to. */
 export function searchAddress(request: SearchRequest): string {
   const query = new URLSearchParams();

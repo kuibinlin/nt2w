@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRightIcon, SearchIcon } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import type { SearchRequest } from "@/features/search/search-api";
 import {
@@ -15,24 +15,42 @@ import { Input } from "@/shared/ui/input";
 
 const EMPTY_SEARCH = "Type a word or phrase to search for.";
 
+export const SEARCH_QUERY_ID = "search-query";
+
 /**
  * The search field and its filters, filled from the address. Submitting
  * hands the new request to `onSearch`, which puts it in the address; the
  * fields are not cleared, so the person can refine what they typed.
+ *
+ * The page builds the form anew when the address changes. With `focusQuery`
+ * (after the person's own search) the field takes the cursor back on a
+ * screen with a mouse, so that the next search is one edit away; on a touch
+ * screen the keyboard stays closed, so that the results can be seen.
  */
 export function SearchForm({
   request,
   onSearch,
+  focusQuery,
 }: {
   request: SearchRequest;
   onSearch: (request: SearchRequest) => void;
+  focusQuery: boolean;
 }) {
   const [error, setError] = useState<string>();
+  const query = useRef<HTMLInputElement>(null);
   const channels = useQuery({
     queryKey: followedChannelsKey,
     queryFn: fetchFollowedChannels,
   });
-  const hasFilters = Boolean(request.channel ?? request.from ?? request.to);
+  const filterCount = [request.channel, request.from, request.to].filter(
+    (filter) => filter !== null,
+  ).length;
+
+  useEffect(() => {
+    if (focusQuery && window.matchMedia("(pointer: fine)").matches) {
+      query.current?.focus();
+    }
+  }, [focusQuery]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -72,7 +90,8 @@ export function SearchForm({
         </p>
         <div className="flex flex-col gap-3 md:flex-row">
           <Input
-            id="search-query"
+            ref={query}
+            id={SEARCH_QUERY_ID}
             name="q"
             type="search"
             defaultValue={request.q}
@@ -98,17 +117,19 @@ export function SearchForm({
         )}
       </div>
 
-      <details open={hasFilters} className="group">
+      {/* Closed even when filters are on, so that on a phone the results are not pushed off the first screen. */}
+      <details className="group">
         {/* Laid out as flex, the summary loses its triangle; the chevron replaces it. */}
         <summary className="inline-flex min-h-11 cursor-pointer items-center gap-1 text-sm font-medium underline-offset-4 hover:underline">
           <ChevronRightIcon
             aria-hidden="true"
             className="size-4 group-open:rotate-90 motion-safe:transition-transform"
           />
-          {hasFilters ? "Filters (on)" : "Filters"}
+          {filterCount > 0 ? `Filters (${filterCount} on)` : "Filters"}
         </summary>
-        <div className="mt-2 grid gap-3 md:grid-cols-3">
-          <div className="flex flex-col gap-1.5">
+        <div className="mt-2 grid gap-3 md:grid-cols-2">
+          {/* The whole row, so that a long channel name is not cut short. */}
+          <div className="flex flex-col gap-1.5 md:col-span-2">
             <label htmlFor="search-channel" className="text-sm font-medium">
               Channel
             </label>

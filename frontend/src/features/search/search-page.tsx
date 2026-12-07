@@ -1,18 +1,25 @@
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { SearchXIcon } from "lucide-react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { SearchXIcon, TvMinimalPlayIcon } from "lucide-react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useState } from "react";
 
-import { SearchForm } from "@/features/search/search-form";
+import { SEARCH_QUERY_ID, SearchForm } from "@/features/search/search-form";
 import { SearchResult } from "@/features/search/search-result";
 import {
   fetchSearchPage,
+  hasFilters,
   type SearchRequest,
   searchAddress,
   searchKey,
   searchRequestFrom,
 } from "@/features/search/search-api";
+import {
+  fetchFollowedChannels,
+  followedChannelsKey,
+} from "@/shared/api/followed-channels";
 import { ApiError } from "@/shared/api/request";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
@@ -28,10 +35,12 @@ import { Spinner } from "@/shared/ui/spinner";
  */
 export function SearchPage() {
   const request = searchRequestFrom(useSearchParams());
+  const [hasSearched, setHasSearched] = useState(false);
 
   function search(next: SearchRequest) {
     // Next.js keeps useSearchParams in step with the browser's history.
     window.history.pushState(null, "", searchAddress(next));
+    setHasSearched(true);
   }
 
   return (
@@ -41,6 +50,7 @@ export function SearchPage() {
         key={searchAddress(request)}
         request={request}
         onSearch={search}
+        focusQuery={hasSearched}
       />
       {request.q.trim() && (
         <SearchResults
@@ -69,20 +79,45 @@ function SearchResults({
     // A refused or timed-out search fails the same way again.
     retry: false,
   });
-  const hasFilters = Boolean(request.channel ?? request.from ?? request.to);
+  const followed = useQuery({
+    queryKey: followedChannelsKey,
+    queryFn: fetchFollowedChannels,
+  });
+  const filtered = hasFilters(request);
 
+  if (followed.data?.length === 0) {
+    return (
+      <EmptyState
+        icon={<TvMinimalPlayIcon />}
+        title="Follow a channel to search its videos"
+        description="Search looks in the videos of the YouTube channels you follow. You follow none yet, or every one is paused."
+        action={
+          <Button asChild size="lg">
+            <Link href="/channels">Follow a channel</Link>
+          </Button>
+        }
+      />
+    );
+  }
   if (results.isPending) {
     return <LoadingState label="Searching…" />;
   }
   if (results.isError && results.data === undefined) {
+    const failure = describeFailure(results.error);
     return (
       <ErrorState
-        title="The search did not run"
-        description={searchFailure(results.error)}
+        title={failure.title}
+        description={failure.detail}
         action={
-          <Button variant="outline" onClick={() => void results.refetch()}>
-            Try again
-          </Button>
+          failure.canRetry ? (
+            <Button variant="outline" onClick={() => void results.refetch()}>
+              Try again
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={focusTheQuery}>
+              Change the search
+            </Button>
+          )
         }
       />
     );
@@ -95,12 +130,12 @@ function SearchResults({
         icon={<SearchXIcon />}
         title={`Nothing found for “${request.q.trim()}”`}
         description={
-          hasFilters
+          filtered
             ? "No video matches this search with these filters. Remove the filters, or try fewer words."
-            : "No transcript, title or summary of the channels you follow contains this text. Check the spelling, or try fewer words."
+            : "No transcript, title or summary of the channels you follow contains this text. A video still waiting for its transcript is searched by its title only. Try fewer words."
         }
         action={
-          hasFilters ? (
+          filtered ? (
             <Button variant="outline" size="lg" onClick={removeFilters}>
               Remove the filters
             </Button>
@@ -118,8 +153,7 @@ function SearchResults({
         Results
       </h2>
       <p role="status" className="text-sm text-muted-foreground">
-        {videos.length === 1 ? "1 video" : `${videos.length} videos`}
-        {results.hasNextPage ? " so far" : ""}, newest first.
+        {resultCount(videos.length, results.hasNextPage)}
       </p>
       <ol className="mt-2 divide-y border-y">
         {videos.map((video) => (
@@ -128,7 +162,8 @@ function SearchResults({
       </ol>
       {results.isFetchNextPageError && (
         <p role="alert" className="mt-4 text-sm text-destructive">
-          More results could not be loaded. {searchFailure(results.error)}
+          More results could not be loaded.{" "}
+          {describeFailure(results.error).detail}
         </p>
       )}
       {results.hasNextPage ? (
@@ -153,14 +188,43 @@ function SearchResults({
   );
 }
 
-/** What went wrong, in the API's words when it gave a reason (a refused or too slow search). */
-function searchFailure(error: Error | null): string {
-  if (
-    error instanceof ApiError &&
-    error.status !== 500 &&
-    error.problem.detail
-  ) {
-    return error.problem.detail;
+function resultCount(shown: number, olderFollow: boolean): string {
+  if (olderFollow)
+    return `The ${shown} newest videos that match; older ones follow.`;
+  return shown === 1
+    ? "1 video matches."
+    : `${shown} videos match, newest first.`;
+}
+
+function focusTheQuery() {
+  document.getElementById(SEARCH_QUERY_ID)?.focus();
+}
+
+/** What went wrong, in the API's words when it gave a reason, and whether the same search could work next time. */
+function describeFailure(error: Error | null): {
+  title: string;
+  detail: string;
+  canRetry: boolean;
+} {
+  if (error instanceof ApiError && error.problem.detail) {
+    if (error.problem.code === "search_timed_out") {
+      return {
+        title: "This search took too long",
+        detail: error.problem.detail,
+        canRetry: false,
+      };
+    }
+    if (error.status < 500) {
+      return {
+        title: "This search cannot be run",
+        detail: error.problem.detail,
+        canRetry: false,
+      };
+    }
   }
-  return "Try again; if it keeps failing, N2Watch may be restarting.";
+  return {
+    title: "The search did not run",
+    detail: "Try again; if it keeps failing, N2Watch may be restarting.",
+    canRetry: true,
+  };
 }

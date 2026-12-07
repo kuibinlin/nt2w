@@ -31,6 +31,7 @@ function video(id: string, changes: Partial<SearchVideo> = {}): SearchVideo {
     publication_date: "2026-12-08",
     publication_precision: "exact",
     language: "en",
+    transcript_ready: true,
     occurrence_count: 1,
     places: [
       {
@@ -55,26 +56,26 @@ function json(status: number, body: unknown, type = "application/json") {
   });
 }
 
-/** Answer searches from `answer`, and the channel list with one followed channel. */
-function serve(answer: (url: URL) => Response) {
+const followedChannel = {
+  id: "s1",
+  enabled: true,
+  created_at: "",
+  initial_sync_completed_at: null,
+  channel: {
+    youtube_channel_id: "UCexamplechannel00000000",
+    name: "AI Technology",
+    youtube_url: "",
+  },
+};
+
+/** Answer searches from `answer`, and the channel list with the channels given (one by default). */
+function serve(answer: (url: URL) => Response, followed = [followedChannel]) {
   fetchMock.mockImplementation((input) => {
     const url = new URL(input as string, "http://n2watch.test");
     if (url.pathname === "/api/subscriptions") {
       return Promise.resolve(
         json(200, {
-          items: [
-            {
-              id: "s1",
-              enabled: true,
-              created_at: "",
-              initial_sync_completed_at: null,
-              channel: {
-                youtube_channel_id: "UCexamplechannel00000000",
-                name: "AI Technology",
-                youtube_url: "",
-              },
-            },
-          ],
+          items: followed,
           next_cursor: null,
         }),
       );
@@ -111,8 +112,16 @@ function searchFor(text: string) {
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
 }
 
+/** A screen with a mouse (desktop) or a touch screen (phone), as the page asks with matchMedia. */
+function useScreenWithMouse(hasMouse: boolean) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(pointer: fine)" && hasMouse,
+  }));
+}
+
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
+  useScreenWithMouse(true);
   followHistory();
   window.history.replaceState(null, "", "/search");
 });
@@ -162,14 +171,12 @@ describe("Search page", () => {
     expect(play.getAttribute("target")).toBe("_blank");
     expect(play.getAttribute("rel")).toContain("noopener");
     expect(result.textContent).toContain("Said once · In the title");
-    const title = within(result).getByRole("heading", { level: 2 });
+    const title = within(result).getByRole("heading", { level: 3 });
     expect(title.textContent).toBe("Talking about Singapore");
     expect(within(title).getByRole("link").getAttribute("href")).toBe(
       "/videos/videoNumber",
     );
-    expect(screen.getByRole("status").textContent).toBe(
-      "1 video, newest first.",
-    );
+    expect(screen.getByRole("status").textContent).toBe("1 video matches.");
   });
 
   it("marks only the matching text, and shows text that looks like markup as text (C4)", async () => {
@@ -265,7 +272,7 @@ describe("Search page", () => {
 
     fireEvent.click(
       within(result).getByRole("button", {
-        name: "Show 17 more places in this video",
+        name: "Show the first 20 places in this video",
       }),
     );
 
@@ -323,7 +330,7 @@ describe("Search page", () => {
     expect(window.location.search).toBe("?q=sing");
   });
 
-  it("shows the API's reason when a search is refused or too slow, and keeps what was typed", async () => {
+  it("says a search was too slow, offers to change it rather than run it again, and keeps what was typed", async () => {
     serve(() =>
       json(
         503,
@@ -331,7 +338,7 @@ describe("Search page", () => {
           title: "Service Unavailable",
           status: 503,
           code: "search_timed_out",
-          detail: "This search took too long. Try a longer phrase.",
+          detail: "Try a longer phrase.",
         },
         "application/problem+json",
       ),
@@ -340,18 +347,35 @@ describe("Search page", () => {
     renderPage();
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("The search did not run");
-    expect(alert.textContent).toContain(
-      "This search took too long. Try a longer phrase.",
-    );
+    expect(alert.textContent).toContain("This search took too long");
+    expect(alert.textContent).toContain("Try a longer phrase.");
     expect(
-      screen.getByRole<HTMLInputElement>("searchbox", {
-        name: "Word or phrase",
-      }).value,
-    ).toBe("a");
+      within(alert).queryByRole("button", { name: "Try again" }),
+    ).toBeNull();
+    const field = screen.getByRole<HTMLInputElement>("searchbox", {
+      name: "Word or phrase",
+    });
+    expect(field.value).toBe("a");
+
+    fireEvent.click(
+      within(alert).getByRole("button", { name: "Change the search" }),
+    );
+    expect(document.activeElement).toBe(field);
   });
 
-  it("fills the fields from the address and opens the filters when one is set", async () => {
+  it("offers to try again when the search failed for a reason of N2Watch's own", async () => {
+    serve(() => json(500, { status: 500, code: "internal_error" }));
+    window.history.replaceState(null, "", "/search?q=sing");
+    renderPage();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("The search did not run");
+    expect(
+      within(alert).getByRole("button", { name: "Try again" }),
+    ).toBeTruthy();
+  });
+
+  it("fills the fields from the address and says how many filters are on, without opening them", async () => {
     serve(() => results([]));
     window.history.replaceState(null, "", "/search?q=sing&to=2026-12-07");
     renderPage();
@@ -364,7 +388,70 @@ describe("Search page", () => {
     expect(
       screen.getByLabelText<HTMLInputElement>("Published until").value,
     ).toBe("2026-12-07");
-    expect(screen.getByText("Filters (on)")).toBeTruthy();
+    expect(screen.getByText("Filters (1 on)")).toBeTruthy();
+    expect(screen.getByText("Filters (1 on)").closest("details")?.open).toBe(
+      false,
+    );
     await screen.findByRole("heading", { name: "Nothing found for “sing”" });
+  });
+
+  it("keeps the cursor in the field after a search on a screen with a mouse", async () => {
+    serve(() => results([video("videoNumber")]));
+    renderPage();
+
+    searchFor("sing");
+
+    await screen.findByRole("article");
+    expect(document.activeElement).toBe(
+      screen.getByRole("searchbox", { name: "Word or phrase" }),
+    );
+  });
+
+  it("leaves the keyboard closed after a search on a touch screen, so the results can be seen", async () => {
+    useScreenWithMouse(false);
+    serve(() => results([video("videoNumber")]));
+    renderPage();
+
+    searchFor("sing");
+
+    await screen.findByRole("article");
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("says a video waiting for its transcript was searched by its title only", async () => {
+    serve(() =>
+      results([
+        video("notYetReady", {
+          transcript_ready: false,
+          occurrence_count: 0,
+          places: [],
+        }),
+      ]),
+    );
+    window.history.replaceState(null, "", "/search?q=sing");
+    renderPage();
+
+    const result = await screen.findByRole("article");
+    expect(result.textContent).toContain(
+      "Not transcribed yet: only its title was searched.",
+    );
+  });
+
+  it("asks a person who follows no channel to follow one, rather than saying nothing was found", async () => {
+    serve(() => results([]), []);
+    window.history.replaceState(null, "", "/search?q=sing");
+    renderPage();
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Follow a channel to search its videos",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Follow a channel" })
+        .getAttribute("href"),
+    ).toBe("/channels");
+    expect(screen.queryByText(/Nothing found/)).toBeNull();
   });
 });

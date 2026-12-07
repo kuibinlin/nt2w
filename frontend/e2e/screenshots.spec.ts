@@ -739,6 +739,7 @@ function sampleResult(
     publication_date: "2026-12-07",
     publication_precision: "exact",
     language: "en",
+    transcript_ready: true,
     occurrence_count: 0,
     places: [],
     more_places: false,
@@ -761,7 +762,7 @@ const sampleResults = [
     ),
     more_places: true,
     summary_excerpt: [
-      run("Overview Ports across Southeast Asia are trying "),
+      run("Overview\nPorts across Southeast Asia are trying "),
       run("automated cranes", true),
       run(
         " and shared data systems, and the speakers weigh what that means for jobs…",
@@ -814,6 +815,15 @@ const sampleResults = [
       samplePlace(9, 4_100_000, "", ".", "long0000000"),
     ],
   }),
+  sampleResult("queued", 30, {
+    title: [
+      run("Live from the port: "),
+      run("automated cranes", true),
+      run(" at night"),
+    ],
+    title_matches: true,
+    transcript_ready: false,
+  }),
   sampleResult("summaryonly", 50, {
     title: [run("Members-only stream: behind the scenes")],
     summary_excerpt: [
@@ -842,7 +852,8 @@ for (const colourScheme of ["light", "dark"] as const) {
               title: "Service Unavailable",
               status: 503,
               code: "search_timed_out",
-              detail: "This search took too long. Try a longer word or phrase.",
+              detail:
+                "Try a longer phrase, or narrow it to one channel or a few dates.",
             },
           });
         }
@@ -878,7 +889,7 @@ for (const colourScheme of ["light", "dark"] as const) {
       await capture(page, `${prefix}-nothing-found`);
 
       await page.goto("/search?q=a");
-      await page.getByText("The search did not run").waitFor();
+      await page.getByText("This search took too long").waitFor();
       await capture(page, `${prefix}-timed-out`);
     },
   );

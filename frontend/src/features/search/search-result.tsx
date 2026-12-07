@@ -46,7 +46,7 @@ export function SearchResult({
           <span aria-hidden="true">·</span>
           <span>{publishedLabel(video, now)}</span>
         </p>
-        <h2 className="text-base leading-snug font-semibold">
+        <h3 className="text-base leading-snug font-semibold">
           <Link
             href={`/videos/${video.youtube_video_id}`}
             lang=""
@@ -58,8 +58,13 @@ export function SearchResult({
               "Untitled video"
             )}
           </Link>
-        </h2>
+        </h3>
         {matched && <p className="text-sm text-muted-foreground">{matched}</p>}
+        {!video.transcript_ready && (
+          <p className="text-sm text-muted-foreground">
+            Not transcribed yet: only its title was searched.
+          </p>
+        )}
 
         {places.length > 0 && (
           // One grid for the video's places, so that its times line up in one column.
@@ -75,7 +80,10 @@ export function SearchResult({
         )}
         {hidden > 0 && (
           <Button variant="outline" onClick={() => setShowingAll(true)}>
-            Show {hidden} more {hidden === 1 ? "place" : "places"} in this video
+            {/* With more_places the count above is larger than the places listed: say how many will show. */}
+            {video.more_places
+              ? `Show the first ${video.places.length} places in this video`
+              : `Show ${hidden} more ${hidden === 1 ? "place" : "places"} in this video`}
           </Button>
         )}
         {hidden === 0 && video.more_places && (
@@ -101,7 +109,8 @@ export function SearchResult({
             </p>
             <p
               lang={contentLang(video.summary_language)}
-              className="text-reading [overflow-wrap:anywhere]"
+              // The summary's own line breaks keep its headings and bullets apart.
+              className="text-reading [overflow-wrap:anywhere] whitespace-pre-line"
             >
               <HighlightedText runs={video.summary_excerpt} />
             </p>

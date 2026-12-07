@@ -60,7 +60,7 @@ function transcript(changes: Partial<Transcript> = {}): Transcript {
         start_ms: 154_400,
         end_ms: 159_800,
         text: "Singapore has invested heavily in AI.",
-        playback_url: `https://www.youtube.com/watch?v=${VIDEO_ID}&t=154s`,
+        playback_url: `https://www.youtube.com/watch?v=${VIDEO_ID}&t=151s`,
       },
       {
         index: 1,
@@ -208,7 +208,7 @@ describe("a video that is ready", () => {
       name: "Play from 01:02:03 (opens in a new tab)",
     });
     expect(early.getAttribute("href")).toBe(
-      `https://www.youtube.com/watch?v=${VIDEO_ID}&t=154s`,
+      `https://www.youtube.com/watch?v=${VIDEO_ID}&t=151s`,
     );
     expect(late.getAttribute("href")).toBe(
       `https://www.youtube.com/watch?v=${VIDEO_ID}&t=3723s`,
