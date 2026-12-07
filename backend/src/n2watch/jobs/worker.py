@@ -81,7 +81,13 @@ async def run_job(
         await asyncio.gather(working, beating, return_exceptions=True)
 
     if working.cancelled():
-        log.warning("job lost to another worker; its work was stopped and nothing saved")
+        heartbeat_error = None if beating.cancelled() else beating.exception()
+        if heartbeat_error is not None:
+            log.error(
+                "heartbeat crashed; work stopped, lease left to expire", exc_info=heartbeat_error
+            )
+        else:
+            log.warning("job lost to another worker; its work was stopped and nothing saved")
         return
     error = working.exception()
     try:
@@ -138,7 +144,8 @@ async def receive_jobs(broker: AsyncBroker, stop: asyncio.Event) -> None:
 
     When Redis goes away, or comes back without its data and so without the
     consumer group, Taskiq's receiver fails. Start it again after a short wait:
-    its start-up declares the consumer group anew.
+    its start-up declares the consumer group anew. Any other failure is retried
+    the same way, with its traceback in the log.
     """
     broker.is_worker_process = True
     while not stop.is_set():
@@ -152,8 +159,8 @@ async def receive_jobs(broker: AsyncBroker, stop: asyncio.Event) -> None:
         )
         try:
             await receiver.listen(stop)
-        except Exception as error:  # the isolation point: Redis failed; reconnect
-            logger.warning("job stream unavailable; reconnecting", error_type=type(error).__name__)
+        except Exception:  # the isolation point: log, then start the receiver again
+            logger.exception("receiving jobs failed; starting again")
             with suppress(TimeoutError):
                 await asyncio.wait_for(stop.wait(), RECONNECT_DELAY_SECONDS)
 

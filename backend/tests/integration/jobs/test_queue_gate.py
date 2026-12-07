@@ -102,9 +102,12 @@ async def test_gate_a_job_goes_from_the_outbox_through_redis_to_a_worker_and_suc
     assert (await load_outbox_event(sessions, job_id)).published_at is not None
 
 
-async def test_gate_duplicate_delivery_to_two_workers_at_once_runs_the_job_once(
+async def test_gate_one_job_published_three_times_to_two_workers_runs_once_and_all_are_acknowledged(
     sessions: Sessions, job_settings: JobSettings, stream: str, redis: Redis
 ) -> None:
+    # Which worker reads which copy is up to Redis. Two claims racing on one row
+    # are proven in test_job_lifecycle.py (C2), and a copy arriving while the
+    # job runs in the next test.
     work = CountingWork()
     job_id = await enqueue_noop_job(sessions)
     publisher = create_broker(job_settings, stream)
