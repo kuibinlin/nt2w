@@ -128,7 +128,9 @@ function outcome(request: SyncRequest): ReactNode {
     case "succeeded":
       return `${channels} checked, ${found} found.`;
     case "failed":
-      return `${failed} of ${channels} could not be checked; the others found ${found}. ${tryAgain}`;
+      return `${failed} of ${channels} could not be checked; ${
+        runs.length - failed === 1 ? "the other" : "the others"
+      } found ${found}. ${tryAgain}`;
     case "cancelled":
       return "Cancelled: the channels were paused or removed before they were checked.";
   }

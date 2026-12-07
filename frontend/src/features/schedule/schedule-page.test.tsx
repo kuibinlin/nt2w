@@ -478,7 +478,7 @@ describe("recent checks", () => {
     ).toBeTruthy();
     expect(
       paragraph(
-        /1 of 2 channels could not be checked; the others found 2 videos\. The next check tries again\.$/,
+        /1 of 2 channels could not be checked; the other found 2 videos\. The next check tries again\.$/,
       ),
     ).toBeTruthy();
     expect(
