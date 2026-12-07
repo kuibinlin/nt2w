@@ -107,8 +107,8 @@ class TranscriptResponse(BaseModel):
     youtube_video_id: str
     language: str | None
     truncated: bool
-    full_text: str | None
-    """The readable text; null until the transcript is complete."""
+    paragraphs: list[str]
+    """The readable full text, in paragraphs; empty until the transcript is complete."""
     segments: list[SegmentResponse]
     """In order; empty until the transcript is complete."""
 
@@ -118,7 +118,7 @@ class TranscriptResponse(BaseModel):
             youtube_video_id=transcript.youtube_video_id,
             language=transcript.language,
             truncated=transcript.truncated,
-            full_text=transcript.full_text,
+            paragraphs=list(transcript.paragraphs),
             segments=[
                 SegmentResponse.of(transcript.youtube_video_id, segment)
                 for segment in transcript.segments

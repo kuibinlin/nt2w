@@ -9,6 +9,7 @@ from http import HTTPStatus
 from typing import Any
 
 from n2watch.core.settings import Settings
+from n2watch.transcription.joining import join_texts
 from tests.integration.accounts_support import run_sql
 from tests.integration.library_support import (
     FIRST_SEES,
@@ -212,7 +213,7 @@ def test_c4_the_newest_summary_is_the_one_shown(
     assert feed[0]["summary"]["text"] == "The newer summary."
 
 
-def test_c4_the_transcript_is_the_full_text_and_the_timed_segments_in_order(
+def test_c4_the_transcript_is_the_readable_text_and_the_timed_segments_in_order(
     two_user_library: TwoUserLibrary,
 ) -> None:
     first = two_user_library.first
@@ -221,9 +222,9 @@ def test_c4_the_transcript_is_the_full_text_and_the_timed_segments_in_order(
 
     assert transcript["language"] == "en"
     assert transcript["truncated"] is False
-    assert transcript["full_text"] == (
+    assert transcript["paragraphs"] == [
         "Singapore has invested heavily in AI. Many Singaporean companies are adopting AI."
-    )
+    ]
     assert transcript["segments"] == [
         {
             "index": 0,
@@ -248,7 +249,7 @@ def test_c4_a_video_without_a_complete_transcript_has_no_text_and_no_segments(
     first = two_user_library.first
     for video in (SHARED_PROCESSING, FIRSTS_FAILED):
         transcript = ok(first.get(f"/videos/{video.youtube_video_id}/transcript"))
-        assert transcript["full_text"] is None
+        assert transcript["paragraphs"] == []
         assert transcript["segments"] == []
 
 
@@ -269,3 +270,36 @@ def test_c4_text_from_youtube_and_the_recogniser_is_returned_as_stored_data(
     assert details.json()["summary"]["text"] == markup
     assert transcript["segments"][0]["text"] == markup
     assert ok(first.get("/feed"))["items"][0]["title"] == markup
+
+
+def test_c4_a_long_transcript_reads_in_paragraphs_holding_exactly_the_stored_full_text(
+    two_user_library: TwoUserLibrary, api_settings: Settings
+) -> None:
+    """FR-10: the readable text is the segments' words, only broken into paragraphs."""
+    english = [f"Sentence number {number}." for number in range(6)]
+    chinese = [f"第{number}句。" for number in range(6)]
+    for texts, video in ((english, SHARED), (chinese, FIRSTS)):
+        run_sql(
+            api_settings,
+            "DELETE FROM transcript_segments WHERE video_id = "
+            f"(SELECT id FROM videos WHERE youtube_video_id = '{video.youtube_video_id}')",
+        )
+        for index, text in enumerate(texts):
+            run_sql(
+                api_settings,
+                "INSERT INTO transcript_segments "
+                "(video_id, segment_index, start_ms, end_ms, text, tokens) "
+                f"SELECT id, {index}, {index * 1000}, {index * 1000 + 900}, '{text}', '[]' "
+                f"FROM videos WHERE youtube_video_id = '{video.youtube_video_id}'",
+            )
+        full_text = join_texts(texts)
+        run_sql(
+            api_settings,
+            f"UPDATE videos SET full_transcript = '{full_text}' "
+            f"WHERE youtube_video_id = '{video.youtube_video_id}'",
+        )
+
+        transcript = ok(two_user_library.first.get(f"/videos/{video.youtube_video_id}/transcript"))
+
+        assert transcript["paragraphs"] == [join_texts(texts[:5]), texts[5]]
+        assert join_texts(transcript["paragraphs"]) == full_text

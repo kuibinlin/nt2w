@@ -743,10 +743,10 @@ export interface components {
     };
     /** TranscriptResponse */
     TranscriptResponse: {
-      /** Full Text */
-      full_text: string | null;
       /** Language */
       language: string | null;
+      /** Paragraphs */
+      paragraphs: string[];
       /** Segments */
       segments: components["schemas"]["SegmentResponse"][];
       /** Truncated */

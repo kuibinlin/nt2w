@@ -20,7 +20,11 @@ from n2watch.channels.tables import Channel
 from n2watch.core.pagination import ListPosition
 from n2watch.jobs.tables import JobStage, JobStatus, ProcessingJob
 from n2watch.summaries.tables import Summary
+from n2watch.transcription.joining import join_texts
 from n2watch.videos.tables import PublicationPrecision, TranscriptSegment, TranscriptStatus, Video
+
+SEGMENTS_PER_PARAGRAPH = 5
+"""The readable transcript is shown in paragraphs of this many segments (FR-10)."""
 
 FEED_PERIOD = timedelta(days=7)
 """How far back the feed reaches: it ends ("You are caught up"), and Videos holds the rest."""
@@ -86,7 +90,8 @@ class VideoTranscript:
     youtube_video_id: str
     language: str | None
     truncated: bool
-    full_text: str | None  # None until the transcript is complete
+    paragraphs: tuple[str, ...]
+    """The readable full text in paragraphs; empty until the transcript is complete."""
     segments: tuple[TimedSegment, ...]  # in order; empty until the transcript is complete
 
 
@@ -140,9 +145,11 @@ async def read_video(
 async def read_video_transcript(
     session: AsyncSession, user_id: uuid.UUID, youtube_video_id: str
 ) -> VideoTranscript:
-    """One of the user's videos' transcript: its full text and its segments in order.
+    """One of the user's videos' transcript: its readable text in paragraphs, and its segments in order.
 
-    One statement, as `videos.transcripts.read_transcript`, so that a
+    The paragraphs are the segments joined as the stored full text is joined
+    (`join_texts`), a few segments at a time: the words are the same, only
+    broken into paragraphs for reading (FR-10). One statement, as `videos.transcripts.read_transcript`, so that a
     replacement committed meanwhile cannot mix two transcripts.
 
     Raises:
@@ -153,8 +160,6 @@ async def read_video_transcript(
         select(
             Video.language,
             Video.transcript_truncated,
-            Video.full_transcript,
-            is_complete.label("is_complete"),
             TranscriptSegment.segment_index,
             TranscriptSegment.start_ms,
             TranscriptSegment.end_ms,
@@ -170,16 +175,20 @@ async def read_video_transcript(
         raise VideoNotFound
 
     video = rows[0]
+    segments = tuple(
+        TimedSegment(row.segment_index, row.start_ms, row.end_ms, row.text)
+        for row in rows
+        if row.segment_index is not None
+    )
     return VideoTranscript(
         youtube_video_id=youtube_video_id,
         language=video.language,
         truncated=video.transcript_truncated,
-        full_text=video.full_transcript if video.is_complete else None,
-        segments=tuple(
-            TimedSegment(row.segment_index, row.start_ms, row.end_ms, row.text)
-            for row in rows
-            if row.segment_index is not None
+        paragraphs=tuple(
+            join_texts(segment.text for segment in segments[start : start + SEGMENTS_PER_PARAGRAPH])
+            for start in range(0, len(segments), SEGMENTS_PER_PARAGRAPH)
         ),
+        segments=segments,
     )
 
 
