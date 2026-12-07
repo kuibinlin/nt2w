@@ -68,7 +68,7 @@ containers = ["n2watch"]
 layers = [
     "openapi",
     "main",
-    "health",
+    "health | transcription",
     "core",
 ]
 exhaustive = true
