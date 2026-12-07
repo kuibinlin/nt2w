@@ -29,6 +29,9 @@ def test_ac27_english_words_either_side_of_a_boundary_are_not_glued(
         (["你好", "，再见"], "你好，再见"),
         (["他说：「好", "」然后"], "他说：「好」然后"),
         (["数字𠀀", "豈"], "数字𠀀豈"),
+        (["他说：“你好。”", "我们走吧。"], "他说：“你好。”我们走吧。"),
+        (["他说", "“你好”"], "他说“你好”"),
+        (["等等……", "好吧——走"], "等等……好吧——走"),
     ],
     ids=[
         "han-and-han",
@@ -36,6 +39,9 @@ def test_ac27_english_words_either_side_of_a_boundary_are_not_glued(
         "han-and-cjk-comma",
         "corner-brackets",
         "extension-and-compatibility-ideographs",
+        "closing-chinese-quote",
+        "opening-chinese-quote",
+        "chinese-ellipsis-and-dash",
     ],
 )
 def test_ac27_no_space_is_inserted_between_han_characters(texts: list[str], joined: str) -> None:
@@ -83,14 +89,20 @@ def test_empty_texts_from_silent_chunks_add_nothing() -> None:
         ("，", True),
         ("「", True),
         ("（", True),
+        ("“", True),
+        ("”", True),
+        ("…", True),
+        ("—", True),
         ("a", False),
         (".", False),
-        ("“", False),
-        ("—", False),
+        ("'", False),
+        ("’", False),
         ("ア", False),
         ("한", False),
     ],
 )
-def test_cjk_means_han_characters_and_full_width_punctuation(char: str, expected: bool) -> None:
-    """Kana and Hangul are not Han: Korean is written with spaces between words."""
+def test_cjk_means_han_characters_and_chinese_punctuation(char: str, expected: bool) -> None:
+    """Chinese quotes, ellipsis and dash count, though not drawn full width; the apostrophe does
+    not, since English words hold it (`it’s`). Kana and Hangul are not Han: Korean puts spaces
+    between words."""
     assert is_cjk(char) is expected

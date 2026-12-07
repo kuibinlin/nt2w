@@ -268,8 +268,18 @@ def test_ac28_a_full_stop_the_text_leaves_ends_a_segment(
         ("Go to https://www.example.org/a.b now.", ["Go", "to", "httpswwwexampleorgab", "now"]),
         ("The U.S.A team won.", ["The", "USA", "team", "won"]),
         ("Apples, pears, etc., were sold.", ["Apples", "pears", "etc", "were", "sold"]),
+        ("The U.S.'s policy changed.", ["The", "USs", "policy", "changed"]),
+        ("Acme Inc.’s results improved.", ["Acme", "Incs", "results", "improved"]),
     ],
-    ids=["decimals", "domain", "url", "inner-dots-of-an-abbreviation", "before-a-comma"],
+    ids=[
+        "decimals",
+        "domain",
+        "url",
+        "inner-dots-of-an-abbreviation",
+        "before-a-comma",
+        "before-an-apostrophe",
+        "before-a-curly-apostrophe",
+    ],
 )
 def test_ac28_a_full_stop_inside_a_word_or_before_a_comma_does_not_end_a_segment(
     text: str, units: list[str]
@@ -409,18 +419,28 @@ def test_ac28_a_segment_exactly_at_the_maximum_is_not_cut() -> None:
 
 
 def test_ac28_the_default_maximum_is_30_seconds() -> None:
-    """AC-28: spec §19.7 proposes 30 s; OD-17 confirmed it."""
-    words = ["one", "two", "three", "four"]
+    """AC-28: spec §19.7 proposes 30 s; OD-17 confirmed it. 30 s stays whole, 30.001 s is cut."""
+    at_the_maximum = timed_words(["one", "two", "three"], 10_000)
+    just_over = at_the_maximum[:2] + [TimedToken("three", 20_000, 30_001)]
 
-    segments = build_segments("one two three four.", timed_words(words, 10_000))
+    assert len(build_segments("one two three.", at_the_maximum)) == 1
+    assert len(build_segments("one two three.", just_over)) == 2
 
-    assert [(s.start_ms, s.end_ms) for s in segments] == [(0, 20_000), (20_000, 40_000)]
+
+def test_c1_a_symbol_written_after_a_word_stays_with_it_at_a_cut() -> None:
+    """C1: `35℃` is one written word; the cut after it leaves the ℃ in the first part."""
+    words = ["It", "is", "35", "today", "and", "very", "hot"]
+    tokens = timed_words(words, 5_000)
+
+    segments = build_segments("It is 35℃ today and very hot.", tokens, max_segment_ms=30_000)
+
+    assert [segment.text for segment in segments] == ["It is 35℃", "today and very hot."]
 
 
 @pytest.mark.parametrize(
     ("text", "word"),
-    [("a 3.5", "35"), ("a 1,000", "1000"), ("a COVID-19", "COVID19")],
-    ids=["decimal", "thousands-comma", "hyphen"],
+    [("a 3.5", "35"), ("a 1,000", "1000"), ("a COVID-19", "COVID19"), ("a it’s", "its")],
+    ids=["decimal", "thousands-comma", "hyphen", "curly-apostrophe"],
 )
 def test_c1_a_long_segment_is_never_cut_inside_a_written_word(text: str, word: str) -> None:
     """C1: the cut inside the word would be nearer the middle (and after a comma, in `1,000`),

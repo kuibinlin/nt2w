@@ -146,6 +146,17 @@ def test_c4_a_language_n2watch_does_not_support_is_unknown_not_guessed() -> None
     assert video_language(chunks) is None
 
 
+def test_c4_languages_are_compared_one_by_one_not_pooled_as_unknown() -> None:
+    """C4: 60 s of English outweighs 50 s of Japanese and 50 s of Korean, each on its own."""
+    chunks = [
+        spoken(0, 50_000, "こんにちは。", ["こんにちは"], "Japanese"),
+        spoken(50_000, 100_000, "안녕하세요.", ["안녕하세요"], "Korean"),
+        spoken(100_000, 160_000, "Hello.", ["Hello"], "English"),
+    ]
+
+    assert video_language(chunks) == "en"
+
+
 @pytest.mark.parametrize(
     "chunks",
     [[], [silent(0, 60_000, "English")], [spoken(0, 30_000, "Hm.", ["Hm"], None)]],

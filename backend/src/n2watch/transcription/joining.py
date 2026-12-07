@@ -8,6 +8,12 @@ search (FR-12). Not yet run on real audio (OD-17; validated in M3 slice 7).
 import unicodedata
 from collections.abc import Iterable
 
+# Chinese double quotes, ellipsis and dash are the same characters as in English,
+# not drawn full width, so their width does not mark them as CJK. Single curly
+# quotes are left out: English writes its apostrophe with one (`it’s`). Not yet
+# run on real audio (OD-17).
+CHINESE_SHARED_PUNCTUATION = frozenset("“”…—")
+
 
 def join_texts(texts: Iterable[str]) -> str:
     """Join texts in order, with one space between two unless both sides are Han or CJK punctuation.
@@ -36,8 +42,9 @@ def _needs_space(before: str, after: str) -> bool:
 def is_cjk(char: str) -> bool:
     """Whether a character is a Han character or CJK punctuation: written with no spaces around it.
 
-    CJK punctuation is punctuation drawn full width (`。，、「」（）！？`). Kana and
-    Hangul are not included: Korean puts spaces between words.
+    CJK punctuation is punctuation drawn full width (`。，、「」（）！？`) and the
+    Chinese marks Unicode shares with English (`CHINESE_SHARED_PUNCTUATION`). Kana
+    and Hangul are not included: Korean puts spaces between words.
     """
     is_han = unicodedata.name(char, "").startswith(
         ("CJK UNIFIED IDEOGRAPH", "CJK COMPATIBILITY IDEOGRAPH")
@@ -45,4 +52,4 @@ def is_cjk(char: str) -> bool:
     is_full_width_punctuation = unicodedata.category(char).startswith(
         "P"
     ) and unicodedata.east_asian_width(char) in {"W", "F"}
-    return is_han or is_full_width_punctuation
+    return is_han or is_full_width_punctuation or char in CHINESE_SHARED_PUNCTUATION

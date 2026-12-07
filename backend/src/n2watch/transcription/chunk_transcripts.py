@@ -43,27 +43,29 @@ def segments_from_chunks(
     Raises:
         AlignmentError: as `build_segments`.
     """
-    text = join_texts(result.text for result in chunk_transcripts)
-    tokens = [token for result in chunk_transcripts for token in result.tokens]
+    text = join_texts(transcript.text for transcript in chunk_transcripts)
+    tokens = [token for transcript in chunk_transcripts for token in transcript.tokens]
     return build_segments(text, tokens, max_segment_ms=max_segment_ms)
 
 
 def video_language(chunk_transcripts: Sequence[ChunkTranscript]) -> str | None:
     """The code of the language heard over the most audio, or None if it is not English or Mandarin.
 
-    Only chunks with speech count; on a tie the language heard first wins. A
-    language N2Watch does not support counts as unknown, so that a Japanese
+    Only chunks with speech count, and each language the recogniser names is
+    counted on its own; on a tie the language heard first wins. If that language
+    is one N2Watch does not support, the video's language is unknown: a Japanese
     video with a minute of English is not called English.
     """
     speech_ms_by_language: dict[str | None, int] = {}
-    for result in chunk_transcripts:
-        if not any(is_spoken(char) for char in result.text):
+    for transcript in chunk_transcripts:
+        if not any(is_spoken(char) for char in transcript.text):
             continue
-        code = LANGUAGE_CODES.get(result.language or "")
-        duration_ms = result.chunk.end_ms - result.chunk.start_ms
-        speech_ms_by_language[code] = speech_ms_by_language.get(code, 0) + duration_ms
+        duration_ms = transcript.chunk.end_ms - transcript.chunk.start_ms
+        language = transcript.language
+        speech_ms_by_language[language] = speech_ms_by_language.get(language, 0) + duration_ms
 
     if not speech_ms_by_language:
         return None
     # max keeps the first of equal values, and a dict keeps the order languages were heard in.
-    return max(speech_ms_by_language, key=lambda code: speech_ms_by_language[code])
+    most_heard = max(speech_ms_by_language, key=lambda language: speech_ms_by_language[language])
+    return LANGUAGE_CODES.get(most_heard or "")

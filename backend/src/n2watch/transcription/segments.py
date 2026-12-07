@@ -18,9 +18,10 @@ from n2watch.transcription.reconciliation import AlignmentError, Piece, TimedTok
 SEGMENT_ENDINGS = frozenset("。？！?!")
 
 # The ASCII full stop ends a segment only where the text leaves it: before
-# whitespace, closing punctuation or the end. So "3.5", "example.com" and the
-# inner dots of "U.S.A." do not, and "Dr. Smith" is cut early, which search
-# tolerates (FR-12). Not yet run on real English audio (OD-17; M3 slice 7).
+# whitespace or the end, perhaps after closing punctuation. So "3.5",
+# "example.com", "U.S.'s" and the inner dots of "U.S.A." do not, and "Dr. Smith"
+# is cut early, which search tolerates (FR-12). Not yet run on real English audio
+# (OD-17; M3 slice 7).
 FULL_STOP = "."
 
 # ASCII quotes have no opening or closing form: after whitespace one opens what
@@ -87,14 +88,13 @@ def _group_into_sentences(pieces: list[Piece]) -> list[list[Piece]]:
             continue
 
         previous = pieces[index - 1] if index > 0 else None
-        following = pieces[index + 1] if index + 1 < len(pieces) else None
         # An unspoken character joins the next sentence once that sentence has
         # begun, before the first sentence (leading punctuation), or when it
         # opens what follows. Otherwise it closes the previous sentence.
         joins_next_sentence = bool(current) or not sentences or _opens_what_follows(piece, previous)
         if joins_next_sentence:
             current.append(piece)
-            if current_has_speech and _ends_sentence(piece, following):
+            if current_has_speech and _ends_sentence(pieces, index):
                 sentences.append(current)
                 current, current_has_speech = [], False
         elif not piece.isspace():
@@ -108,14 +108,24 @@ def _group_into_sentences(pieces: list[Piece]) -> list[list[Piece]]:
     return sentences
 
 
-def _ends_sentence(char: str, following: Piece | None) -> bool:
+def _ends_sentence(pieces: list[Piece], index: int) -> bool:
+    """Whether the unspoken character at index ends a sentence."""
+    char = pieces[index]
     if char in SEGMENT_ENDINGS:
         return True
     if char != FULL_STOP:
         return False
-    if following is None:
-        return True
-    return isinstance(following, str) and (following.isspace() or _closes(following))
+    # Past any closing punctuation (`."`, `.)`), the text must leave the word:
+    # whitespace or the end. A letter or digit there means the full stop is
+    # inside a word (`3.5`, `U.S.'s`).
+    for following in pieces[index + 1 :]:
+        if isinstance(following, TimedToken):
+            return False
+        if following.isspace():
+            return True
+        if not _closes(following):
+            return False
+    return True
 
 
 def _closes(char: str) -> bool:
@@ -124,11 +134,17 @@ def _closes(char: str) -> bool:
 
 
 def _opens_what_follows(char: str, previous: Piece | None) -> bool:
-    """Whether a character belongs to the text after it: opening brackets and quotes, symbols such as $."""
+    """Whether a character belongs to the text after it: opening brackets and quotes, symbols such as $.
+
+    An ASCII quote opens only after whitespace. A symbol written straight after a
+    word belongs to that word (`35℃`).
+    """
     if char in ASCII_QUOTES:
         return isinstance(previous, str) and previous.isspace()
     category = unicodedata.category(char)
-    return category in {"Ps", "Pi"} or category.startswith("S")
+    if category.startswith("S"):
+        return not isinstance(previous, TimedToken)
+    return category in {"Ps", "Pi"}
 
 
 @dataclass(frozen=True)
@@ -194,16 +210,24 @@ def _places_to_cut(sentence: list[Piece], middle_ms: int) -> Iterator[_Cut]:
 
 
 def _start_of_second_part(sentence: list[Piece], next_token_index: int) -> int:
-    """Where the second part of a cut starts: whitespace and opening marks go with it, other punctuation stays."""
-    index = next_token_index
+    """Where the second part of a cut starts: whitespace and opening marks go with it, other punctuation stays.
+
+    Walks back from the next token over the unspoken pieces between the two
+    words, stopping at the first that belongs to the first part.
+    """
+    start = next_token_index
     while True:
-        piece = sentence[index - 1]
-        if isinstance(piece, TimedToken):
-            return index
-        # A token comes before every unspoken piece here, so index - 2 is never negative.
-        if not (piece.isspace() or _opens_what_follows(piece, sentence[index - 2])):
-            return index
-        index -= 1
+        last_of_first_part = sentence[start - 1]
+        if isinstance(last_of_first_part, TimedToken):
+            return start
+        # The previous word's token lies further back, so start - 2 is never negative.
+        piece_before_it = sentence[start - 2]
+        goes_with_second_part = last_of_first_part.isspace() or _opens_what_follows(
+            last_of_first_part, piece_before_it
+        )
+        if not goes_with_second_part:
+            return start
+        start -= 1
 
 
 def _make_segment(pieces: list[Piece]) -> Segment:
