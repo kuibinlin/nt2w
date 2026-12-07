@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
+import httpx2
 from fastapi import Depends, FastAPI
 
 from n2watch.accounts import routes as accounts_routes
@@ -18,15 +19,31 @@ from n2watch.core.problems import install_problem_handlers, problem_schema_respo
 from n2watch.core.request_context import RequestContextMiddleware
 from n2watch.core.settings import Settings, load_settings
 from n2watch.health import routes as health_routes
+from n2watch.notifications import routes as notifications_routes
+from n2watch.notifications.credentials import CredentialCipher
+from n2watch.notifications.limits import HourlyTestMessageLimit
+from n2watch.notifications.sending import platform_client
 
 
-def create_app(settings: Settings, channel_resolver: ChannelResolver | None = None) -> FastAPI:
-    """Build the application. Tests pass a fake `channel_resolver`; otherwise YouTube is asked."""
+def create_app(
+    settings: Settings,
+    channel_resolver: ChannelResolver | None = None,
+    notification_transport: httpx2.AsyncBaseTransport | None = None,
+) -> FastAPI:
+    """Build the application.
+
+    Tests pass a fake `channel_resolver` and a fake `notification_transport`;
+    otherwise YouTube and the chat platforms are asked.
+    """
     engine = create_database_engine(settings)
+    notification_client = platform_client(
+        settings.notification_timeout_seconds, notification_transport
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
+        await notification_client.aclose()
         await engine.dispose()
 
     # No /docs, /redoc or /openapi.json: they would be served on the app's own
@@ -50,11 +67,17 @@ def create_app(settings: Settings, channel_resolver: ChannelResolver | None = No
     app.state.channel_resolver = channel_resolver or YtDlpChannelResolver(
         settings.channel_lookup_timeout_seconds
     )
+    app.state.credential_cipher = (
+        CredentialCipher(settings.notification_key) if settings.notification_key else None
+    )
+    app.state.platform_client = notification_client
+    app.state.test_message_limit = HourlyTestMessageLimit(settings.notification_tests_per_hour)
     app.add_middleware(RequestContextMiddleware)
     install_problem_handlers(app)
     app.include_router(health_routes.router)
     app.include_router(accounts_routes.router)
     app.include_router(channels_routes.router)
+    app.include_router(notifications_routes.router)
     return app
 
 

@@ -30,9 +30,10 @@ cd "$root"
 export COMPOSE_PROJECT_NAME="n2watch-browser-test-$$"
 # Playwright reaches the stack over its network; the host port is any free one.
 export N2WATCH_PORT=0
-export N2WATCH_POSTGRES_PASSWORD N2WATCH_REDIS_PASSWORD
+export N2WATCH_POSTGRES_PASSWORD N2WATCH_REDIS_PASSWORD N2WATCH_NOTIFICATION_KEY
 N2WATCH_POSTGRES_PASSWORD=$(openssl rand -hex 24)
 N2WATCH_REDIS_PASSWORD=$(openssl rand -hex 24)
+N2WATCH_NOTIFICATION_KEY=$(openssl rand -base64 32 | tr '+/' '-_')
 # Playwright reaches the frontend over plain HTTP, at http://frontend:3000.
 export N2WATCH_SESSION_COOKIE_SECURE=false
 # A made-up account that exists only in this throwaway stack.

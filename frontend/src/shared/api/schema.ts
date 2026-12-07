@@ -72,6 +72,62 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/notification-destinations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Destinations */
+    get: operations["list_destinations_notification_destinations_get"];
+    put?: never;
+    /** Add Destination */
+    post: operations["add_destination_notification_destinations_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/notification-destinations/{destination_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove Destination */
+    delete: operations["remove_destination_notification_destinations__destination_id__delete"];
+    options?: never;
+    head?: never;
+    /** Update Destination */
+    patch: operations["update_destination_notification_destinations__destination_id__patch"];
+    trace?: never;
+  };
+  "/notification-destinations/{destination_id}/test": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Send Test Message
+     * @description Send the test message now. A platform's refusal is a result (`sent: false`), not an error.
+     */
+    post: operations["send_test_message_notification_destinations__destination_id__test_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/subscriptions": {
     parameters: {
       query?: never;
@@ -121,6 +177,47 @@ export interface components {
       /** Youtube Url */
       youtube_url: string;
     };
+    /** DestinationList */
+    DestinationList: {
+      /** Items */
+      items: components["schemas"]["DestinationResponse"][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
+    /** DestinationResponse */
+    DestinationResponse: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Credential Hint */
+      credential_hint: string;
+      /** Enabled */
+      enabled: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      platform: components["schemas"]["Platform"];
+    };
+    /** DestinationTestResult */
+    DestinationTestResult: {
+      /** Detail */
+      detail: string;
+      /** Sent */
+      sent: boolean;
+    };
+    /** DestinationUpdate */
+    DestinationUpdate: {
+      /** Enabled */
+      enabled?: boolean | null;
+      /** Name */
+      name?: string | null;
+    };
     /** FieldError */
     FieldError: {
       /** Field */
@@ -154,6 +251,19 @@ export interface components {
       /** Username */
       username: string;
     };
+    /** NewDestination */
+    NewDestination: {
+      /**
+       * Fields
+       * @description Telegram: bot_token and chat_id. Google Chat and Slack: webhook_url.
+       */
+      fields: {
+        [key: string]: string;
+      };
+      /** Name */
+      name: string;
+      platform: components["schemas"]["Platform"];
+    };
     /** NewSubscription */
     NewSubscription: {
       /**
@@ -162,6 +272,11 @@ export interface components {
        */
       channel: string;
     };
+    /**
+     * Platform
+     * @enum {string}
+     */
+    Platform: "telegram" | "google_chat" | "slack";
     /** Problem */
     Problem: {
       code: components["schemas"]["ProblemCode"];
@@ -197,6 +312,8 @@ export interface components {
       | "channel_not_found"
       | "youtube_unavailable"
       | "already_subscribed"
+      | "notifications_not_configured"
+      | "too_many_tests"
       | "bad_request"
       | "validation_failed"
       | "internal_error";
@@ -369,6 +486,176 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Me"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  list_destinations_notification_destinations_get: {
+    parameters: {
+      query?: {
+        cursor?: string | null;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DestinationList"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  add_destination_notification_destinations_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewDestination"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DestinationResponse"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  remove_destination_notification_destinations__destination_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        destination_id: string;
+      };
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  update_destination_notification_destinations__destination_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        destination_id: string;
+      };
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DestinationUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DestinationResponse"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  send_test_message_notification_destinations__destination_id__test_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        destination_id: string;
+      };
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DestinationTestResult"];
         };
       };
       /** @description An error, as RFC 9457 problem details */

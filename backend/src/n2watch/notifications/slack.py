@@ -1,0 +1,68 @@
+"""Slack incoming webhooks: POST {"text": …} to https://hooks.slack.com/services/T…/B…/… (FR-15)."""
+
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+import httpx2
+
+from n2watch.notifications.notifier import (
+    InvalidDestination,
+    PlatformRequest,
+    ending,
+    read_fields,
+)
+from n2watch.notifications.webhook_urls import split_platform_url
+
+HOST = "hooks.slack.com"
+
+# /services/<workspace ID>/<webhook ID>/<secret>; the IDs are Slack's upper-case
+# letters and digits. Nothing else on this host is an incoming webhook.
+WEBHOOK_PATH = re.compile(r"/services/([A-Z0-9]{6,20})/([A-Z0-9]{6,20})/([A-Za-z0-9]{16,64})")
+
+
+@dataclass(frozen=True)
+class SlackNotifier:
+    workspace_id: str
+    webhook_id: str
+    secret: str
+
+    platform_name = "Slack"
+    host = HOST
+
+    @classmethod
+    def from_fields(cls, fields: Mapping[str, str]) -> SlackNotifier:
+        """Raises InvalidDestination: the URL is not one of Slack's incoming webhooks."""
+        webhook_url = read_fields(fields, {"webhook_url": "Paste the webhook URL."})["webhook_url"]
+        try:
+            parts = split_platform_url(webhook_url, HOST, "Slack")
+        except ValueError as refusal:
+            raise InvalidDestination({"webhook_url": str(refusal)}) from None
+        path = WEBHOOK_PATH.fullmatch(parts.path)
+        if path is None or parts.query:
+            raise InvalidDestination(
+                {
+                    "webhook_url": "This is not a Slack incoming webhook URL. It looks like "
+                    "https://hooks.slack.com/services/T…/B…/…"
+                }
+            )
+        return cls(*path.groups())
+
+    def _url(self) -> str:
+        return f"https://{HOST}/services/{self.workspace_id}/{self.webhook_id}/{self.secret}"
+
+    def credentials(self) -> dict[str, str]:
+        return {"webhook_url": self._url()}
+
+    def secrets(self) -> list[str]:
+        return [self._url(), self.secret]
+
+    def hint(self) -> str:
+        return f"Webhook ending {ending(self.secret)}"
+
+    def message_request(self, text: str) -> PlatformRequest:
+        return PlatformRequest(httpx2.URL(self._url()), {"text": text})
+
+    def provider_says(self, response: httpx2.Response) -> str:
+        # Slack answers a refusal with a short code in plain text: "invalid_payload", "no_service".
+        return response.text
