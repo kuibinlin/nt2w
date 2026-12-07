@@ -1,7 +1,7 @@
 // For component tests: `useSearchParams` from next/navigation, following the
 // browser's address as Next.js does when a page calls history.pushState or
 // replaceState. Use it with
-//   vi.mock("next/navigation", () => import("@/features/library/search-params-stub"));
+//   vi.mock("next/navigation", () => import("@/shared/testing/search-params-stub"));
 // and call `followHistory()` before each test.
 
 import { useSyncExternalStore } from "react";

@@ -5,13 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FeedPage } from "@/features/library/feed-page";
 import type { Video } from "@/features/library/library-api";
-import { followHistory } from "@/features/library/search-params-stub";
+import { followHistory } from "@/shared/testing/search-params-stub";
 import { VideosPage } from "@/features/library/videos-page";
 
-vi.mock(
-  "next/navigation",
-  () => import("@/features/library/search-params-stub"),
-);
+vi.mock("next/navigation", () => import("@/shared/testing/search-params-stub"));
 
 // WI-018 C6: the Feed and Videos pages in each of their states, from the
 // person's side, with the API replaced by a stub.
@@ -38,6 +35,18 @@ function video(id: string, changes: Partial<Video> = {}): Video {
     processing_state: "ready",
     summary: { text: `The summary of ${id}.`, language: "en" },
     ...changes,
+  };
+}
+
+/** One of the person's subscriptions, as GET /subscriptions lists it. */
+function subscription(enabled: boolean, name = "Followed Channel") {
+  const youtubeChannelId = `UC${name.replaceAll(" ", "").padEnd(22, "0")}`;
+  return {
+    id: youtubeChannelId,
+    enabled,
+    created_at: "",
+    initial_sync_completed_at: null,
+    channel: { youtube_channel_id: youtubeChannelId, name, youtube_url: "" },
   };
 }
 
@@ -107,7 +116,10 @@ describe("Feed", () => {
           video("newestVideo"),
           video("chineseVid1", {
             title: "人工智能周报",
-            summary: { text: "新加坡在人工智能上投入很多。", language: "zh" },
+            summary: {
+              text: "## 概述\n新加坡在人工智能上投入很多。\n\n## 要点\n- 投资在增加。",
+              language: "zh",
+            },
           }),
         ],
         url,
@@ -130,11 +142,11 @@ describe("Feed", () => {
         .getByText("The summary of newestVideo.")
         .getAttribute("lang"),
     ).toBe("en");
-    expect(
-      within(second)
-        .getByText("新加坡在人工智能上投入很多。")
-        .getAttribute("lang"),
-    ).toBe("zh");
+    // Only the overview, without its heading or the parts after it.
+    const preview = within(second).getByText("新加坡在人工智能上投入很多。");
+    expect(preview.getAttribute("lang")).toBe("zh");
+    expect(second.textContent).not.toContain("概述");
+    expect(second.textContent).not.toContain("投资在增加");
     const watch = within(first).getByRole("link", { name: /Watch on YouTube/ });
     expect(watch.getAttribute("href")).toBe(
       "https://www.youtube.com/watch?v=newestVideo",
@@ -193,8 +205,12 @@ describe("Feed", () => {
     ).toBeNull();
   });
 
-  it("when empty, says what will appear and offers all videos and following a channel", async () => {
-    serve((url) => pagesOf([], url));
+  it("when nothing is new, says what will appear and offers all videos", async () => {
+    serve((url) =>
+      url.pathname === "/api/subscriptions"
+        ? json(200, { items: [subscription(true)], next_cursor: null })
+        : pagesOf([], url),
+    );
     renderPage(<FeedPage />);
 
     expect(
@@ -203,6 +219,22 @@ describe("Feed", () => {
     expect(
       screen.getByRole("link", { name: "See all videos" }).getAttribute("href"),
     ).toBe("/videos");
+  });
+
+  it("when the person follows no channel, or has paused every one, offers to follow one", async () => {
+    serve((url) =>
+      url.pathname === "/api/subscriptions"
+        ? json(200, { items: [subscription(false)], next_cursor: null })
+        : pagesOf([], url),
+    );
+    renderPage(<FeedPage />);
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Follow a channel to fill this page",
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Nothing new this week")).toBeNull();
     expect(
       screen
         .getByRole("link", { name: "Follow a channel" })
@@ -351,17 +383,45 @@ describe("Videos", () => {
     expect(window.location.search).toBe("");
   });
 
-  it("with no videos at all, offers to follow a channel", async () => {
-    serveVideos({});
+  it("with no channel followed, offers to follow one", async () => {
+    serve((url) => pagesOf([], url));
     renderPage(<VideosPage />);
 
     expect(
-      await screen.findByRole("heading", { name: "No videos yet" }),
+      await screen.findByRole("heading", {
+        name: "Follow a channel to fill this page",
+      }),
     ).toBeTruthy();
     expect(
       screen
         .getByRole("link", { name: "Follow a channel" })
         .getAttribute("href"),
     ).toBe("/channels");
+  });
+
+  it("with channels but no videos yet, says they appear once the channels are checked", async () => {
+    serveVideos({});
+    renderPage(<VideosPage />);
+
+    expect(
+      await screen.findByRole("heading", { name: "No videos yet" }),
+    ).toBeTruthy();
+  });
+
+  it("reads every page of the person's subscriptions for the filter", async () => {
+    serve((url) => {
+      if (url.pathname !== "/api/subscriptions") return pagesOf([], url);
+      const later = url.searchParams.get("cursor") === "next";
+      return json(200, {
+        items: [subscription(true, later ? "Later Channel" : "First Channel")],
+        next_cursor: later ? null : "next",
+      });
+    });
+    renderPage(<VideosPage />);
+
+    expect(
+      await screen.findByRole("option", { name: "Later Channel" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("option", { name: "First Channel" })).toBeTruthy();
   });
 });

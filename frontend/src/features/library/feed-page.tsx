@@ -1,11 +1,16 @@
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { CircleCheckIcon, InboxIcon } from "lucide-react";
 import Link from "next/link";
 
-import { feedKey, fetchFeedPage } from "@/features/library/library-api";
-import { VideoList } from "@/features/library/video-list";
+import {
+  feedKey,
+  fetchFeedPage,
+  fetchFollowedChannels,
+  followedChannelsKey,
+} from "@/features/library/library-api";
+import { NoChannelsYet, VideoList } from "@/features/library/video-list";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
 
@@ -26,23 +31,7 @@ export function FeedPage() {
     <VideoList
       pages={feed}
       showSummaries
-      empty={
-        <EmptyState
-          icon={<InboxIcon />}
-          title="Nothing new this week"
-          description="Summaries of videos published in the last seven days by the channels you follow appear here. Older videos are under All videos."
-          action={
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button asChild size="lg">
-                <Link href="/videos">See all videos</Link>
-              </Button>
-              <Button asChild size="lg" variant="outline">
-                <Link href="/channels">Follow a channel</Link>
-              </Button>
-            </div>
-          }
-        />
-      }
+      empty={<FeedEmpty />}
       end={
         <section
           aria-labelledby="caught-up"
@@ -66,6 +55,28 @@ export function FeedPage() {
             .
           </p>
         </section>
+      }
+    />
+  );
+}
+
+/** An empty feed: nothing followed, or nothing new from what is followed. */
+function FeedEmpty() {
+  const channels = useQuery({
+    queryKey: followedChannelsKey,
+    queryFn: fetchFollowedChannels,
+  });
+  if (channels.isPending) return null;
+  if (channels.data?.length === 0) return <NoChannelsYet />;
+  return (
+    <EmptyState
+      icon={<InboxIcon />}
+      title="Nothing new this week"
+      description="Summaries of videos published in the last seven days by the channels you follow appear here. Older videos are under All videos."
+      action={
+        <Button asChild size="lg">
+          <Link href="/videos">See all videos</Link>
+        </Button>
       }
     />
   );

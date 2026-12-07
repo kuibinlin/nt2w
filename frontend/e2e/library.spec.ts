@@ -24,9 +24,10 @@ test("C7: the feed shows the followed channel's videos with their summaries or t
 
   const articles = page.getByRole("main").getByRole("article");
   await expect(videoLink(page, ENGLISH)).toBeVisible();
-  await expect(articles.filter({ hasText: ENGLISH })).toContainText(
-    "Overview: ports across Southeast Asia",
-  );
+  // The start of the summary: its overview, without the heading over it.
+  const english = articles.filter({ hasText: ENGLISH });
+  await expect(english).toContainText("Ports across Southeast Asia");
+  await expect(english).not.toContainText("Overview");
   await expect(articles.filter({ hasText: QUEUED })).toContainText(
     "Waiting to be transcribed",
   );
@@ -45,9 +46,11 @@ test("C7: a video opens on its summary; its tabs are in the address, survive a r
 
   await expect(page).toHaveURL("/videos/e2eEnglish1");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(ENGLISH);
-  await expect(page.getByRole("region", { name: "Summary" })).toContainText(
-    "Key takeaways:",
-  );
+  const summary = page.getByRole("region", { name: "Summary" });
+  await expect(
+    summary.getByRole("heading", { level: 2, name: "Key takeaways" }),
+  ).toBeVisible();
+  await expect(summary.getByRole("listitem")).toHaveCount(2);
 
   await page.getByRole("tab", { name: "Timestamped" }).click();
   await expect(page).toHaveURL("/videos/e2eEnglish1?tab=timestamps");
@@ -71,19 +74,50 @@ test("C7: a video opens on its summary; its tabs are in the address, survive a r
   );
 });
 
+test("C6: on a phone the tabs fit 320 px, stay on screen while a long transcript scrolls, and each tab keeps its place", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/videos/e2eEnglish1?tab=timestamps");
+  const tabs = page.getByRole("tablist");
+  await expect(page.getByRole("link", { name: /^Play from/ })).toHaveCount(40);
+  // All three tabs, with nothing cut off or scrolled sideways.
+  const fits = await tabs.evaluate(
+    (list) =>
+      list.scrollWidth <= list.clientWidth &&
+      list.getBoundingClientRect().right <= window.innerWidth,
+  );
+  expect(fits).toBe(true);
+
+  // Scrolled well into the transcript, the tabs are still on screen.
+  const reading = page.getByRole("link", { name: /^Play from 03:/ }).first();
+  await reading.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect(tabs).toBeInViewport();
+
+  // Away and back: the same part of the transcript is in view again.
+  await page.getByRole("tab", { name: "Summary" }).click();
+  await expect(reading).toHaveCount(0);
+  await page.getByRole("tab", { name: /^Timestamped/ }).click();
+  await expect(reading).toBeInViewport();
+});
+
 test("C7: a Chinese transcript and summary are marked as Chinese", async ({
   page,
 }) => {
   await page.goto("/videos/e2eChinese1?tab=transcript");
 
+  const panel = page.getByRole("tabpanel");
   await expect(
-    page.getByText("新加坡在过去十年大力投资人工智能。", { exact: false }),
+    panel.getByText("新加坡在过去十年大力投资人工智能。", { exact: false }),
   ).toBeVisible();
   await expect(
-    page.locator('[lang="zh"]', { hasText: "新加坡在过去十年" }),
+    panel.locator('[lang="zh"]', { hasText: "新加坡在过去十年" }),
   ).toHaveCount(1);
   await page.getByRole("tab", { name: "Summary" }).click();
-  await expect(page.locator('[lang="zh"]', { hasText: "概述" })).toHaveCount(1);
+  await expect(panel.locator('[lang="zh"]', { hasText: "概述" })).toHaveCount(
+    1,
+  );
 });
 
 test("C7: the Videos page lists the followed channel's videos and filters by channel in the address", async ({
@@ -110,14 +144,20 @@ test("C7, AC-18: a video of a channel the person does not follow looks exactly l
 }) => {
   await page.goto("/videos/e2eHidden01");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Video not found" }),
+    page.getByRole("heading", {
+      level: 1,
+      name: "This video is not in your library",
+    }),
   ).toBeVisible();
   const hidden = await page.getByRole("main").innerText();
   await expect(page.getByText("never be shown")).toHaveCount(0);
 
   await page.goto("/videos/missingVid0?tab=transcript");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Video not found" }),
+    page.getByRole("heading", {
+      level: 1,
+      name: "This video is not in your library",
+    }),
   ).toBeVisible();
   expect(await page.getByRole("main").innerText()).toBe(hidden);
 });

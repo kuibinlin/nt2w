@@ -383,7 +383,9 @@ function sampleVideo(
         "Overview: ports across Southeast Asia are trying automated cranes and shared data systems, " +
         "and the speakers weigh what that means for jobs and for smaller ports that cannot afford them.\n\n" +
         "Key takeaways:\n- Singapore and Port Klang lead the trials.\n- Unions ask for retraining before machines arrive.\n" +
-        "- Shared data cuts waiting times more than cranes do.",
+        "- Shared data cuts waiting times more than cranes do.\n\n" +
+        "Important facts and arguments:\n- The first speaker says automated berths halve the time a ship waits.\n" +
+        "- The second speaker argues that smaller ports should share one data system.",
       language: "en",
     },
     transcript_truncated: false,
@@ -527,7 +529,7 @@ for (const colourScheme of ["light", "dark"] as const) {
       await capture(page, `${prefix}-chinese`);
 
       await page.goto("/videos/missingVid0");
-      await page.getByText("Video not found").waitFor();
+      await page.getByText("This video is not in your library").waitFor();
       await capture(page, `${prefix}-not-found`);
     },
   );

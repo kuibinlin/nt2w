@@ -11,7 +11,7 @@ import {
   followedChannelsKey,
   videosKey,
 } from "@/features/library/library-api";
-import { VideoList } from "@/features/library/video-list";
+import { NoChannelsYet, VideoList } from "@/features/library/video-list";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
 
@@ -74,14 +74,16 @@ export function VideosPage() {
         pages={videos}
         showSummaries={false}
         empty={
-          channel === null ? (
+          channel === null && channels.data?.length === 0 ? (
+            <NoChannelsYet />
+          ) : channel === null ? (
             <EmptyState
               icon={<ListVideoIcon />}
               title="No videos yet"
               description="Videos of the channels you follow appear here once their channels have been checked."
               action={
-                <Button asChild size="lg">
-                  <Link href="/channels">Follow a channel</Link>
+                <Button asChild size="lg" variant="outline">
+                  <Link href="/channels">See your channels</Link>
                 </Button>
               }
             />

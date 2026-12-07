@@ -42,7 +42,7 @@ const wording: Record<Exclude<ProcessingState, "ready">, StateWording> = {
     icon: TriangleAlertIcon,
     label: "Could not be processed",
     explanation:
-      "Something went wrong while downloading or transcribing this video, so it has no transcript or summary. An administrator can see why.",
+      "Something went wrong while downloading or transcribing this video, so it has no transcript or summary. You can still watch it on YouTube. An administrator can see what went wrong and try it again.",
   },
 };
 
@@ -68,7 +68,7 @@ export function ProcessingNotice({ state }: { state: ProcessingState }) {
   if (state === "ready") return null;
   const { icon: Icon, label, explanation } = wording[state];
   return (
-    <div className="flex gap-3 rounded-lg border p-4">
+    <div className="flex gap-3">
       <Icon
         aria-hidden="true"
         className={cn(

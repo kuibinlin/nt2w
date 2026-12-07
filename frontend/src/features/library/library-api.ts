@@ -59,14 +59,23 @@ export function fetchTranscript(videoId: string) {
 
 /**
  * The channels the user follows and has not paused, for the Videos page's
- * filter: the first hundred, which is more than anyone is expected to follow.
+ * filter and to tell an empty library from one with nothing new: every page
+ * of the subscriptions, read in turn.
  */
 export async function fetchFollowedChannels() {
-  const list = await apiRequest<SubscriptionList>(
-    "GET",
-    "/subscriptions?limit=100",
-  );
-  return list.items
+  const subscriptions: SubscriptionList["items"] = [];
+  let cursor: string | null = null;
+  do {
+    const query = new URLSearchParams({ limit: "100" });
+    if (cursor) query.set("cursor", cursor);
+    const page: SubscriptionList = await apiRequest<SubscriptionList>(
+      "GET",
+      `/subscriptions?${query.toString()}`,
+    );
+    subscriptions.push(...page.items);
+    cursor = page.next_cursor;
+  } while (cursor);
+  return subscriptions
     .filter((subscription) => subscription.enabled)
     .map((subscription) => subscription.channel);
 }

@@ -4,11 +4,14 @@ import type {
   UseInfiniteQueryResult,
   InfiniteData,
 } from "@tanstack/react-query";
+import { TvMinimalPlayIcon } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import type { Video } from "@/features/library/library-api";
 import { VideoListItem } from "@/features/library/video-list-item";
 import { Button } from "@/shared/ui/button";
+import { EmptyState } from "@/shared/ui/empty-state";
 import { ErrorState } from "@/shared/ui/error-state";
 import { LoadingState } from "@/shared/ui/loading-state";
 import { Spinner } from "@/shared/ui/spinner";
@@ -89,5 +92,21 @@ export function VideoList({
         end
       )}
     </>
+  );
+}
+
+/** The empty Feed or Videos page of someone who follows no channel, or has paused every one. */
+export function NoChannelsYet() {
+  return (
+    <EmptyState
+      icon={<TvMinimalPlayIcon />}
+      title="Follow a channel to fill this page"
+      description="Summaries of the videos of the YouTube channels you follow appear here. You follow none yet, or every one is paused."
+      action={
+        <Button asChild size="lg">
+          <Link href="/channels">Follow a channel</Link>
+        </Button>
+      }
+    />
   );
 }

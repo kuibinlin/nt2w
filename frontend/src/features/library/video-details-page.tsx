@@ -1,9 +1,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLinkIcon, SearchXIcon } from "lucide-react";
+import { ExternalLinkIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useLayoutEffect, useRef } from "react";
 
 import {
   contentLang,
@@ -20,21 +21,23 @@ import {
   type VideoDetails,
 } from "@/features/library/library-api";
 import { ProcessingNotice } from "@/features/library/processing-state";
+import { summaryBlocks } from "@/features/library/summary-text";
 import {
   FullTranscript,
   TimestampedTranscript,
 } from "@/features/library/transcript-views";
 import { ApiError } from "@/shared/api/request";
 import { Button } from "@/shared/ui/button";
-import { EmptyState } from "@/shared/ui/empty-state";
 import { ErrorState } from "@/shared/ui/error-state";
 import { LoadingState } from "@/shared/ui/loading-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 
+// FR-10 names the third tab "Timestamped transcript"; on a phone its second
+// word is left to screen readers, so that the three tabs fit 320 px.
 const TABS = [
-  { value: "summary", label: "Summary" },
-  { value: "transcript", label: "Full transcript" },
-  { value: "timestamps", label: "Timestamped" },
+  { value: "summary", label: "Summary", phoneHides: "" },
+  { value: "transcript", label: "Full transcript", phoneHides: "" },
+  { value: "timestamps", label: "Timestamped", phoneHides: "transcript" },
 ] as const;
 type Tab = (typeof TABS)[number]["value"];
 
@@ -72,6 +75,15 @@ export function VideoDetailsPage({ videoId }: { videoId: string }) {
     queryFn: () => fetchTranscript(videoId),
     enabled: transcriptReady,
   });
+  // Where each tab was left, so that coming back to a long transcript finds
+  // the same place. The panels stay mounted (hidden when not chosen), so that
+  // the page keeps its height and a place is still the same place.
+  const scrollPlaces = useRef(new Map<Tab, number>());
+  const tabsElement = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const place = scrollPlaces.current.get(tab);
+    if (place !== undefined) window.scrollTo(0, place);
+  }, [tab]);
 
   if (video.isPending) {
     return <LoadingState label="Loading the video…" />;
@@ -95,6 +107,13 @@ export function VideoDetailsPage({ videoId }: { videoId: string }) {
   }
 
   function chooseTab(chosen: string) {
+    scrollPlaces.current.set(tab, window.scrollY);
+    // A tab not seen yet opens at its start, not part-way down the page.
+    const tabsTop =
+      (tabsElement.current?.getBoundingClientRect().top ?? 0) + window.scrollY;
+    if (isTab(chosen) && !scrollPlaces.current.has(chosen)) {
+      scrollPlaces.current.set(chosen, Math.min(window.scrollY, tabsTop));
+    }
     const address = new URLSearchParams(window.location.search);
     address.set("tab", chosen);
     // Replaced, not pushed: going back leaves the video rather than stepping through its tabs.
@@ -105,25 +124,46 @@ export function VideoDetailsPage({ videoId }: { videoId: string }) {
   return (
     <article>
       <VideoHeader video={details} />
-      <Tabs value={tab} onValueChange={chooseTab} className="mt-6 gap-4">
-        <TabsList className="h-11 w-full md:w-fit">
-          {TABS.map(({ value, label }) => (
-            <TabsTrigger key={value} value={value} className="px-3">
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value="summary">
+      <Tabs
+        ref={tabsElement}
+        value={tab}
+        onValueChange={chooseTab}
+        className="mt-6 gap-4"
+      >
+        <div className="sticky top-0 z-10 bg-background py-2">
+          <TabsList className="h-11 w-full md:w-fit">
+            {TABS.map(({ value, label, phoneHides }) => (
+              <TabsTrigger key={value} value={value} className="px-2 sm:px-3">
+                {label}
+                {phoneHides && (
+                  <>
+                    {" "}
+                    <span className="sr-only sm:not-sr-only">{phoneHides}</span>
+                  </>
+                )}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+        <TabsContent value="summary" forceMount hidden={tab !== "summary"}>
           <Summary video={details} />
         </TabsContent>
-        <TabsContent value="transcript">
+        <TabsContent
+          value="transcript"
+          forceMount
+          hidden={tab !== "transcript"}
+        >
           {transcriptReady ? (
             <FullTranscript transcript={transcript} />
           ) : (
             <ProcessingNotice state={details.processing_state} />
           )}
         </TabsContent>
-        <TabsContent value="timestamps">
+        <TabsContent
+          value="timestamps"
+          forceMount
+          hidden={tab !== "timestamps"}
+        >
           {transcriptReady ? (
             <TimestampedTranscript transcript={transcript} />
           ) : (
@@ -170,8 +210,6 @@ function Summary({ video }: { video: VideoDetails }) {
   if (video.summary === null) {
     return <ProcessingNotice state={video.processing_state} />;
   }
-  // Blank lines in the model's text separate its parts (overview, takeaways).
-  const parts = video.summary.text.split(/\n\s*\n/);
   return (
     <section aria-label="Summary">
       <p className="text-sm text-muted-foreground">
@@ -180,12 +218,32 @@ function Summary({ video }: { video: VideoDetails }) {
       </p>
       <div
         lang={contentLang(video.summary.language)}
-        className="mt-4 text-reading space-y-4 whitespace-pre-line"
+        className="mt-4 text-reading space-y-4"
       >
-        {parts.map((part, index) => (
-          // The parts of one text never move, so their place is their identity.
-          <p key={index}>{part}</p>
-        ))}
+        {summaryBlocks(video.summary.text).map((block, index) => {
+          // The blocks of one text never move, so their place is their identity.
+          if (block.kind === "heading") {
+            return (
+              <h2 key={index} className="pt-2 text-lg font-semibold">
+                {block.text}
+              </h2>
+            );
+          }
+          if (block.kind === "list") {
+            return (
+              <ul key={index} className="list-disc space-y-2 pl-6">
+                {block.items.map((item, itemIndex) => (
+                  <li key={itemIndex}>{item}</li>
+                ))}
+              </ul>
+            );
+          }
+          return (
+            <p key={index} className="whitespace-pre-line">
+              {block.text}
+            </p>
+          );
+        })}
       </div>
     </section>
   );
@@ -193,20 +251,17 @@ function Summary({ video }: { video: VideoDetails }) {
 
 function VideoNotFound() {
   return (
-    <>
-      <h1 className="text-2xl font-semibold tracking-tight">Video not found</h1>
-      <div className="mt-6">
-        <EmptyState
-          icon={<SearchXIcon />}
-          title="This video is not in your library"
-          description="It may belong to a channel you do not follow or have paused, or the link may be incomplete."
-          action={
-            <Button asChild size="lg">
-              <Link href="/">Go to your feed</Link>
-            </Button>
-          }
-        />
-      </div>
-    </>
+    <section className="space-y-4">
+      <h1 className="text-2xl font-semibold tracking-tight">
+        This video is not in your library
+      </h1>
+      <p className="text-muted-foreground">
+        It may belong to a channel you do not follow or have paused, or the link
+        may be incomplete.
+      </p>
+      <Button asChild size="lg">
+        <Link href="/">Go to your feed</Link>
+      </Button>
+    </section>
   );
 }

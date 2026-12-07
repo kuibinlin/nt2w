@@ -64,7 +64,7 @@ WHERE youtube_video_id = 'e2eChinese1';
 
 INSERT INTO summaries (id, video_id, language, configuration_key, summary_text) VALUES
   (gen_random_uuid(), '00000000-0000-4000-8000-0000000000a1', 'en', 'example',
-   E'Overview: ports across Southeast Asia are trying automated cranes and shared data systems, and the speakers weigh what that means for jobs.\n\nKey takeaways:\n- Singapore and Port Klang lead the trials.\n- Unions ask for retraining before machines arrive.'),
+   E'Overview\nPorts across Southeast Asia are trying automated cranes and shared data systems, and the speakers weigh what that means for jobs.\n\nKey takeaways:\n- Singapore and Port Klang lead the trials.\n- Unions ask for retraining before machines arrive.'),
   (gen_random_uuid(), '00000000-0000-4000-8000-0000000000a2', 'zh', 'example',
    E'概述：新加坡在人工智能上投入很多，演讲者认为进步来自把现有模型用在实际工作中。'),
   (gen_random_uuid(), '00000000-0000-4000-8000-0000000000a4', 'en', 'example',

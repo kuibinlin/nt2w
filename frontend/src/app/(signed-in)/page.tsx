@@ -12,7 +12,7 @@ export default function FeedRoute() {
         <h1 className="text-2xl font-semibold tracking-tight">Feed</h1>
         <Link
           href="/videos"
-          className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
+          className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-primary underline underline-offset-4"
         >
           All videos
         </Link>

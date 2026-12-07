@@ -1,15 +1,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Transcript, VideoDetails } from "@/features/library/library-api";
-import { followHistory } from "@/features/library/search-params-stub";
+import { followHistory } from "@/shared/testing/search-params-stub";
 import { VideoDetailsPage } from "@/features/library/video-details-page";
 
-vi.mock(
-  "next/navigation",
-  () => import("@/features/library/search-params-stub"),
-);
+vi.mock("next/navigation", () => import("@/shared/testing/search-params-stub"));
 
 // WI-018 C6: the Video details page in each of its states, from the person's
 // side, with the API replaced by a stub.
@@ -34,7 +37,7 @@ function details(changes: Partial<VideoDetails> = {}): VideoDetails {
     language: "en",
     processing_state: "ready",
     summary: {
-      text: "Overview: Singapore invests in AI.\n\nTakeaways: companies adopt it.",
+      text: "Overview\nSingapore invests heavily in AI, the speaker says.\n\nKey takeaways:\n- Companies adopt it.\n- Training grows.",
       language: "en",
     },
     transcript_truncated: false,
@@ -137,11 +140,22 @@ describe("a video that is ready", () => {
         .getByRole("tab", { name: "Summary" })
         .getAttribute("aria-selected"),
     ).toBe("true");
+    // One panel on screen; the others stay mounted but hidden.
+    expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
     const summary = screen.getByRole("region", { name: "Summary" });
     expect(summary.textContent).toContain("Written by a machine");
-    const parts = within(summary).getAllByText(/Overview|Takeaways/);
-    expect(parts).toHaveLength(2);
-    expect(parts[0]?.closest("[lang]")?.getAttribute("lang")).toBe("en");
+    // The model's headings and bullets become headings and a list.
+    const headings = within(summary).getAllByRole("heading", { level: 2 });
+    expect(headings.map((heading) => heading.textContent)).toEqual([
+      "Overview",
+      "Key takeaways",
+    ]);
+    expect(
+      within(summary)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Companies adopt it.", "Training grows."]);
+    expect(headings[0]?.closest("[lang]")?.getAttribute("lang")).toBe("en");
     const watch = screen.getByRole("link", { name: /Watch on YouTube/ });
     expect(watch.getAttribute("href")).toBe(
       `https://www.youtube.com/watch?v=${VIDEO_ID}`,
@@ -154,12 +168,14 @@ describe("a video that is ready", () => {
     renderPage("timestamps");
 
     expect(
-      (await screen.findByRole("tab", { name: "Timestamped" })).getAttribute(
-        "aria-selected",
-      ),
+      (
+        await screen.findByRole("tab", { name: "Timestamped transcript" })
+      ).getAttribute("aria-selected"),
     ).toBe("true");
     expect(
-      await screen.findByRole("link", { name: "Play from 02:34" }),
+      await screen.findByRole("link", {
+        name: "Play from 02:34 (opens in a new tab)",
+      }),
     ).toBeTruthy();
 
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Full transcript" }));
@@ -185,8 +201,12 @@ describe("a video that is ready", () => {
     serve(json(200, details()));
     renderPage("timestamps");
 
-    const early = await screen.findByRole("link", { name: "Play from 02:34" });
-    const late = screen.getByRole("link", { name: "Play from 01:02:03" });
+    const early = await screen.findByRole("link", {
+      name: "Play from 02:34 (opens in a new tab)",
+    });
+    const late = screen.getByRole("link", {
+      name: "Play from 01:02:03 (opens in a new tab)",
+    });
     expect(early.getAttribute("href")).toBe(
       `https://www.youtube.com/watch?v=${VIDEO_ID}&t=154s`,
     );
@@ -263,11 +283,13 @@ describe("a video that is ready", () => {
     );
     renderPage("timestamps");
 
-    expect(
-      await screen.findByText(
+    // The panel on screen: the hidden Full transcript panel says the same.
+    await screen.findByRole("tab", { name: "Timestamped transcript" });
+    await waitFor(() =>
+      expect(screen.getByRole("tabpanel").textContent).toContain(
         "No speech was found in this video, so its transcript is empty.",
       ),
-    ).toBeTruthy();
+    );
   });
 
   it("shows untrusted text as text, never as markup", async () => {
@@ -303,7 +325,9 @@ describe("a video still being processed, or failed (T4)", () => {
       expect((await screen.findByRole("tabpanel")).textContent).toContain(
         label,
       );
-      fireEvent.mouseDown(screen.getByRole("tab", { name: "Timestamped" }));
+      fireEvent.mouseDown(
+        screen.getByRole("tab", { name: "Timestamped transcript" }),
+      );
       expect(screen.getByRole("tabpanel").textContent).toContain(label);
       expect(transcriptRequests()).toHaveLength(0);
     },
@@ -318,9 +342,13 @@ describe("a video still being processed, or failed (T4)", () => {
     expect((await screen.findByRole("tabpanel")).textContent).toContain(
       "Writing the summary",
     );
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Timestamped" }));
+    fireEvent.mouseDown(
+      screen.getByRole("tab", { name: "Timestamped transcript" }),
+    );
     expect(
-      await screen.findByRole("link", { name: "Play from 02:34" }),
+      await screen.findByRole("link", {
+        name: "Play from 02:34 (opens in a new tab)",
+      }),
     ).toBeTruthy();
   });
 });
@@ -333,7 +361,7 @@ describe("a video that cannot be shown", () => {
     expect(screen.getByRole("status").textContent).toContain(
       "Loading the video…",
     );
-    expect(screen.queryByText("Video not found")).toBeNull();
+    expect(screen.queryByText("This video is not in your library")).toBeNull();
   });
 
   it("wrong user: a video of a channel the person does not follow is shown as not found, like a missing one", async () => {
@@ -347,7 +375,10 @@ describe("a video that cannot be shown", () => {
     renderPage();
 
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Video not found" }),
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "This video is not in your library",
+      }),
     ).toBeTruthy();
     expect(
       screen

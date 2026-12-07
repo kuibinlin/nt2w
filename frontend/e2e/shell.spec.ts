@@ -148,7 +148,11 @@ test("C4: reading text is English-tagged by default, 16 px, about 65 English or 
   // A summary in English and a transcript in Chinese, from library-seed.sql (WI-018).
   async function readingParagraph(path: string, lang: string) {
     await page.goto(path);
-    const paragraph = page.locator(`.text-reading[lang="${lang}"] > p`).first();
+    // In the panel on screen: the other tabs' panels are there but hidden.
+    const paragraph = page
+      .getByRole("tabpanel")
+      .locator(`.text-reading[lang="${lang}"] > p`)
+      .first();
     await expect(paragraph).toBeVisible();
     const fontSize = parseFloat(await computedStyle(paragraph, "font-size"));
     return {
