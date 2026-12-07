@@ -199,6 +199,8 @@ export interface paths {
     /**
      * Register
      * @description Ask for an account, which waits for an administrator's approval.
+     *
+     *     The answer is the same whether or not the username or email is taken.
      */
     post: operations["register_auth_register_post"];
     delete?: never;
@@ -258,6 +260,42 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/subscriptions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Subscriptions */
+    get: operations["list_subscriptions_subscriptions_get"];
+    put?: never;
+    /** Follow Channel */
+    post: operations["follow_channel_subscriptions_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/subscriptions/{subscription_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove Subscription */
+    delete: operations["remove_subscription_subscriptions__subscription_id__delete"];
+    options?: never;
+    head?: never;
+    /** Update Subscription */
+    patch: operations["update_subscription_subscriptions__subscription_id__patch"];
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -295,6 +333,15 @@ export interface components {
     AccountList: {
       /** Accounts */
       accounts: components["schemas"]["Account"][];
+    };
+    /** ChannelResponse */
+    ChannelResponse: {
+      /** Name */
+      name: string | null;
+      /** Youtube Channel Id */
+      youtube_channel_id: string;
+      /** Youtube Url */
+      youtube_url: string;
     };
     /** CreatedAccount */
     CreatedAccount: {
@@ -348,6 +395,14 @@ export interface components {
       /** Username */
       username: string;
     };
+    /** NewSubscription */
+    NewSubscription: {
+      /**
+       * Channel
+       * @description A channel link, a handle (@name) or an ID.
+       */
+      channel: string;
+    };
     /** PasswordChange */
     PasswordChange: {
       /** Current Password */
@@ -392,6 +447,10 @@ export interface components {
       | "account_taken"
       | "invalid_state"
       | "last_administrator"
+      | "invalid_channel_link"
+      | "channel_not_found"
+      | "youtube_unavailable"
+      | "already_subscribed"
       | "bad_request"
       | "validation_failed"
       | "internal_error";
@@ -422,6 +481,36 @@ export interface components {
       password: string;
       /** Username */
       username: string;
+    };
+    /** SubscriptionList */
+    SubscriptionList: {
+      /** Items */
+      items: components["schemas"]["SubscriptionResponse"][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
+    /** SubscriptionResponse */
+    SubscriptionResponse: {
+      channel: components["schemas"]["ChannelResponse"];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Enabled */
+      enabled: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Initial Sync Completed At */
+      initial_sync_completed_at: string | null;
+    };
+    /** SubscriptionUpdate */
+    SubscriptionUpdate: {
+      /** Enabled */
+      enabled: boolean;
     };
     /** TemporaryPassword */
     TemporaryPassword: {
@@ -927,6 +1016,143 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Me"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  list_subscriptions_subscriptions_get: {
+    parameters: {
+      query?: {
+        cursor?: string | null;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SubscriptionList"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  follow_channel_subscriptions_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewSubscription"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SubscriptionResponse"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  remove_subscription_subscriptions__subscription_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        subscription_id: string;
+      };
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  update_subscription_subscriptions__subscription_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        subscription_id: string;
+      };
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SubscriptionUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SubscriptionResponse"];
         };
       };
       /** @description An error, as RFC 9457 problem details */

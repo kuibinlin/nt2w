@@ -9,8 +9,41 @@ import { SIGNED_OUT } from "./session";
 
 const pages = [
   { name: "home", path: "/" },
-  { name: "not-found", path: "/channels" },
+  { name: "not-found", path: "/search" },
   { name: "change-password", path: "/change-password" },
+];
+
+// Made-up channels in each state the Channels page shows, with a long name and a Chinese one.
+function sampleSubscription(
+  id: string,
+  name: string | null,
+  enabled = true,
+  initialSyncCompletedAt: string | null = null,
+) {
+  const youtubeChannelId = `UC${id.padEnd(22, "0")}`;
+  return {
+    id: `00000000-0000-4000-8000-${id.padStart(12, "0")}`,
+    enabled,
+    created_at: "2026-12-08T09:00:00Z",
+    initial_sync_completed_at: initialSyncCompletedAt,
+    channel: {
+      youtube_channel_id: youtubeChannelId,
+      name,
+      youtube_url: `https://www.youtube.com/channel/${youtubeChannelId}`,
+    },
+  };
+}
+
+const sampleSubscriptions = [
+  sampleSubscription("1", "AI Technology Weekly"),
+  sampleSubscription("2", "科技新闻频道"),
+  sampleSubscription("3", null),
+  sampleSubscription(
+    "4",
+    "The Extraordinarily Long-Winded Channel About Southeast Asian Ports, Logistics and Supply Chains",
+    false,
+  ),
+  sampleSubscription("5", "Morning Markets", true, "2026-12-07T12:46:00Z"),
 ];
 
 async function capture(page: Page, file: string) {
@@ -84,6 +117,40 @@ for (const colourScheme of ["light", "dark"] as const) {
       },
     );
   }
+
+  test(
+    `channels in ${colourScheme}`,
+    { tag: "@screenshot" },
+    async ({ page }, testInfo) => {
+      const prefix = `channels-${testInfo.project.name}-${colourScheme}`;
+      await page.emulateMedia({ colorScheme: colourScheme });
+
+      // The list is made up here, so that every screenshot shows the same
+      // states and names; the browser tests use the real list.
+      let listed: unknown[] = [];
+      await page.route("**/api/subscriptions", (route) =>
+        route.request().method() === "GET"
+          ? route.fulfill({ json: { items: listed, next_cursor: null } })
+          : route.fallback(),
+      );
+
+      await page.goto("/channels");
+      await page.getByText("No channels yet").waitFor();
+      await capture(page, `${prefix}-empty`);
+
+      listed = sampleSubscriptions;
+      await page.reload();
+      const firstChannel = page.getByRole("main").getByRole("listitem").first();
+      await firstChannel.waitFor();
+      await capture(page, `${prefix}-list`);
+
+      await page.getByLabel("Channel link, handle or ID").fill("youtu.be/abc");
+      await page.getByRole("button", { name: "Follow channel" }).click();
+      await page.getByRole("main").getByRole("alert").waitFor();
+      await firstChannel.getByRole("button", { name: "Remove" }).click();
+      await capture(page, `${prefix}-refused-and-removing`);
+    },
+  );
 
   test(
     `account menu in ${colourScheme}`,
