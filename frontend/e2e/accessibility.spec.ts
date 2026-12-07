@@ -9,7 +9,8 @@ import { SIGNED_OUT } from "./session";
 const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const pages = [
   { name: "home", path: "/" },
-  { name: "not found", path: "/channels" },
+  { name: "not found", path: "/search" },
+  { name: "Channels", path: "/channels" },
 ];
 const colourSchemes = ["light", "dark"] as const;
 
