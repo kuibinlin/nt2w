@@ -7,6 +7,9 @@ are still being checked. A successful sign-in forgets the username's attempts.
 Kept in this process's memory: the API runs one process, and a restart that
 forgets recent attempts is acceptable. Unknown usernames are counted the same
 way as real ones, so that the limit does not reveal which exist.
+
+The same sliding window also limits requests for an account, all under one key
+(main.py, WI-010).
 """
 
 import math

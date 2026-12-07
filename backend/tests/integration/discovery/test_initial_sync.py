@@ -18,13 +18,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from n2watch.accounts.tables import User, UserRole, UserStatus
 from n2watch.channels import service
 from n2watch.channels.links import ChannelPage
-from n2watch.channels.sync import run_sync
+from n2watch.channels.sync_job import run_sync
 from n2watch.channels.tables import Subscription, SyncRun, SyncStatus, SyncTrigger
 from n2watch.channels.youtube import FoundChannel
 from n2watch.core.settings import JobSettings
 from n2watch.discovery.sources import SourceUnavailable, Upload, UploadList
 from n2watch.discovery.windows import Publication, initial_sync_window
-from n2watch.jobs.service import Lease, LeaseLost, claim_job, complete_job, reclaim_expired_leases
+from n2watch.jobs.service import Lease, claim_job, complete_job, reclaim_expired_leases
 from n2watch.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
 from n2watch.jobs.worker import run_job
 from n2watch.videos.tables import Video
@@ -235,50 +235,54 @@ async def test_c6_another_users_run_on_the_same_channel_does_not_complete_this_u
     assert (await only_run(sessions, first.id)).status == SyncStatus.PENDING
 
 
+async def expire_and_reclaim(sessions: Sessions, settings: JobSettings, job_id: uuid.UUID) -> None:
+    """What the dispatcher does once a worker stopped beating: the job waits again, due now."""
+    async with sessions.begin() as session:
+        await session.execute(
+            update(ProcessingJob)
+            .where(ProcessingJob.id == job_id)
+            .values(lease_expires_at=func.now() - timedelta(minutes=1))
+        )
+        assert await reclaim_expired_leases(session, settings) == 1
+        await session.execute(
+            update(ProcessingJob).where(ProcessingJob.id == job_id).values(available_at=func.now())
+        )
+
+
 async def test_c7_a_worker_that_lost_its_job_mid_run_saves_nothing_and_the_new_holder_completes_it(
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
     subscription = await follow(sessions, await add_user(sessions, "first"))
     run = await only_run(sessions, subscription.id)
-    async with sessions.begin() as session:
-        stale = await claim_job(session, run.job_id, job_settings)
-    assert stale is not None
     source = FakeSource(INSIDE)
     new_holder: list[Lease] = []
 
     async def take_the_job_over() -> None:
-        # While the stale worker waits on YouTube its lease expires and another worker claims the job.
+        # While the first worker waits on YouTube its lease expires and another worker claims the job.
+        await expire_and_reclaim(sessions, job_settings, run.job_id)
         async with sessions.begin() as session:
-            await session.execute(
-                update(ProcessingJob)
-                .where(ProcessingJob.id == run.job_id)
-                .values(lease_expires_at=func.now() - timedelta(minutes=1))
-            )
-            assert await reclaim_expired_leases(session, job_settings) == 1
-            await session.execute(
-                update(ProcessingJob)
-                .where(ProcessingJob.id == run.job_id)
-                .values(available_at=func.now())
-            )
             lease = await claim_job(session, run.job_id, job_settings)
         assert lease is not None
         new_holder.append(lease)
 
     source.before_answering = take_the_job_over
-    with pytest.raises(LeaseLost):
-        await run_sync(sessions, job_settings, [source], stale)
+    await run_discovery(sessions, job_settings, run.job_id, source)
 
     assert await count(sessions, select(Video).subquery()) == 0
     assert (await load(sessions, SyncRun, run.id)).status == SyncStatus.PENDING
 
     source.before_answering = None
-    await run_sync(sessions, job_settings, [source], new_holder[0])
+    save = await run_sync(sessions, job_settings, [source], new_holder[0])
+    assert save is not None
+    async with sessions.begin() as session:
+        await complete_job(session, new_holder[0])
+        await save(session)
 
     assert (await load(sessions, SyncRun, run.id)).status == SyncStatus.SUCCEEDED
     assert await count(sessions, processing_jobs()) == 1
 
 
-async def test_c7_after_a_crash_between_saving_and_completing_the_retry_asks_youtube_no_more(
+async def test_c7_a_worker_that_died_after_discovering_saved_nothing_and_the_retry_covers_the_same_window(
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
     subscription = await follow(sessions, await add_user(sessions, "first"))
@@ -287,25 +291,20 @@ async def test_c7_after_a_crash_between_saving_and_completing_the_retry_asks_you
     async with sessions.begin() as session:
         first_attempt = await claim_job(session, run.job_id, job_settings)
     assert first_attempt is not None
-    await run_sync(sessions, job_settings, [source], first_attempt)
-    # The worker dies here: the result is committed, the job is still running.
-    async with sessions.begin() as session:
-        await session.execute(
-            update(ProcessingJob)
-            .where(ProcessingJob.id == run.job_id)
-            .values(lease_expires_at=func.now() - timedelta(minutes=1))
-        )
-        await reclaim_expired_leases(session, job_settings)
-        await session.execute(
-            update(ProcessingJob)
-            .where(ProcessingJob.id == run.job_id)
-            .values(available_at=func.now())
-        )
+    assert await run_sync(sessions, job_settings, [source], first_attempt) is not None
+    # The worker dies here, before it could save: nothing of the run is written.
+    assert await count(sessions, select(Video).subquery()) == 0
+    await expire_and_reclaim(sessions, job_settings, run.job_id)
 
     await run_discovery(sessions, job_settings, run.job_id, source)
 
-    assert source.asked == 1
-    assert (await load(sessions, ProcessingJob, run.job_id)).status == JobStatus.SUCCEEDED
+    finished = await load(sessions, SyncRun, run.id)
+    assert (finished.status, finished.window_start, finished.window_end) == (
+        SyncStatus.SUCCEEDED,
+        run.window_start,
+        run.window_end,
+    )
+    assert (await load(sessions, ProcessingJob, run.job_id)).attempts == 2
     assert await count(sessions, processing_jobs()) == 1
 
 
@@ -318,12 +317,15 @@ async def test_c7_a_duplicate_message_after_success_does_nothing(
     async with sessions.begin() as session:
         lease = await claim_job(session, run.job_id, job_settings)
     assert lease is not None
-    await run_sync(sessions, job_settings, [source], lease)
+    await run_discovery(sessions, job_settings, run.job_id, source)  # not claimed: running
+    save = await run_sync(sessions, job_settings, [source], lease)
+    assert save is not None
     async with sessions.begin() as session:
         await complete_job(session, lease)
+        await save(session)
 
     await run_discovery(sessions, job_settings, run.job_id, source)  # not claimed: finished
-    await run_sync(sessions, job_settings, [source], lease)  # the old lease, again
+    assert await run_sync(sessions, job_settings, [source], lease) is None  # the old lease, again
 
     assert source.asked == 1
     assert await count(sessions, processing_jobs()) == 1

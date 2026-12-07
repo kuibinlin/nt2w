@@ -1,4 +1,4 @@
-"""WI-008 C1, C2, C3 and C5: a job's life in PostgreSQL, from enqueue to its outcome.
+"""WI-008 C1, C2, C3 and C5, and WI-014's release and permanent failure: a job's life in PostgreSQL, from enqueue to its outcome.
 
 These tests call the service functions directly, with real PostgreSQL; the
 tests in test_queue_gate.py run the same rules through Redis and Taskiq.
@@ -15,6 +15,7 @@ from n2watch.core.settings import JobSettings
 from n2watch.jobs.service import (
     Lease,
     LeaseLost,
+    PermanentJobError,
     claim_job,
     complete_job,
     enqueue_job,
@@ -22,6 +23,7 @@ from n2watch.jobs.service import (
     fail_job,
     rearm_unanswered_events,
     reclaim_expired_leases,
+    release_job,
 )
 from n2watch.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
 from tests.integration.jobs.harness import (
@@ -295,3 +297,57 @@ async def test_an_event_long_unanswered_is_rearmed_only_while_its_job_waits(
     assert rearmed == 1
     assert (await load_outbox_event(sessions, waiting)).published_at is None
     assert (await load_outbox_event(sessions, running)).published_at is not None
+
+
+async def test_wi014_c5_a_permanent_failure_fails_the_job_at_once(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    job_id = await enqueue_noop_job(sessions)
+    lease = await _claim_or_fail(sessions, job_id, job_settings)
+
+    async with sessions.begin() as session:
+        await fail_job(session, lease, PermanentJobError("the aligner refused"), job_settings)
+
+    job = await load_job(sessions, job_id)
+    assert (job.status, job.attempts) == (JobStatus.FAILED, 1)
+    assert job.last_error == "PermanentJobError: the aligner refused"
+    assert job.finished_at is not None
+    await make_due(sessions, job_id)
+    assert await _claim(sessions, job_id, job_settings) is None
+
+
+async def test_wi014_ac31_a_released_job_is_queued_again_without_using_an_attempt(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    job_id = await enqueue_noop_job(sessions)
+    lease = await _claim_or_fail(sessions, job_id, job_settings)
+
+    async with sessions.begin() as session:
+        await release_job(session, lease)
+
+    job = await load_job(sessions, job_id)
+    event = await load_outbox_event(sessions, job_id)
+    assert (job.status, job.attempts, job.lease_expires_at) == (JobStatus.QUEUED, 0, None)
+    # Its message is sent again at once, so another worker takes it without waiting.
+    assert event.published_at is None
+    assert event.available_at <= job.available_at
+    next_lease = await _claim_or_fail(sessions, job_id, job_settings)
+    assert (next_lease.attempt, next_lease.fencing_token) == (1, 2)
+
+
+async def test_wi014_c5_a_stale_worker_cannot_release_the_job(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    job_id = await enqueue_noop_job(sessions)
+    stale = await _claim_or_fail(sessions, job_id, job_settings)
+    await age_lease(sessions, job_id)
+    await _reclaim(sessions, job_settings)
+    await make_due(sessions, job_id)
+    await _claim_or_fail(sessions, job_id, job_settings)
+
+    with pytest.raises(LeaseLost):
+        async with sessions.begin() as session:
+            await release_job(session, stale)
+
+    job = await load_job(sessions, job_id)
+    assert (job.status, job.attempts) == (JobStatus.RUNNING, 2)

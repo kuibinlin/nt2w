@@ -16,10 +16,9 @@ class JobStage(StrEnum):
     DISCOVERY = "discovery"
     """Finds a channel's uploads for one sync run (WI-015)."""
     PROCESS_VIDEO = "process_video"
-    """Turns one discovered video into a transcript and summary; its `video_id` says which.
+    """Downloads a video's audio and transcribes it (WI-014; OD-35: one job does both).
 
-    Queued by discovery (WI-015); the work is the transcription worker's
-    (WI-014, M3 slice 7). Until a worker runs this stage, its jobs stay queued.
+    Queued by discovery (WI-015), at most once per video; its `video_id` says which.
     """
 
 

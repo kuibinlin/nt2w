@@ -11,7 +11,7 @@ from functools import partial
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import n2watch.all_tables  # noqa: F401 -- the whole schema, so that every foreign key resolves
-from n2watch.channels.sync import run_sync
+from n2watch.channels.sync_job import run_sync
 from n2watch.core.settings import JobSettings
 from n2watch.discovery.feed import YouTubeFeed
 from n2watch.discovery.history import YtDlpHistory

@@ -1,0 +1,30 @@
+# The transcription worker's environment (spec §18.2, ADR-0001): the backend's
+# code with PyTorch, transformers and numpy, which only this worker needs. Its
+# own lockfile keeps the ML pins apart from the backend's. On Linux PyTorch comes
+# from its CPU-only index, as in Dongle (spec §19.10): the default Linux wheels
+# pull in several GB of CUDA libraries. A CUDA build is OD-18.
+[project]
+name = "n2watch-asr"
+version = "0.1.0"
+description = "The transcription worker's environment: the N2Watch backend with the speech-model libraries."
+requires-python = "==3.15.*"
+dependencies = [
+    "n2watch",
+    "numpy==2.5.5",
+    "torch==2.15.0",
+    "transformers==5.26.0",
+]
+
+[tool.uv]
+package = false
+# As in the backend: resolve nothing published less than a day ago.
+exclude-newer = "1 day"
+
+[tool.uv.sources]
+n2watch = { path = "../backend" }
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

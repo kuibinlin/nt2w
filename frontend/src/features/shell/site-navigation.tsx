@@ -4,6 +4,7 @@ import {
   BellIcon,
   CalendarClockIcon,
   CircleUserIcon,
+  KeyRoundIcon,
   LogOutIcon,
   NewspaperIcon,
   SearchIcon,
@@ -18,6 +19,7 @@ import { useState } from "react";
 import { cn } from "cn";
 
 import type { SignedInUser } from "@/features/shell/signed-in-user";
+import { Badge } from "@/shared/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,6 +46,7 @@ const accountDestinations: Destination[] = [
   { href: "/schedule", label: "Schedule", icon: CalendarClockIcon },
   { href: "/notifications", label: "Notifications", icon: BellIcon },
   { href: "/settings", label: "Settings", icon: SettingsIcon },
+  { href: "/change-password", label: "Change password", icon: KeyRoundIcon },
   // Hidden from other users as a courtesy; the API refuses them anyway.
   { href: "/admin", label: "Admin", icon: ShieldCheckIcon, adminOnly: true },
 ];
@@ -118,6 +121,8 @@ function AccountMenu({
   const onAccountPage = destinations.some(({ href }) =>
     isCurrent(href, pathname),
   );
+  // Accounts waiting for approval must be impossible to miss (design brief, T8).
+  const waiting = user.waiting_accounts ?? 0;
 
   // On a shared computer, believing you signed out when you did not is the
   // failure that matters: say so, and stay where you are.
@@ -158,8 +163,32 @@ function AccountMenu({
             onAccountPage && currentItemClassName,
           )}
         >
-          <CircleUserIcon aria-hidden="true" />
+          <span className="relative">
+            <CircleUserIcon aria-hidden="true" />
+            {/* On a phone, on the icon; on a desktop, beside the word, where it is larger. */}
+            {waiting > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] leading-4 font-semibold text-primary-foreground md:hidden"
+              >
+                {waiting}
+              </span>
+            )}
+          </span>
           Account
+          {waiting > 0 && (
+            <>
+              <Badge
+                aria-hidden="true"
+                className="ml-auto hidden md:inline-flex"
+              >
+                {waiting} waiting
+              </Badge>
+              <span className="sr-only">
+                {`, ${waiting} ${waiting === 1 ? "account" : "accounts"} waiting for approval`}
+              </span>
+            </>
+          )}
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="end" className="min-w-48">
           <DropdownMenuLabel className="font-normal text-muted-foreground">
@@ -181,6 +210,9 @@ function AccountMenu({
                 <Link href={href} aria-current={current ? "page" : undefined}>
                   <Icon aria-hidden="true" />
                   {label}
+                  {href === "/admin" && waiting > 0 && (
+                    <Badge className="ml-auto">{waiting} waiting</Badge>
+                  )}
                 </Link>
               </DropdownMenuItem>
             );

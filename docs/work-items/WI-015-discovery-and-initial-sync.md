@@ -50,7 +50,7 @@ Failure cases: duplicate (two runs, rediscovery, duplicate delivery) · crash (b
 
 ## Approach
 
-Discovery is split where the network is: finding uploads asks YouTube with no transaction open; saving them is one transaction that first checks the job's lease (`hold_lease`), so a worker that lost its job writes nothing. The saving upserts each video (the row lock serialises two runs finding the same video) and enqueues `process_video` with `ON CONFLICT DO NOTHING`; the unique index on `video_id` for that stage makes "never twice" a constraint, not a check. The window is computed when the run is created and stored on it, so a retry covers the same window. The watermark is the window's end, never moved backwards.
+Discovery is split where the network is: finding uploads asks YouTube with no transaction open; the job's work then returns a function that saves them, which the worker runs in the transaction that marks the job succeeded after checking the lease (WI-014's `SaveResult`), so a worker that lost its job writes nothing and a run's results never exist without its job's success. Only the failure of a last attempt is written by the work itself, under `hold_lease`. The saving upserts each video (the row lock serialises two runs finding the same video) and enqueues `process_video` with `ON CONFLICT DO NOTHING`; the unique index on `video_id` for that stage makes "never twice" a constraint, not a check. The window is computed when the run is created and stored on it, so a retry covers the same window. The watermark is the window's end, never moved backwards.
 
 The import layers change: `discovery` sits between the features that use it (`channels`) and the shared pieces it builds on (`download` for the video ID check and yt-dlp's error wording, `jobs`, `videos`), instead of an ignore per import.
 
@@ -58,7 +58,7 @@ The import layers change: `discovery` sits between the features that use it (`ch
 
 1. Work item, ADR-0011, registers.
 2. Schema: videos columns, sync history, watermark, job video and stages; test helpers.
-3. Jobs: `video_id` on enqueue, one `process_video` job per video, `hold_lease`, work per stage, `worker_main`.
+3. Jobs: `video_id` on enqueue, one `process_video` job per video, `hold_lease`, work per stage, `worker_main`. After merging WI-014, the discovery work returns a `SaveResult`.
 4. Discovery: windows, feed, history, finding and saving, with tests.
 5. Initial sync in channels, with tests; settings.
 6. Done-check.

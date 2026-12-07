@@ -70,6 +70,12 @@ mypy_path = ["src", "."]
 module = ["yt_dlp", "yt_dlp.*"]
 ignore_missing_imports = true
 
+# PyTorch, transformers and numpy are installed in the asr/ environment only
+# (spec §18.2); asr/transformers_models.py imports them when loading the models.
+[[tool.mypy.overrides]]
+module = ["numpy", "torch", "transformers"]
+ignore_missing_imports = true
+
 [tool.importlinter]
 root_package = "n2watch"
 
@@ -80,8 +86,9 @@ root_package = "n2watch"
 # call another feature's service.py, add an ignore for exactly that import.
 # Features that others build on sit in layers of their own below it (WI-015):
 # discovery, used by channels for synchronisation; below it download (the
-# video ID check and yt-dlp's error wording), jobs (the queue) and videos
-# (shared content), which discovery and the pipeline stages build on.
+# video ID check, yt-dlp's error wording, the job folder), jobs (the queue) and
+# videos (shared content, transcript storage), which discovery and the pipeline
+# stages (asr) build on.
 # worker_main lists each job stage's work, so it may import every feature.
 # transcription is pure text-and-time logic that features build on (transcript
 # storage, the transcription worker, search); its purity test keeps it free of
@@ -94,7 +101,7 @@ containers = ["n2watch"]
 layers = [
     "openapi | worker_main",
     "main | all_tables",
-    "channels | health | summaries",
+    "asr | channels | health | summaries",
     "discovery",
     "download | jobs | videos",
     "transcription",

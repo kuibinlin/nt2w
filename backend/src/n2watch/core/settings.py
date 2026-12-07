@@ -33,6 +33,9 @@ DATABASE_DRIVER = "postgresql+psycopg"
 # once may take this much of it.
 PASSWORD_HASH_MEMORY_BUDGET_KIB = 384 * 1024
 
+# A model revision is pinned to a git commit on Hugging Face, never a branch or tag.
+COMMIT_ID_PATTERN = r"^[0-9a-f]{40}$"
+
 
 class SettingsError(Exception):
     """The environment is missing a setting or holds an invalid one."""
@@ -68,6 +71,14 @@ class Settings(BaseSettings):
     """Failed sign-ins allowed for one username within the window before it is refused."""
 
     login_failure_window_minutes: int = Field(default=15, ge=1, le=1440)
+
+    self_registration: bool = False
+    """Let people ask for an account, which waits for an administrator's approval (FR-01)."""
+
+    registration_limit: int = Field(default=10, ge=1, le=1000)
+    """Requests for an account accepted within the window, from everyone together."""
+
+    registration_window_minutes: int = Field(default=60, ge=1, le=1440)
 
     channel_lookup_timeout_seconds: int = Field(default=15, ge=1, le=120)
     """How long to wait on YouTube for each step of finding a channel from its handle."""
@@ -175,6 +186,30 @@ class JobSettings(Settings):
 
     discovery_history_max_videos: int = Field(default=200, ge=10, le=5000)
     """The most videos read from one channel tab in one run; a run needing more fails, visibly."""
+
+    # The transcription stage (FR-09; ADR-0001, ADR-0008).
+    transcription_model: Literal["Qwen/Qwen3-ASR-0.6B", "Qwen/Qwen3-ASR-1.7B"] = (
+        "Qwen/Qwen3-ASR-0.6B"
+    )
+    """Qwen3-ASR's size: 0.6B until the benchmark on the deployment host (ADR-0008, OD-03)."""
+
+    transcription_model_revision: str | None = Field(default=None, pattern=COMMIT_ID_PATTERN)
+    """The commit of the model's `-hf` checkpoint; the worker loads no model without it (spec §18.4)."""
+
+    transcription_aligner_revision: str | None = Field(default=None, pattern=COMMIT_ID_PATTERN)
+    """The commit of Qwen3-ForcedAligner-0.6B's `-hf` checkpoint; required like the model's."""
+
+    transcription_device: Literal["auto", "cpu", "cuda"] = "auto"
+    """Where the models run; auto takes a CUDA GPU when PyTorch can use one, else the CPU."""
+
+    transcription_chunk_seconds: int = Field(default=60, ge=10, le=180)
+    """The longest piece of audio sent to the models at once (spec §19.3); the aligner takes at most 180."""
+
+    transcription_max_segment_seconds: int = Field(default=30, ge=5, le=300)
+    """A transcript segment longer than this is cut between words (spec §19.7, OD-17)."""
+
+    transcription_decode_timeout_seconds: int = Field(default=600, ge=10, le=2 * 60 * 60)
+    """How long FFmpeg may take to decode one video's audio for the models."""
 
     @model_validator(mode="after")
     def _abandoned_folders_must_outlast_a_job(self) -> JobSettings:

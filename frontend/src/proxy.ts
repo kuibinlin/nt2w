@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import {
   PAGE_PATH_HEADER,
+  PUBLIC_PAGES,
   SESSION_COOKIE,
   signInPathFor,
 } from "@/features/accounts/sign-in-path";
@@ -12,7 +13,8 @@ import { readServerConfig } from "@/shared/lib/config";
  * one origin and the session cookie needs no CORS (spec section 17.1).
  * /api/health reaches the API's /health.
  *
- * A page asked for without a session cookie goes to the Login page at once.
+ * A page asked for without a session cookie goes to the Login page at once,
+ * unless anyone may see it (the Login and Request an account pages).
  * This runs on every navigation, including those inside the browser, which do
  * not render the signed-in layout again; the layout then checks with the API
  * that the session is still good.
@@ -28,7 +30,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.rewrite(apiAddressFor(request.nextUrl, apiInternalUrl));
   }
   const path = `${pathname}${search}`;
-  if (pathname !== "/login" && !request.cookies.has(SESSION_COOKIE)) {
+  if (!PUBLIC_PAGES.has(pathname) && !request.cookies.has(SESSION_COOKIE)) {
     return NextResponse.redirect(new URL(signInPathFor(path), request.url));
   }
   const pageHeaders = new Headers(request.headers);

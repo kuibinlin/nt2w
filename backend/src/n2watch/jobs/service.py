@@ -9,6 +9,10 @@ lease expires.
 A worker's writes are fenced: they take effect only while its lease's fencing
 token is still the job's latest. A worker that lost its job, because its lease
 expired and the job was reclaimed, raises `LeaseLost` instead of writing.
+
+A job ends in one of three ways: it succeeds, it fails (retried after a delay
+until its attempts run out, or at once for good when the failure would recur),
+or its worker gives it back unfinished because it is stopping.
 """
 
 import random
@@ -53,6 +57,15 @@ class LeaseLost(Exception):
 
     def __init__(self, lease: Lease) -> None:
         super().__init__(f"job {lease.job_id} is no longer held by attempt {lease.attempt}")
+
+
+class PermanentJobError(Exception):
+    """Raised by work whose failure would recur on every attempt: the job fails at once, not retried.
+
+    For example an alignment that does not match the recognised text (ADR-0008):
+    trying again would repeat the same work and fail the same way. Any other
+    exception counts as transient and is retried (ADR-0005).
+    """
 
 
 async def enqueue_job(
@@ -166,7 +179,41 @@ async def fail_job(
     """
     job = await _lock_held_job(session, lease)
     description = f"{type(error).__name__}: {error}"[:LAST_ERROR_MAX_LENGTH]
-    await _end_failed_attempt(session, job, description, settings)
+    await _end_failed_attempt(
+        session, job, description, settings, permanent=isinstance(error, PermanentJobError)
+    )
+
+
+async def release_job(session: AsyncSession, lease: Lease) -> None:
+    """Give the job back unfinished, as if this attempt had not been made: its worker is stopping.
+
+    A redeploy stops workers in the middle of long jobs, and must not use up
+    their attempts (spec §19.9, AC-31). The job is queued again, due at once,
+    and its message is sent again at once.
+
+    Raises:
+        LeaseLost: the job is no longer this lease's; the transaction must not commit.
+    """
+    job = await _lock_held_job(session, lease)
+    job.status = JobStatus.QUEUED
+    job.attempts -= 1
+    job.available_at = func.now()
+    job.lease_expires_at = None
+    await _rearm_event(session, job.id, available_at=func.now())
+
+
+async def resend_job(session: AsyncSession, job_id: uuid.UUID) -> None:
+    """Send a waiting job's message again: a stopping worker received it, but will not run it.
+
+    Its message is acknowledged when the worker returns, so without this the
+    job would wait for `rearm_unanswered_events` (spec §19.9, AC-31).
+    """
+    still_waiting = select(ProcessingJob.id).where(
+        ProcessingJob.id == job_id, ProcessingJob.status.in_(WAITING_STATUSES)
+    )
+    await session.execute(
+        update(OutboxEvent).where(OutboxEvent.job_id.in_(still_waiting)).values(published_at=None)
+    )
 
 
 async def reclaim_expired_leases(session: AsyncSession, settings: JobSettings) -> int:
@@ -228,11 +275,16 @@ def retry_delay_seconds(
 
 
 async def _end_failed_attempt(
-    session: AsyncSession, job: ProcessingJob, description: str, settings: JobSettings
+    session: AsyncSession,
+    job: ProcessingJob,
+    description: str,
+    settings: JobSettings,
+    *,
+    permanent: bool = False,
 ) -> None:
     job.last_error = description
     job.lease_expires_at = None
-    if job.attempts >= settings.job_max_attempts:
+    if permanent or job.attempts >= settings.job_max_attempts:
         job.status = JobStatus.FAILED
         job.finished_at = func.now()
         return
@@ -246,10 +298,17 @@ async def _end_failed_attempt(
     retry_at = _seconds_from_now(delay_seconds)
     job.status = JobStatus.RETRY_WAIT
     job.available_at = retry_at
+    await _rearm_event(session, job.id, available_at=retry_at)
+
+
+async def _rearm_event(
+    session: AsyncSession, job_id: uuid.UUID, *, available_at: ColumnElement[datetime]
+) -> None:
+    """Make the job's outbox event due to be published again, at `available_at`."""
     await session.execute(
         update(OutboxEvent)
-        .where(OutboxEvent.job_id == job.id)
-        .values(available_at=retry_at, published_at=None)
+        .where(OutboxEvent.job_id == job_id)
+        .values(available_at=available_at, published_at=None)
     )
 
 
