@@ -97,3 +97,38 @@ def test_hashing_that_could_exceed_its_memory_budget_names_both_variables(
 
     assert "N2WATCH_PASSWORD_HASH_MEMORY_KIB" in str(refused.value)
     assert "N2WATCH_PASSWORD_HASH_CONCURRENCY" in str(refused.value)
+
+
+def test_summary_settings_default_to_a_local_server_and_no_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WI-012 C7: no model is chosen until it is measured (OD-12, ADR-0005)."""
+    monkeypatch.setenv(VARIABLE, "postgresql+psycopg://n2watch@postgres:5432/n2watch")
+
+    settings = load_settings()
+
+    assert str(settings.summary_base_url) == "http://ollama:11434/v1"
+    assert settings.summary_model is None
+    assert settings.summary_context_tokens == 8192
+    assert settings.summary_timeout_seconds == 600
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("N2WATCH_SUMMARY_BASE_URL", "ollama:11434"),
+        ("N2WATCH_SUMMARY_BASE_URL", "file:///etc/passwd"),
+        ("N2WATCH_SUMMARY_MODEL", ""),
+        ("N2WATCH_SUMMARY_CONTEXT_TOKENS", "2048"),
+        ("N2WATCH_SUMMARY_TIMEOUT_SECONDS", "0"),
+    ],
+)
+def test_invalid_summary_setting_names_the_variable(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    """WI-012 C7."""
+    monkeypatch.setenv(VARIABLE, "postgresql+psycopg://n2watch@postgres:5432/n2watch")
+    monkeypatch.setenv(variable, value)
+
+    with pytest.raises(SettingsError, match=variable):
+        load_settings()

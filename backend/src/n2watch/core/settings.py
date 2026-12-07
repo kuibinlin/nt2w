@@ -7,7 +7,7 @@ code is given a Settings object.
 
 from typing import Literal
 
-from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
+from pydantic import Field, HttpUrl, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
@@ -57,6 +57,18 @@ class Settings(BaseSettings):
     """Failed sign-ins allowed for one username within the window before it is refused."""
 
     login_failure_window_minutes: int = Field(default=15, ge=1, le=1440)
+
+    # The summary model (FR-11, ADR-0005): a local Ollama through its
+    # OpenAI-compatible API. No model is chosen until it is measured (OD-12).
+    summary_base_url: HttpUrl = HttpUrl("http://ollama:11434/v1")
+    summary_model: str | None = Field(default=None, min_length=1)
+    """The model's name on the server, quantisation included (an Ollama tag). Summaries wait until it is set."""
+
+    summary_context_tokens: int = Field(default=8192, ge=4096, le=1_048_576)
+    """The context the server gives the model; prompts are sized to fit it."""
+
+    summary_timeout_seconds: int = Field(default=600, ge=10, le=7200)
+    """How long one reply from the model may take."""
 
     @field_validator("database_url")
     @classmethod
