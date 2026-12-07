@@ -394,7 +394,7 @@ for (const colourScheme of ["light", "dark"] as const) {
         .getByRole("heading", { name: "Recent checks" })
         .evaluate((heading) => heading.scrollIntoView());
       await capture(page, `${prefix}-checks`);
-      await recent.getByText("Show the 3 channels").first().click();
+      await recent.getByText("Each of the 3 channels").first().click();
       await recent
         .getByText("Morning Markets", { exact: true })
         .first()

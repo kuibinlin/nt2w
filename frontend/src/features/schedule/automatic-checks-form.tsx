@@ -87,25 +87,22 @@ function formOf(schedule: Schedule): ScheduleForm {
  * When the user's channels are checked: set times each day, or every so
  * often, and whether at all. Switching automatic checks off keeps the times
  * (design brief, principle 6). The API checks every value; its refusal is
- * shown where it applies.
+ * shown where it applies. Until a change is saved, the form says so, rather
+ * than an earlier "saved" that no longer describes it.
  */
-export function AutomaticChecksForm({
-  schedule,
-  onSaved,
-}: {
-  schedule: Schedule;
-  onSaved: (schedule: Schedule) => void;
-}) {
+export function AutomaticChecksForm({ schedule }: { schedule: Schedule }) {
   const queryClient = useQueryClient();
   const save = useMutation({ mutationFn: saveSchedule });
   const [failure, setFailure] = useState<string | null>(null);
+  const [savedMessage, setSavedMessage] = useState("");
   const {
     register,
     control,
     handleSubmit,
     reset,
     setError,
-    formState: { errors, isSubmitting },
+    setFocus,
+    formState: { errors, isDirty, isSubmitting },
   } = useForm<ScheduleForm>({
     resolver: zodResolver(scheduleSchema),
     defaultValues: formOf(schedule),
@@ -124,6 +121,13 @@ export function AutomaticChecksForm({
     intervals.sort((first, second) => first - second);
   }
 
+  // Focus goes where the removed field was, so that it is not lost (UX-011).
+  function removeTime(index: number) {
+    times.remove(index);
+    const next = Math.min(index, times.fields.length - 2);
+    requestAnimationFrame(() => setFocus(`times.${next}.value`));
+  }
+
   async function submit(values: ScheduleForm) {
     setFailure(null);
     try {
@@ -136,7 +140,7 @@ export function AutomaticChecksForm({
       });
       reset(formOf(saved));
       queryClient.setQueryData(scheduleKey, saved);
-      onSaved(saved);
+      setSavedMessage(`Schedule saved. ${nextCheckSentence(saved)}`);
     } catch (error) {
       if (error instanceof ApiError && error.status === 422) {
         const intervalProblem = fieldError(error.problem, "interval_minutes");
@@ -171,7 +175,7 @@ export function AutomaticChecksForm({
       >
         <legend className="text-sm font-medium">When</legend>
         <p id="schedule-zone" className="text-sm text-muted-foreground">
-          Times are in your time zone, {schedule.timezone}.
+          Times are in N2Watch&rsquo;s time zone, {schedule.timezone}.
         </p>
         <div className="grid gap-2 sm:grid-cols-2">
           {(
@@ -226,7 +230,7 @@ export function AutomaticChecksForm({
                           size="icon"
                           className="size-11"
                           aria-label={`Remove check time ${index + 1}`}
-                          onClick={() => times.remove(index)}
+                          onClick={() => removeTime(index)}
                         >
                           <XIcon aria-hidden="true" />
                         </Button>
@@ -249,6 +253,7 @@ export function AutomaticChecksForm({
                 type="button"
                 variant="outline"
                 className="h-11 md:h-9"
+                // The new field takes the focus (react-hook-form's default).
                 onClick={() => times.append({ value: "" })}
               >
                 Add a time
@@ -291,6 +296,10 @@ export function AutomaticChecksForm({
         {isSubmitting && <Spinner aria-hidden="true" />}
         {isSubmitting ? "Saving…" : "Save schedule"}
       </Button>
+      {/* Always present, even empty, so that screen readers notice what is put in it. */}
+      <p role="status" className="text-sm font-medium empty:hidden">
+        {isDirty ? "Not saved yet." : savedMessage}
+      </p>
       {failure && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{failure}</AlertDescription>

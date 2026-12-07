@@ -35,7 +35,7 @@ On the Schedule page a user sees when their channels are checked (08:00, 12:00 a
 
 | Criterion | Statement | Test level | What the test does |
 |---|---|---|---|
-| AC-04 | A manual sync of a historical local date discovers only that date's eligible uploads, and asks yt-dlp when the feed does not reach back | integration | `test_manual_sync.py`: a request for 5 Dec SGT; the run's window is 4 Dec 16:00Z to 5 Dec 16:00Z; a feed that stops short; only the uploads of that date are saved |
+| AC-04 | A manual sync of a historical local date discovers only that date's eligible uploads, and asks yt-dlp when the feed does not reach back | integration | `test_sync_requests.py`: a past date becomes its local day in UTC; a feed that stops short; only the uploads of that date are saved; `test_windows.py` for the boundaries |
 | AC-05 | After missed scheduled checks, one catch-up run per subscription discovers the missed uploads from the watermark, and no video already queued or processed is queued again | integration | `test_scheduler.py`: schedule overdue by days, watermark five days back; one tick; window from the watermark; a known processed video is not re-queued; a second tick adds nothing while the run is pending |
 | C1 | One tick at a time: two schedulers ticking at once write one set of runs and advance each schedule once | integration (written first) | Two sessions tick concurrently; one holds the advisory lock, the other writes nothing |
 | C2 | Next check: the next listed local time after now, in the user's zone; a time skipped by a clock change runs when the clock passes it, a repeated one once; an interval counts from now; missed checks coalesce into one | unit | `test_check_times.py` with Europe/London and Asia/Singapore |

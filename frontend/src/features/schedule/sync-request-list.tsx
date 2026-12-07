@@ -2,6 +2,7 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { HistoryIcon } from "lucide-react";
+import Link from "next/link";
 
 import {
   fetchSyncRequestPage,
@@ -61,7 +62,11 @@ export function SyncRequestList({ timezone }: { timezone: string }) {
         icon={<HistoryIcon />}
         title="No checks yet"
         description="When you follow a channel, its first sync appears here, then each scheduled check and each check you ask for."
-        action={null}
+        action={
+          <Button asChild variant="outline" size="lg">
+            <Link href="/channels">Go to Channels</Link>
+          </Button>
+        }
       />
     );
   }

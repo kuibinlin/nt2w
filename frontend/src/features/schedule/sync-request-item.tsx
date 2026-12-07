@@ -10,6 +10,7 @@ import {
 import {
   formatDate,
   formatMoment,
+  isUnfinished,
   type Progress,
   type SyncRequest,
   type SyncRun,
@@ -71,28 +72,65 @@ function plural(count: number, word: string) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-/** How it went, in a sentence; never a progress that was not measured. */
-function outcome(request: SyncRequest) {
+/** A channel's name as YouTube gives it: any language. */
+function ChannelName({ run }: { run: SyncRun }) {
+  return <span lang="">{channelName(run)}</span>;
+}
+
+/**
+ * How it went, in a sentence, naming the channel when there is one; never a
+ * progress that was not measured, nor a cause the API did not give.
+ */
+function outcome(request: SyncRequest): ReactNode {
   const runs = request.runs;
-  const finished = runs.filter(
-    (run) => run.status !== "pending" && run.status !== "running",
-  ).length;
+  const finished = runs.filter((run) => !isUnfinished(run.status)).length;
   const failed = runs.filter((run) => run.status === "failed").length;
-  const found = runs.reduce((sum, run) => sum + (run.discovered_count ?? 0), 0);
+  const found = plural(
+    runs.reduce((sum, run) => sum + (run.discovered_count ?? 0), 0),
+    "video",
+  );
+  const tryAgain =
+    request.trigger === "manual"
+      ? "Ask for this check again later."
+      : "The next check tries again.";
+  const [onlyRun] = runs;
+  if (runs.length === 1 && onlyRun) {
+    const name = <ChannelName run={onlyRun} />;
+    switch (request.status) {
+      case "pending":
+        return <>Waiting to check {name}. You can leave this page.</>;
+      case "running":
+        return <>Checking {name}. You can leave this page.</>;
+      case "succeeded":
+        return (
+          <>
+            {name} checked, {found} found.
+          </>
+        );
+      case "failed":
+        return (
+          <>
+            {name} could not be checked. {tryAgain}
+          </>
+        );
+      case "cancelled":
+        return (
+          <>Cancelled: {name} was paused or removed before it was checked.</>
+        );
+    }
+  }
   const channels = plural(runs.length, "channel");
   switch (request.status) {
     case "pending":
-      return `Waiting to start: ${channels}. You can leave this page.`;
+      return `Waiting to check ${channels}. You can leave this page.`;
     case "running":
       return `${finished} of ${channels} checked so far. You can leave this page.`;
     case "succeeded":
-      return `${channels} checked, ${plural(found, "video")} found.`;
+      return `${channels} checked, ${found} found.`;
     case "failed":
-      return request.trigger === "manual"
-        ? `${failed} of ${channels} could not be checked: YouTube did not answer. Ask again later.`
-        : `${failed} of ${channels} could not be checked: YouTube did not answer. The next check tries again.`;
+      return `${failed} of ${channels} could not be checked; the others found ${found}. ${tryAgain}`;
     case "cancelled":
-      return "Cancelled: the channel was paused or removed before it was checked.";
+      return "Cancelled: the channels were paused or removed before they were checked.";
   }
 }
 
@@ -143,7 +181,11 @@ export function SyncRequestItem({
       {firstShortened && (
         <p className="mt-1 text-sm text-muted-foreground">
           N2Watch was away for a long time:{" "}
-          {plural(shortened.length, "channel")}{" "}
+          {shortened.length === 1 ? (
+            <ChannelName run={firstShortened} />
+          ) : (
+            plural(shortened.length, "channel")
+          )}{" "}
           {shortened.length === 1 ? "was" : "were"} checked only from{" "}
           {formatMoment(firstShortened.window_start, timezone)}. Ask for a check
           of earlier dates to fill the gap.
@@ -151,14 +193,15 @@ export function SyncRequestItem({
       )}
       {request.runs.length > 1 && (
         <details className="mt-2 text-sm">
-          <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium md:min-h-9">
-            Show the {plural(request.runs.length, "channel")}
+          {/* Kept a list item, so that its triangle shows whether it is open. */}
+          <summary className="cursor-pointer py-3 font-medium text-primary underline-offset-4 hover:underline md:py-2">
+            Each of the {plural(request.runs.length, "channel")}
           </summary>
           <ul className="mt-1 space-y-1">
             {request.runs.map((run) => (
               <li
                 key={run.channel.youtube_channel_id}
-                className="flex flex-wrap justify-between gap-x-4"
+                className="flex flex-wrap gap-x-4"
               >
                 <span lang="" className="min-w-0 [overflow-wrap:anywhere]">
                   {channelName(run)}

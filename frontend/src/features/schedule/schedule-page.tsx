@@ -34,7 +34,6 @@ function requestedSentence(request: AcceptedSyncRequest) {
  */
 export function SchedulePage() {
   const schedule = useQuery({ queryKey: scheduleKey, queryFn: fetchSchedule });
-  const [savedMessage, setSavedMessage] = useState("");
   const [requestedMessage, setRequestedMessage] = useState("");
 
   if (schedule.isPending) {
@@ -67,17 +66,8 @@ export function SchedulePage() {
             " These are the standard times until you save your own."}
         </p>
         <div className="mt-4">
-          <AutomaticChecksForm
-            schedule={schedule.data}
-            onSaved={(saved) =>
-              setSavedMessage(`Schedule saved. ${nextCheckSentence(saved)}`)
-            }
-          />
+          <AutomaticChecksForm schedule={schedule.data} />
         </div>
-        {/* Always present, even empty, so that screen readers notice what is put in it. */}
-        <p role="status" className="mt-3 text-sm font-medium empty:mt-0">
-          {savedMessage}
-        </p>
       </section>
 
       <section aria-labelledby="check-heading">

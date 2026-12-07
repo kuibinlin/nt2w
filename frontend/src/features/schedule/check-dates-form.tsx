@@ -189,6 +189,7 @@ export function CheckDatesForm({
         <select
           id="check-channel"
           className="block h-11 w-full max-w-md rounded-md border bg-background px-3 text-base"
+          aria-describedby="check-channel-hint"
           {...register("channel")}
         >
           <option value={ALL_CHANNELS}>All the channels you follow</option>
@@ -198,6 +199,10 @@ export function CheckDatesForm({
             </option>
           ))}
         </select>
+        <p id="check-channel-hint" className="text-sm text-muted-foreground">
+          Paused channels are left out; resume one on the Channels page to check
+          it.
+        </p>
         {channels.isError && (
           <p className="text-sm text-muted-foreground">
             Your channels could not be listed; you can still check all of them.

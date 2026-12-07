@@ -146,6 +146,14 @@ function sentBodies(method: string) {
     .map(([, init]) => JSON.parse(init?.body as string) as unknown);
 }
 
+/** The paragraph whose whole text matches: outcomes hold channel names in their own spans. */
+function paragraph(text: RegExp) {
+  return screen.getByText(
+    (_, element) =>
+      element?.tagName === "P" && text.test(element.textContent ?? ""),
+  );
+}
+
 function statusTexts() {
   return screen.getAllByRole("status").map((status) => status.textContent);
 }
@@ -191,12 +199,32 @@ describe("the schedule", () => {
       ),
     ).toBeTruthy();
     expect(
-      screen.getByText("Times are in your time zone, Asia/Singapore."),
+      screen.getByText("Times are in N2Watch’s time zone, Asia/Singapore."),
     ).toBeTruthy();
     const times = within(screen.getByRole("list", { name: "Check times" }))
       .getAllByLabelText(/Check time/)
       .map((input) => (input as HTMLInputElement).value);
     expect(times).toEqual(["08:00", "12:00", "20:00"]);
+  });
+
+  it("keeps the focus where a removed time was, and says a change is not saved yet", async () => {
+    serve(DEFAULT_SCHEDULE, []);
+    renderPage();
+    await screen.findByLabelText("Check time 1");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove check time 2" }),
+    );
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByLabelText("Check time 2"),
+      ),
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("Check time 2").value).toBe(
+      "20:00",
+    );
+    expect(statusTexts()).toContain("Not saved yet.");
   });
 
   it("saves changed times and says when the next check is", async () => {
@@ -311,9 +339,9 @@ describe("checking a date", () => {
     const [asked] = sentBodies("POST") as [Record<string, unknown>];
     expect(asked.from_date).toBe(asked.to_date);
     expect(asked.subscription_id).toBeNull();
-    expect(
-      await screen.findByText(/Waiting to start: 1 channel\./),
-    ).toBeTruthy();
+    await waitFor(() =>
+      expect(paragraph(/Waiting to check Example Channel\./)).toBeTruthy(),
+    );
   });
 
   it("asks for a range for one channel, and shows a refused date under its field", async () => {
@@ -439,23 +467,29 @@ describe("recent checks", () => {
     ]);
     renderPage();
 
+    await screen.findByText("Check of 3 Dec 2026 to 5 Dec 2026");
     expect(
-      await screen.findByText(
-        /Waiting to start: 1 channel\. You can leave this page\./,
-      ),
+      paragraph(/Waiting to check Example Channel\. You can leave this page\./),
     ).toBeTruthy();
     expect(screen.getByText(/1 of 2 channels checked so far\./)).toBeTruthy();
     expect(screen.getByText("Check of 3 Dec 2026 to 5 Dec 2026")).toBeTruthy();
     expect(
-      screen.getByText(/1 channel checked, 2 videos found\./),
+      paragraph(/· Example Channel checked, 2 videos found\.$/),
     ).toBeTruthy();
     expect(
-      screen.getByText(
-        /1 of 2 channels could not be checked: YouTube did not answer\. The next check tries again\./,
+      paragraph(
+        /1 of 2 channels could not be checked; the others found 2 videos\. The next check tries again\.$/,
       ),
     ).toBeTruthy();
     expect(
-      screen.getByText(/checked only from .* Ask for a check of earlier dates/),
+      paragraph(
+        /^N2Watch was away for a long time: Another was checked only from .* Ask for a check of earlier dates/,
+      ),
+    ).toBeTruthy();
+    expect(
+      paragraph(
+        /Cancelled: A channel with a very long name that goes on and on and on was paused or removed/,
+      ),
     ).toBeTruthy();
     expect(
       screen.getByText(
