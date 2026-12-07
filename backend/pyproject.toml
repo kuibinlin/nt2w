@@ -70,7 +70,7 @@ containers = ["n2watch"]
 layers = [
     "openapi | all_tables",
     "main",
-    "health",
+    "health | transcription",
     "accounts",
     "core",
 ]
