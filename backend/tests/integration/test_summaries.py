@@ -31,6 +31,7 @@ from n2watch.summaries.service import (
 from n2watch.summaries.summarising import SummaryImpossible, configuration_key
 from n2watch.summaries.tables import Summary
 from n2watch.videos.tables import Video
+from tests.integration.conftest import add_discovered_video
 
 # Two videos every test database holds (see with_database).
 VIDEO_ID = uuid.uuid4()
@@ -69,13 +70,8 @@ def with_database(database_url: str, work: Callable[[AsyncEngine], Awaitable[Any
         engine = create_database_engine(Settings(database_url=SecretStr(database_url)))
         try:
             async with engine.begin() as connection:
-                await connection.execute(
-                    insert(Video),
-                    [
-                        {"id": VIDEO_ID, "youtube_video_id": "AAAAAAAAAAA"},
-                        {"id": OTHER_VIDEO_ID, "youtube_video_id": "BBBBBBBBBBB"},
-                    ],
-                )
+                await add_discovered_video(connection, "AAAAAAAAAAA", VIDEO_ID)
+                await add_discovered_video(connection, "BBBBBBBBBBB", OTHER_VIDEO_ID)
             return await work(engine)
         finally:
             await engine.dispose()

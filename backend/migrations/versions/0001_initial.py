@@ -86,6 +86,7 @@ def upgrade() -> None:
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
         sa.Column("initial_sync_completed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("last_successful_discovery_at", sa.DateTime(timezone=True), nullable=True),
         sa.UniqueConstraint("user_id", "channel_id"),
     )
 
@@ -112,7 +113,9 @@ def upgrade() -> None:
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
-        sa.CheckConstraint("stage IN ('noop')", name="ck_processing_jobs_stage"),
+        sa.CheckConstraint(
+            "stage IN ('noop', 'discovery', 'process_video')", name="ck_processing_jobs_stage"
+        ),
         sa.CheckConstraint(
             "status IN ('queued', 'running', 'retry_wait', 'succeeded', 'failed')",
             name="ck_processing_jobs_status",
@@ -160,11 +163,18 @@ def upgrade() -> None:
         postgresql_where=sa.text("published_at IS NULL"),
     )
 
-    # videos and their transcripts (WI-013); discovery adds the rest of the videos columns
+    # videos and their transcripts (WI-013), with what discovery learns about them (WI-015)
     op.create_table(
         "videos",
         sa.Column("id", sa.Uuid(), primary_key=True),
         sa.Column("youtube_video_id", sa.String(), nullable=False, unique=True),
+        sa.Column("channel_id", sa.Uuid(), sa.ForeignKey("channels.id"), nullable=False),
+        sa.Column("title", sa.String(), nullable=True),
+        sa.Column("youtube_url", sa.String(), nullable=False),
+        sa.Column("published_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("publication_date", sa.Date(), nullable=False),
+        sa.Column("publication_precision", sa.String(16), nullable=False),
+        sa.Column("duration_seconds", sa.Integer(), nullable=True),
         sa.Column("language", sa.String(), nullable=True),
         sa.Column("full_transcript", sa.String(), nullable=True),
         sa.Column("transcript_status", sa.String(16), nullable=False),
@@ -181,10 +191,38 @@ def upgrade() -> None:
             "transcript_status IN ('pending', 'complete')", name="transcript_status"
         ),
         sa.CheckConstraint(
+            "publication_precision IN ('exact', 'date')", name="publication_precision"
+        ),
+        sa.CheckConstraint(
+            "(publication_precision = 'exact') = (published_at IS NOT NULL)",
+            name="published_at_only_when_exact",
+        ),
+        sa.CheckConstraint("duration_seconds >= 0", name="duration_not_negative"),
+        sa.CheckConstraint(
             "transcript_status <> 'complete' OR (full_transcript IS NOT NULL "
             "AND asr_model IS NOT NULL AND aligner_model IS NOT NULL)",
             name="complete_transcript_recorded",
         ),
+    )
+    op.create_index("ix_videos_channel_id", "videos", ["channel_id"])
+    # A pipeline job names its video (WI-015); there is one processing job per video, ever (FR-08).
+    op.add_column(
+        "processing_jobs",
+        sa.Column(
+            "video_id",
+            sa.Uuid(),
+            sa.ForeignKey(
+                "videos.id", name="fk_processing_jobs_video_id_videos", ondelete="CASCADE"
+            ),
+            nullable=True,
+        ),
+    )
+    op.create_index(
+        "uq_processing_jobs_process_video_once",
+        "processing_jobs",
+        ["video_id"],
+        unique=True,
+        postgresql_where=sa.text("stage = 'process_video'"),
     )
     op.create_table(
         "transcript_segments",
@@ -221,10 +259,48 @@ def upgrade() -> None:
         sa.CheckConstraint("summary_text <> ''", name="summary_text_not_empty"),
     )
 
+    # sync history (WI-015)
+    op.create_table(
+        "sync_history",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column(
+            "user_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column("channel_id", sa.Uuid(), sa.ForeignKey("channels.id"), nullable=False),
+        sa.Column(
+            "subscription_id",
+            sa.Uuid(),
+            sa.ForeignKey("subscriptions.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+        sa.Column(
+            "job_id", sa.Uuid(), sa.ForeignKey("processing_jobs.id"), nullable=False, unique=True
+        ),
+        sa.Column("trigger_type", sa.String(16), nullable=False),
+        sa.Column("window_start", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("window_end", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("status", sa.String(16), nullable=False),
+        sa.Column(
+            "started_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("discovered_count", sa.Integer(), nullable=True),
+        sa.Column("last_error", sa.String(), nullable=True),
+        sa.CheckConstraint("trigger_type IN ('initial')", name="sync_trigger"),
+        sa.CheckConstraint(
+            "status IN ('pending', 'succeeded', 'failed', 'cancelled')", name="sync_status"
+        ),
+        sa.CheckConstraint("window_start < window_end", name="window_not_empty"),
+    )
+    op.create_index("ix_sync_history_subscription_id", "sync_history", ["subscription_id"])
+
 
 def downgrade() -> None:
+    op.drop_table("sync_history")
     op.drop_table("summaries")
     op.drop_table("transcript_segments")
+    op.drop_index("uq_processing_jobs_process_video_once", "processing_jobs")
+    op.drop_column("processing_jobs", "video_id")
     op.drop_table("videos")
     op.drop_table("subscriptions")
     op.drop_table("channels")

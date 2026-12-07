@@ -12,7 +12,15 @@ from n2watch.core.database import Base
 
 class JobStage(StrEnum):
     NOOP = "noop"
-    """Does nothing: proves the queue (WI-008). The pipeline stages join it in M3."""
+    """Does nothing: proves the queue (WI-008)."""
+    DISCOVERY = "discovery"
+    """Finds a channel's uploads for one sync run (WI-015)."""
+    PROCESS_VIDEO = "process_video"
+    """Turns one discovered video into a transcript and summary; its `video_id` says which.
+
+    Queued by discovery (WI-015); the work is the transcription worker's
+    (WI-014, M3 slice 7). Until a worker runs this stage, its jobs stay queued.
+    """
 
 
 class JobStatus(StrEnum):
@@ -43,6 +51,8 @@ class ProcessingJob(Base):
     job_key: Mapped[str] = mapped_column(Text)
     """What the job is for; only one job per key may be active (queued, running or waiting)."""
     stage: Mapped[str] = mapped_column(Text)
+    video_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("videos.id", ondelete="CASCADE"))
+    """The video a pipeline stage works on; empty for jobs that are not about one video."""
     status: Mapped[str] = mapped_column(Text, default=JobStatus.QUEUED)
     attempts: Mapped[int] = mapped_column(default=0)
     """Claims so far; a lease that expired counts as one."""
@@ -67,6 +77,14 @@ class ProcessingJob(Base):
             "job_key",
             unique=True,
             postgresql_where=ACTIVE_JOB_CONDITION,
+        ),
+        # One processing job per video, ever (FR-08): finding the video again,
+        # after its job finished or failed for good, does not queue it again.
+        Index(
+            "uq_processing_jobs_process_video_once",
+            "video_id",
+            unique=True,
+            postgresql_where=text("stage = 'process_video'"),
         ),
         # The dispatcher looks for running jobs whose lease has expired.
         Index(

@@ -12,7 +12,7 @@ from datetime import datetime
 
 import psycopg
 import pytest
-from sqlalchemy import create_engine, event, insert, select, text
+from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
@@ -27,6 +27,7 @@ from n2watch.videos.transcripts import (
     read_transcript,
     store_transcript,
 )
+from tests.integration.conftest import add_discovered_video
 
 TOKEN_MS = 300  # length of each token in the test data
 LOCK_WAIT_TIMEOUT_SECONDS = 10
@@ -109,12 +110,9 @@ def run[T](database_url: str, scenario: Callable[[AsyncEngine], Awaitable[T]]) -
 
 
 async def add_video(engine: AsyncEngine) -> uuid.UUID:
-    """A discovered video with no transcript yet (discovery builds these in M2 slice 3)."""
-    async with AsyncSession(engine) as session, session.begin():
-        inserted = await session.execute(
-            insert(Video).values(youtube_video_id="AAAAAAAAAAA").returning(Video.id)
-        )
-        return inserted.scalar_one()
+    """A discovered video with no transcript yet."""
+    async with engine.begin() as connection:
+        return await add_discovered_video(connection, "AAAAAAAAAAA")
 
 
 async def store(engine: AsyncEngine, video_id: uuid.UUID, stored: Transcript) -> None:
