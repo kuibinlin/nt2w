@@ -1,12 +1,16 @@
-# ADR-0008: An alignment failure fails the transcription at once; no text-only transcript is kept
+# ADR-0008: An alignment failure fails the transcription at once, with no text-only transcript; Qwen3-ASR's size is a setting, 0.6B by default
 
 - **Status:** Accepted under delegation, 2026-12-08 — owner to confirm
 - **Date:** 2026-12-08
 - **Decided by:** owner (delegated to the agent's judgement in the WI-014 session)
-- **Closes:** OD-14
-- **Spec sections affected:** FR-09 (last bullet: "Final degraded-mode policy TBD"), §13 AC-23, §17.5, §19.5, §19.11
+- **Closes:** OD-14; OD-03 for the default only (the benchmark FR-09 asks for is still to run, M3 slice 7, on the OD-01 host)
+- **Spec sections affected:** FR-09, §13 AC-23, §16, §17.5, §19.5, §19.10, §19.11
 
-## Context
+Two decisions the transcription worker (WI-014) needs, recorded together. Part 1 is the alignment failure; part 2 the model size.
+
+## Part 1: alignment failure (OD-14)
+
+### Context
 
 FR-09 asks that when timestamp alignment fails, the failure is recorded and either retried or shown as a clearly marked text-only result, and never turned into a misleading playback link. AC-23 accepts "visible failure or explicitly marked degraded result". Section 17.5 adds that alignment "retries separately where input text/audio remains available". Dongle fails the video and discards the recognised text (§19.11).
 
@@ -14,7 +18,7 @@ Alignment fails in three ways (§19.5, §19.6, WI-005): the aligner refuses the 
 
 No real English or mixed-language audio has been aligned yet (OD-17, M3 slice 7), so how often alignment fails is not known.
 
-## Options considered
+### Options considered
 
 | Option | For | Against |
 |---|---|---|
@@ -23,18 +27,45 @@ No real English or mixed-language audio has been aligned yet (OD-17, M3 slice 7)
 | Keep a text-only transcript marked degraded | The text can be read and summarised | Needs a status, a marked display, search without playback links, and a summary that may be built on unaligned text, across M3 to M5; the spec calls the policy TBD and a later choice can add it without undoing this one |
 | Keep each chunk's text and retry alignment alone | Fixes transient aligner faults without repeating recognition | No transient alignment fault is known; a per-chunk text store is machinery for a need not seen yet |
 
-## Decision
+### Decision
 
 - Any alignment failure of a chunk (the aligner refuses the language or the text, the recogniser names no language for speech, speech gets no tokens, or the tokens do not match the text) fails the whole transcription with `AlignmentFailed`. Nothing of the transcript is saved: no segments, no text.
 - The transcription stage reports it to the queue as a permanent failure: the job ends `failed` after this attempt, without retries, and `last_error` records the reason. The message gives positions and the model's language name, never transcript text (§17.8).
 - Any other error during transcription stays transient and is retried under ADR-0005.
 
-## Consequences
+### Consequences
 
 - A video whose alignment fails has no transcript and so no summary or search results, until an administrator retries it (M6 slice 2) after a fix, such as a new model revision or a corrected rule.
 - The queue gains a general permanent-failure class (`PermanentJobError`), which the download stage's permanent refusals (WI-011) can use too.
 - A degraded text-only result, or retrying alignment without recognition, can be added later by a new ADR without changing what is stored now.
 
-## How we will know it was wrong
+### How we will know it was wrong
 
 On real audio in M3 slice 7 or in operation, alignment fails for more than an occasional video, or fails for reasons that a second attempt fixes. Then keep the recognised text, retry alignment alone, or show a marked text-only transcript.
+
+## Part 2: the size of Qwen3-ASR (OD-03, default only)
+
+### Context
+
+FR-09 and §17.5 ask that Qwen3-ASR 0.6B and 1.7B be evaluated against the hardware; §16 says to benchmark on the actual deployment before committing to throughput. The host is not chosen (OD-01) and no CUDA image exists (OD-18), so the benchmark cannot be run yet. The transcription worker (WI-014) still needs a default. Dongle's measurements (§19.10, single observations on Mandarin, not benchmarks): 0.6B with the aligner on 6 CPU cores ran at about 1.7x real time and peaked at about 10 GB; 1.7B was slower and peaked at about 15 GB; on one test 0.6B's text matched 1.7B's 99.9%. No English figures exist.
+
+### Options considered
+
+| Option | For | Against |
+|---|---|---|
+| A setting, default 0.6B (chosen) | Fits more machines (about 5 GB less at peak on CPU) and runs faster; the only accuracy evidence shows little difference in Mandarin; changing size is one variable | May be less accurate in English or noisy audio, which is not measured |
+| A setting, default 1.7B | Upstream's larger model; Dongle's MLX default | About 15 GB on CPU, slower; an unknown host may not hold it with Ollama beside it |
+| No default: the operator must choose | Forces the decision onto measured evidence | The stack cannot run without reading a benchmark that does not exist yet |
+
+### Decision
+
+`N2WATCH_TRANSCRIPTION_MODEL` is `Qwen/Qwen3-ASR-0.6B` (default) or `Qwen/Qwen3-ASR-1.7B`, together with `N2WATCH_TRANSCRIPTION_MODEL_REVISION`, the commit of that model's `-hf` checkpoint. The aligner is `Qwen/Qwen3-ForcedAligner-0.6B`, the only one, with `N2WATCH_TRANSCRIPTION_ALIGNER_REVISION`. The worker refuses to load a model whose revision is not set: the revisions are looked up when the weights are first downloaded (M3 slice 7), never guessed. Each transcript records the model names with their revisions (§18.4, §19.11).
+
+### Consequences
+
+- A deployment that wants 1.7B sets one variable; transcripts made before keep their recorded model.
+- The benchmark of both sizes in English and Mandarin remains a release task (M3 slice 7, M6), on the host OD-01 chooses.
+
+### How we will know it was wrong
+
+The M3 slice 7 evaluation shows 0.6B clearly worse than 1.7B in English or Mandarin on representative videos, or the chosen host has the memory and speed to run 1.7B within the throughput target.

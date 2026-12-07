@@ -4,7 +4,7 @@
 - **Milestone:** M3 (slice 4)
 - **Requirements:** FR-07, FR-08, FR-09
 - **Spec sections:** §5, §6, §12 (Maintainability: one seam per speech backend), §13, §16, §17.3, §17.5, §18.2, §18.4, §19.3 to §19.6, §19.9 to §19.13
-- **Depends on:** WI-005, WI-007 (pure pipeline), WI-008 (queue), WI-013 (transcript storage, its `Transcript` type) · decisions OD-02 (ADR-0001), OD-17 (Confirmed); OD-14 and OD-03 decided here under the owner's delegation (ADR-0008, ADR-0009); OD-01 and OD-18 stay Open (no host chosen, no CUDA image)
+- **Depends on:** WI-005, WI-007 (pure pipeline), WI-008 (queue), WI-013 (transcript storage, its `Transcript` type) · decisions OD-02 (ADR-0001), OD-17 (Confirmed); OD-14 and OD-03 decided here under the owner's delegation (ADR-0008); OD-01 and OD-18 stay Open (no host chosen, no CUDA image)
 
 ## Outcome
 
@@ -25,7 +25,7 @@ The transcription stage exists and can be run by a worker: given a job whose inp
   - the worker's concurrency limit holds across receiver restarts, and shutdown waits for every job the process runs, not only the current receiver's.
 - `JobStage.TRANSCRIPTION`, settings (model size, revisions, device, chunk length, maximum segment length, decode timeout) in `.env.example`.
 - The `asr/` environment of spec §18.2: `pyproject.toml` with exact pins checked on PyPI, the backend as a path dependency, PyTorch's CPU index on Linux. Not installed.
-- ADR-0008 (OD-14, alignment failure) and ADR-0009 (OD-03, default model size).
+- ADR-0008 (OD-14, alignment failure; OD-03, default model size).
 
 ## Out of scope
 
@@ -75,7 +75,7 @@ Ported from Dongle at commit `677bf600c384a80807bd0f58f6280b08ff56d186`: `pipeli
 - A lost lease stops the inference at the next chunk, and the save is fenced (Dongle kept inferring and saved without a lease check).
 - The model revision is pinned and recorded with the name; the truncation flag is stored (§19.11).
 - FFmpeg reads local files only and has a timeout; its error carries the last line of its message but not the path.
-- Default model 0.6B (ADR-0009), where Dongle's settings said 1.7B and its Compose file 0.6B.
+- Default model 0.6B (ADR-0008), where Dongle's settings said 1.7B and its Compose file 0.6B.
 
 ## Steps
 
