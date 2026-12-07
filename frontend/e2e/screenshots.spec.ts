@@ -81,6 +81,104 @@ const sampleDestinations = [
   ),
 ];
 
+// Made-up checks in every state the Schedule page shows: each status, a
+// pending run whose job failed (shown as failed), a shortened window, and a
+// long name and a Chinese one.
+function sampleRun(
+  name: string | null,
+  status: string,
+  discoveredCount: number | null = null,
+  windowShortened = false,
+) {
+  const youtubeChannelId = `UC${(name ?? "unnamed").length.toString().padEnd(22, "0")}`;
+  return {
+    channel: {
+      youtube_channel_id: youtubeChannelId,
+      name,
+      youtube_url: `https://www.youtube.com/channel/${youtubeChannelId}`,
+    },
+    status,
+    window_start: windowShortened
+      ? "2026-11-07T20:00:00Z"
+      : "2026-12-07T12:00:00Z",
+    window_end: "2026-12-08T08:00:00Z",
+    window_shortened: windowShortened,
+    discovered_count: discoveredCount,
+    completed_at: status === "succeeded" ? "2026-12-08T08:01:00Z" : null,
+  };
+}
+
+function sampleCheck(
+  id: string,
+  trigger: "initial" | "scheduled" | "manual",
+  status: string,
+  createdAt: string,
+  runs: ReturnType<typeof sampleRun>[],
+  dates: [string, string] | null = null,
+) {
+  return {
+    id: `00000000-0000-4000-8000-${id.padStart(12, "0")}`,
+    trigger,
+    status,
+    created_at: createdAt,
+    from_date: dates?.[0] ?? null,
+    to_date: dates?.[1] ?? null,
+    runs,
+  };
+}
+
+const sampleChecks = [
+  sampleCheck(
+    "1",
+    "manual",
+    "running",
+    "2026-12-08T09:30:00Z",
+    [
+      sampleRun("AI Technology Weekly", "succeeded", 2),
+      sampleRun("科技新闻频道", "running"),
+      sampleRun("Morning Markets", "pending"),
+    ],
+    ["2026-11-20", "2026-11-26"],
+  ),
+  sampleCheck(
+    "2",
+    "manual",
+    "pending",
+    "2026-12-08T09:29:00Z",
+    [sampleRun("Morning Markets", "pending")],
+    ["2026-12-07", "2026-12-07"],
+  ),
+  sampleCheck("3", "scheduled", "succeeded", "2026-12-08T08:00:00Z", [
+    sampleRun("AI Technology Weekly", "succeeded", 1),
+    sampleRun("科技新闻频道", "succeeded", 3),
+    sampleRun(null, "succeeded", 0),
+  ]),
+  sampleCheck("4", "scheduled", "failed", "2026-12-07T20:00:00Z", [
+    sampleRun("AI Technology Weekly", "succeeded", 0),
+    sampleRun("科技新闻频道", "failed"),
+  ]),
+  sampleCheck(
+    "5",
+    "manual",
+    "failed",
+    "2026-12-07T14:10:00Z",
+    [sampleRun("Morning Markets", "failed")],
+    ["2026-12-01", "2026-12-01"],
+  ),
+  sampleCheck("6", "scheduled", "succeeded", "2026-12-07T12:00:00Z", [
+    sampleRun("Morning Markets", "succeeded", 5, true),
+  ]),
+  sampleCheck("7", "initial", "cancelled", "2026-12-06T18:00:00Z", [
+    sampleRun(
+      "The Extraordinarily Long-Winded Channel About Southeast Asian Ports, Logistics and Supply Chains",
+      "cancelled",
+    ),
+  ]),
+  sampleCheck("8", "initial", "succeeded", "2026-12-06T09:00:00Z", [
+    sampleRun("科技新闻频道", "succeeded", 12),
+  ]),
+];
+
 async function capture(page: Page, file: string) {
   await page.screenshot({
     path: `screenshots/${file}.png`,
@@ -260,6 +358,67 @@ for (const colourScheme of ["light", "dark"] as const) {
         .getByRole("button", { name: "Add destination" })
         .scrollIntoViewIfNeeded();
       await capture(page, `${prefix}-refused`);
+    },
+  );
+
+  test(
+    `schedule in ${colourScheme}`,
+    { tag: "@screenshot" },
+    async ({ page }, testInfo) => {
+      const prefix = `schedule-${testInfo.project.name}-${colourScheme}`;
+      await page.emulateMedia({ colorScheme: colourScheme });
+
+      // The checks are made up here, so that every screenshot shows the same
+      // states and no check ever reaches YouTube; the schedule is the real one.
+      let listed: unknown[] = [];
+      await page.route("**/api/sync-requests*", (route) =>
+        route.request().method() === "GET"
+          ? route.fulfill({ json: { items: listed, next_cursor: null } })
+          : route.fulfill({
+              status: 202,
+              json: { ...sampleChecks[1], already_requested: false },
+            }),
+      );
+
+      await page.goto("/schedule");
+      await page.getByText("No checks yet").waitFor();
+      await capture(page, `${prefix}-top`);
+      await page.getByText("No checks yet").scrollIntoViewIfNeeded();
+      await capture(page, `${prefix}-empty`);
+
+      listed = sampleChecks;
+      await page.reload();
+      const recent = page.getByRole("region", { name: "Recent checks" });
+      await recent.getByRole("listitem").first().waitFor();
+      await page
+        .getByRole("heading", { name: "Recent checks" })
+        .evaluate((heading) => heading.scrollIntoView());
+      await capture(page, `${prefix}-checks`);
+      await recent.getByText("Show the 3 channels").first().click();
+      await recent
+        .getByText("Morning Markets", { exact: true })
+        .first()
+        .scrollIntoViewIfNeeded();
+      await capture(page, `${prefix}-checks-details`);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await capture(page, `${prefix}-checks-end`);
+
+      const automatic = page.getByRole("region", { name: "Automatic checks" });
+      await automatic.getByRole("button", { name: "Add a time" }).click();
+      await automatic.getByRole("button", { name: "Save schedule" }).click();
+      await automatic.getByText("Choose a time, or remove this one.").waitFor();
+      await automatic.getByLabel("Every so often").scrollIntoViewIfNeeded();
+      await capture(page, `${prefix}-refused-time`);
+
+      const check = page.getByRole("region", { name: "Check a date" });
+      await check.getByLabel("Several dates").check();
+      await check.getByLabel("From").fill("2026-01-01");
+      await check.getByLabel("To", { exact: true }).fill("2026-12-07");
+      await page.unroute("**/api/sync-requests*");
+      await check.getByRole("button", { name: "Check for videos" }).click();
+      await check.getByText(/Choose at most/).waitFor();
+      await check.getByLabel("Which channels").scrollIntoViewIfNeeded();
+      await capture(page, `${prefix}-refused-dates`);
     },
   );
 

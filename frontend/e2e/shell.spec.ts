@@ -229,7 +229,13 @@ test("C8: nothing scrolls sideways at 320 px", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "narrowest phone");
   await page.setViewportSize({ width: 320, height: 640 });
 
-  for (const path of ["/", "/channels", "/notifications", "/search"]) {
+  for (const path of [
+    "/",
+    "/channels",
+    "/schedule",
+    "/notifications",
+    "/search",
+  ]) {
     await page.goto(path);
     const overflow = await page.evaluate(
       () =>
