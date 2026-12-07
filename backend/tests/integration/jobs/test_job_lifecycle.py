@@ -6,6 +6,7 @@ tests in test_queue_gate.py run the same rules through Redis and Taskiq.
 
 import asyncio
 import uuid
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import func, select
@@ -16,6 +17,7 @@ from n2watch.jobs.service import (
     Lease,
     LeaseLost,
     PermanentJobError,
+    RetryAfter,
     claim_job,
     complete_job,
     enqueue_job,
@@ -314,6 +316,38 @@ async def test_wi014_c5_a_permanent_failure_fails_the_job_at_once(
     assert job.finished_at is not None
     await make_due(sessions, job_id)
     assert await _claim(sessions, job_id, job_settings) is None
+
+
+async def test_wi022_c3_a_job_told_to_wait_is_not_retried_sooner(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    job_id = await enqueue_noop_job(sessions)
+    lease = await _claim_or_fail(sessions, job_id, job_settings)
+
+    async with sessions.begin() as session:
+        await fail_job(session, lease, RetryAfter("Telegram is busy", 3600), job_settings)
+
+    job = await load_job(sessions, job_id)
+    event = await load_outbox_event(sessions, job_id)
+    assert job.status == JobStatus.RETRY_WAIT
+    assert job.last_error == "RetryAfter: Telegram is busy"
+    # The backoff here is a second (job_settings); the platform asked for an hour.
+    assert job.claimed_at is not None
+    assert job.available_at >= job.claimed_at + timedelta(seconds=3600)
+    assert event.available_at == job.available_at
+
+
+async def test_wi022_c3_a_job_told_to_wait_on_its_last_attempt_fails_for_good(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    job_id = await enqueue_noop_job(sessions)
+    for _ in range(job_settings.job_max_attempts):
+        lease = await _claim_or_fail(sessions, job_id, job_settings)
+        async with sessions.begin() as session:
+            await fail_job(session, lease, RetryAfter("busy", 1), job_settings)
+        await make_due(sessions, job_id)
+
+    assert (await load_job(sessions, job_id)).status == JobStatus.FAILED
 
 
 async def test_wi014_ac31_a_released_job_is_queued_again_without_using_an_attempt(

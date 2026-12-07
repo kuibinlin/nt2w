@@ -20,6 +20,11 @@ class JobStage(StrEnum):
 
     Queued by discovery (WI-015), at most once per video; its `video_id` says which.
     """
+    DELIVERY = "delivery"
+    """Sends one notification delivery: one message about a video to one destination (WI-022).
+
+    Queued with its delivery by `notifications.deliveries.enqueue_deliveries`.
+    """
 
 
 class JobStatus(StrEnum):
