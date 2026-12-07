@@ -101,8 +101,10 @@ function AccountMenu({ pathname }: { pathname: string }) {
     isCurrent(href, pathname),
   );
 
+  // Not modal: a modal menu hides the rest of the page from screen readers
+  // (aria-hidden) while it stays focusable, which axe rightly reports.
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         className={cn(itemClassName, onAccountPage && currentItemClassName)}
       >
