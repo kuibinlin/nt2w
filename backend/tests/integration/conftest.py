@@ -1,26 +1,45 @@
-"""A real PostgreSQL and a real Redis for integration tests, started once per test run.
+"""A real PostgreSQL and a real Redis for integration tests, started once per test run, and two signed-in users.
 
 The servers run the same images as compose.yaml, read from that file so that
 they cannot drift. Each test that asks for `empty_database_url` or
 `migrated_database_url` gets a database of its own, created for it and dropped
 afterwards.
+
+`two_users` gives a test two ordinary accounts, each signed in to the same
+running API, for the cross-user tests every resource needs (spec section 17.2):
+the second user tries to reach what the first one made.
 """
 
+import asyncio
 import re
 import uuid
 from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
+from typing import Any, NamedTuple
 
+import httpx2
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, insert, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
 
+from n2watch.accounts import service as accounts
+from n2watch.accounts.passwords import PasswordHasher
+from n2watch.accounts.sessions import SESSION_COOKIE
+from n2watch.accounts.tables import User, UserRole, UserStatus
+from n2watch.channels.links import ChannelPage
+from n2watch.channels.youtube import ChannelNotFound, FoundChannel
+from n2watch.core.database import create_database_engine
 from n2watch.core.settings import Settings
+from n2watch.main import create_app
 
 COMPOSE_FILE = Path(__file__).resolve().parents[3] / "compose.yaml"
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
@@ -81,3 +100,129 @@ def migrated_database_url(empty_database_url: str) -> str:
     """The address of a new database with the whole schema, for this test only."""
     command.upgrade(alembic_config(empty_database_url), "head")
     return empty_database_url
+
+
+@pytest.fixture
+def api_settings(migrated_database_url: str) -> Settings:
+    """Settings for an API on the test's database, with the cheapest hashing the bounds allow."""
+    return Settings(
+        database_url=SecretStr(migrated_database_url),
+        password_hash_time_cost=2,
+        password_hash_memory_kib=19_456,
+        password_hash_parallelism=1,
+    )
+
+
+class FakeChannelResolver:
+    """YouTube's channel pages, as a test sets them up; a page it was not given is not found.
+
+    Every API the fixtures build uses this, so that no test reaches YouTube.
+    """
+
+    def __init__(self) -> None:
+        self.channels: dict[str, FoundChannel] = {}
+        self.failure: Exception | None = None
+        self.pages_looked_up: list[str] = []
+
+    def add(self, page_url: str, youtube_channel_id: str, name: str | None) -> None:
+        self.channels[page_url] = FoundChannel(youtube_channel_id, name)
+
+    async def resolve(self, page: ChannelPage) -> FoundChannel:
+        self.pages_looked_up.append(page.url)
+        if self.failure is not None:
+            raise self.failure
+        if page.url not in self.channels:
+            raise ChannelNotFound
+        return self.channels[page.url]
+
+
+@pytest.fixture
+def channel_resolver() -> FakeChannelResolver:
+    return FakeChannelResolver()
+
+
+@pytest.fixture
+def api_client(
+    api_settings: Settings, channel_resolver: FakeChannelResolver
+) -> Iterator[TestClient]:
+    """The whole API on the test's database. A request carries no session unless given one."""
+    with TestClient(create_app(api_settings, channel_resolver=channel_resolver)) as client:
+        yield client
+
+
+@dataclass(frozen=True)
+class SignedInUser:
+    """An active, ordinary account with a live session, making requests to the test's API."""
+
+    id: uuid.UUID
+    username: str
+    session_token: str
+    client: TestClient
+
+    def request(
+        self, method: str, path: str, headers: dict[str, str] | None = None, **options: Any
+    ) -> httpx2.Response:
+        # The client keeps no cookies of its own (nobody signs in through it),
+        # so each request carries exactly this user's session.
+        headers = {**(headers or {}), "cookie": f"{SESSION_COOKIE}={self.session_token}"}
+        return self.client.request(method, path, headers=headers, **options)
+
+    def get(self, path: str, **options: Any) -> httpx2.Response:
+        return self.request("GET", path, **options)
+
+    def post(self, path: str, **options: Any) -> httpx2.Response:
+        return self.request("POST", path, **options)
+
+    def patch(self, path: str, **options: Any) -> httpx2.Response:
+        return self.request("PATCH", path, **options)
+
+    def delete(self, path: str, **options: Any) -> httpx2.Response:
+        return self.request("DELETE", path, **options)
+
+
+class TwoUsers(NamedTuple):
+    first: SignedInUser
+    second: SignedInUser
+
+
+@pytest.fixture
+def two_users(api_settings: Settings, api_client: TestClient) -> TwoUsers:
+    """Two ordinary accounts, "first" and "second", each signed in to the test's API."""
+    return TwoUsers(
+        first=_sign_in_new_user(api_settings, api_client, "first"),
+        second=_sign_in_new_user(api_settings, api_client, "second"),
+    )
+
+
+def _sign_in_new_user(settings: Settings, client: TestClient, username: str) -> SignedInUser:
+    """Create an active account and start a session for it, as signing in does."""
+    password = f"{username} has a long enough password"
+
+    async def create_and_sign_in() -> tuple[uuid.UUID, str]:
+        passwords = PasswordHasher(settings)
+        engine = create_database_engine(settings)
+        try:
+            # As in the API: objects stay readable after their transaction commits.
+            async with AsyncSession(engine, expire_on_commit=False) as session:
+                async with session.begin():
+                    user_id = await session.scalar(
+                        insert(User)
+                        .values(
+                            username=username,
+                            email=f"{username}@example.org",
+                            password_hash=await passwords.hash(password),
+                            role=UserRole.USER,
+                            status=UserStatus.ACTIVE,
+                        )
+                        .returning(User.id)
+                    )
+                token = await accounts.sign_in(
+                    session, passwords, username, password, timedelta(days=1), None
+                )
+        finally:
+            await engine.dispose()
+        assert user_id is not None
+        return user_id, token
+
+    user_id, token = asyncio.run(create_and_sign_in())
+    return SignedInUser(id=user_id, username=username, session_token=token, client=client)

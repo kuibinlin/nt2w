@@ -65,7 +65,7 @@ explicit_package_bases = true
 mypy_path = ["src", "."]
 
 # yt-dlp ships no type information; what it returns is checked where it is read
-# (download/youtube.py).
+# (channels/youtube.py, download/youtube.py).
 [[tool.mypy.overrides]]
 module = ["yt_dlp", "yt_dlp.*"]
 ignore_missing_imports = true
@@ -95,7 +95,7 @@ containers = ["n2watch"]
 layers = [
     "openapi | all_tables",
     "main",
-    "asr | download | health | jobs | summaries | videos",
+    "asr | channels | download | health | jobs | summaries | videos",
     "transcription",
     "accounts",
     "core",

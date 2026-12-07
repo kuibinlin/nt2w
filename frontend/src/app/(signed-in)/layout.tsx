@@ -9,6 +9,8 @@ import {
 } from "@/features/accounts/sign-in-path";
 import { PageShell } from "@/features/shell/page-shell";
 
+import { QueryProvider } from "./query-provider";
+
 /**
  * Every page but the Login page, inside the shell. Anyone the API does not
  * know is sent to the Login page, and brought back here afterwards.
@@ -26,5 +28,9 @@ export default async function SignedInLayout({
   if (user === null) {
     redirect(signInPathFor((await headers()).get(PAGE_PATH_HEADER) ?? "/"));
   }
-  return <PageShell user={user}>{children}</PageShell>;
+  return (
+    <PageShell user={user}>
+      <QueryProvider>{children}</QueryProvider>
+    </PageShell>
+  );
 }

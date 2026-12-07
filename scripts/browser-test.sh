@@ -5,7 +5,7 @@
 #   scripts/browser-test.sh screenshots   screenshots into frontend/screenshots/
 #
 # Starts a stack of its own from the working tree (its own compose project,
-# volumes and network, a throwaway database password), makes
+# volumes and network, throwaway database and Redis passwords), makes
 # a made-up administrator in it, and runs Playwright from its official image on
 # the stack's network, with frontend/ mounted. No browser is installed on the
 # host, and a running development stack is left alone. Needs `make install`
@@ -30,8 +30,9 @@ cd "$root"
 export COMPOSE_PROJECT_NAME="n2watch-browser-test-$$"
 # Playwright reaches the stack over its network; the host port is any free one.
 export N2WATCH_PORT=0
-export N2WATCH_POSTGRES_PASSWORD
+export N2WATCH_POSTGRES_PASSWORD N2WATCH_REDIS_PASSWORD
 N2WATCH_POSTGRES_PASSWORD=$(openssl rand -hex 24)
+N2WATCH_REDIS_PASSWORD=$(openssl rand -hex 24)
 # Playwright reaches the frontend over plain HTTP, at http://frontend:3000.
 export N2WATCH_SESSION_COOKIE_SECURE=false
 # A made-up account that exists only in this throwaway stack.

@@ -71,6 +71,9 @@ class Settings(BaseSettings):
 
     login_failure_window_minutes: int = Field(default=15, ge=1, le=1440)
 
+    channel_lookup_timeout_seconds: int = Field(default=15, ge=1, le=120)
+    """How long to wait on YouTube for each step of finding a channel from its handle."""
+
     # The summary model (FR-11, ADR-0006): a local Ollama through its
     # OpenAI-compatible API. No model is chosen until it is measured (OD-12).
     summary_base_url: HttpUrl = HttpUrl("http://ollama:11434/v1")

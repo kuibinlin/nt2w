@@ -12,7 +12,7 @@ Milestones (section 14 of the spec): **M1** Foundation · **M2** Monitoring · *
 
 | AC | What it proves (short) | Requirements | Milestone | Evidence |
 |---|---|---|---|---|
-| AC-01 | Same channel via different URL forms → one channel, two subscriptions | FR-02, FR-03 | M2 | |
+| AC-01 | Same channel via different URL forms → one channel, two subscriptions | FR-02, FR-03 | M2 | `backend/tests/integration/test_subscriptions.py`: `test_ac01_two_users_following_one_channel_by_different_links_share_one_channel`, `test_ac01_a_bare_id_and_a_channel_url_resolve_without_youtube`; concurrency in `test_c4_two_users_adding_a_new_channel_at_the_same_moment_make_one_channel` (WI-009: handles through a fake resolver; the yt-dlp lookup is not run against YouTube) |
 | AC-02 | First sync window is three local calendar dates ending at run start | FR-04 | M2 | |
 | AC-03 | A later subscription gets its own initial sync | FR-04 | M2 | |
 | AC-04 | Manual sync of a historical date; not limited to RSS history | FR-06 | M2 | |
@@ -56,8 +56,8 @@ Section 17.8 of the spec lists further gate tests "in addition to all prior ACs"
 | Username and email unique without regard to case | FR-01 | M1 | |
 | Suspension and password reset revoke sessions | FR-01, §17.2 | M1 | |
 | Last active administrator cannot be removed; no default password | §17.2 | M1 | |
-| CSRF protection on state-changing requests | §17.2 | M1 | |
-| IDOR and role-escalation tests on every resource | FR-01, §17.2 | M1, then every milestone | |
+| CSRF protection on state-changing requests | §17.2 | M1 | The guard: `backend/tests/unit/test_cross_site.py`. Subscriptions: `backend/tests/integration/test_subscriptions.py::test_c8_a_change_sent_from_another_site_is_refused_and_changes_nothing` (WI-009) |
+| IDOR and role-escalation tests on every resource | FR-01, §17.2 | M1, then every milestone | Subscriptions: `backend/tests/integration/test_subscriptions.py`, the `test_c2_…` and `test_c3_…` tests, with the two-user fixture in `backend/tests/integration/conftest.py` (WI-009) |
 | Webhook SSRF: only approved hosts, no redirects, no private addresses | FR-15, §17.7 | M5 | |
 | Duplicate stream delivery is a no-op | FR-08, §17.3 | M2 | `backend/tests/integration/jobs/test_queue_gate.py`: `test_gate_one_job_published_three_times_to_two_workers_runs_once_and_all_are_acknowledged`, `test_gate_a_duplicate_arriving_while_the_job_runs_is_acknowledged_and_dropped`, `test_gate_a_worker_takes_from_the_stream_only_the_message_it_starts`; claim race in `test_job_lifecycle.py::test_c2_two_workers_claiming_one_job_at_once_get_one_lease` (WI-008, no-op job) |
 | Worker crash before and after commit | FR-08, §17.3, §18.3 | M2 | `backend/tests/integration/jobs/test_queue_gate.py`: `test_gate_crash_before_commit_the_job_is_reclaimed_and_finished_on_the_next_attempt`, `test_gate_crash_after_commit_the_redelivered_message_is_a_no_op` (WI-008: a child-process worker killed with SIGKILL) |
