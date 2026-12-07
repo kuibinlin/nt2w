@@ -1,36 +1,37 @@
-# WI-014: A downloaded audio file becomes a timed transcript under a job lease, with the models loaded once, the lease kept during inference and a stopped worker costing no attempt
+# WI-014: A video's audio is downloaded and becomes a timed transcript in one job under its lease, with the models loaded once, the lease kept during inference and a stopped worker costing no attempt
 
 - **Status:** In progress
 - **Milestone:** M3 (slice 4)
 - **Requirements:** FR-07, FR-08, FR-09
 - **Spec sections:** §5, §6, §12 (Maintainability: one seam per speech backend), §13, §16, §17.3, §17.5, §18.2, §18.4, §19.3 to §19.6, §19.9 to §19.13
-- **Depends on:** WI-005, WI-007 (pure pipeline), WI-008 (queue), WI-013 (transcript storage, its `Transcript` type) · decisions OD-02 (ADR-0001), OD-17 (Confirmed); OD-14 and OD-03 decided here under the owner's delegation (ADR-0008); OD-01 and OD-18 stay Open (no host chosen, no CUDA image)
+- **Depends on:** WI-005, WI-007 (pure pipeline), WI-008 (queue), WI-013 (transcript storage, its `Transcript` type) · decisions OD-02 (ADR-0001), OD-17 (Confirmed); OD-14 and the OD-03 default decided here under the owner's delegation, OD-35 by the coordinating session (all in ADR-0008); OD-01 and OD-18 stay Open (no host chosen, no CUDA image)
 
 ## Outcome
 
-The transcription stage exists and can be run by a worker: given a job whose input is a video and a downloaded audio file, it decodes the audio with FFmpeg, recognises and aligns it chunk by chunk through a speech-model seam, and saves the video's segments, language, truncation mark and model names in the transaction that completes the job, only while the lease is still the worker's. The models load once per process. The lease is kept while inference blocks. A lost lease or SIGTERM stops the inference at the next chunk; SIGTERM returns the job to the queue without using up an attempt. An alignment failure saves no timings and fails the job at once, visibly.
+The transcription stage exists and can be run by a worker: in a `process_video` job it downloads the video's audio into the job's own folder (WI-011's `downloaded_audio`, OD-35), decodes it with FFmpeg, recognises and aligns it chunk by chunk through a speech-model seam, and saves the video's segments, language, truncation mark and model names in the transaction that completes the job, only while the lease is still the worker's. The models load once per process. The lease is kept while inference blocks. A lost lease or SIGTERM stops the inference at the next chunk; SIGTERM returns the job to the queue without using up an attempt. An alignment failure saves no timings and fails the job at once, visibly.
 
 ## In scope
 
 - A feature package `n2watch.asr` (ADR-0003 as amended by WI-013: code that touches a model or the queue is a feature, not part of the pure `transcription` package):
-  - **the seam** `SpeechModels` (spec §12 "speech backend"; Dongle's name): `recognise(samples, language)` and `align(samples, text, language)`, with Dongle's fake in the tests;
+  - **the seam** `SpeechModels` (spec §12 "speech backend"; Dongle's name): `recognise(samples)` (the language is always detected) and `align(samples, text, language)`, with Dongle's fake in the tests;
   - **decoding** with FFmpeg to 16 kHz mono float32, no shell, local files only, with a timeout (§19.3);
   - **the chunk loop** `transcribe`: empty audio loads no model; chunks of the configured length; silent chunks are not aligned; aligned seconds become integer milliseconds inside their chunk; the token budget and the truncation mark; per-chunk language; segments built by the pure pipeline; a stop check before each chunk;
   - **the transformers adapter** (ADR-0001), imported lazily, loaded once per process under a lock, with the `-hf` checkpoint names, a pinned revision, device and dtype choice; and the parts of it that need no model (checkpoint names, device, dtype, token budget, truncation test) unit-tested;
-  - **the stage's job work**: finds its input, runs the transcription in a thread while the heartbeat keeps the lease, one transcription per process at a time, sets the stop flag when cancelled, and returns what to save.
+  - **the stage's job work**: finds its video, downloads and transcribes in a thread while the heartbeat keeps the lease, one transcription per process at a time, sets the stop flag when cancelled, maps a refused download and an alignment failure to a permanent failure, and returns what to save.
 - Small, general extensions of `n2watch.jobs` (ADR-0005 deferred them to this slice):
   - work may return a function that saves its result; it runs in the transaction that completes the job, after the fencing check;
   - a failure that would recur on every attempt (`PermanentJobError`) fails the job at once;
   - SIGTERM releases a running job: back to `queued`, the attempt not counted, its outbox event re-armed at once (AC-31);
   - the worker's concurrency limit holds across receiver restarts, and shutdown waits for every job the process runs, not only the current receiver's.
-- `JobStage.TRANSCRIPTION`, settings (model size, revisions, device, chunk length, maximum segment length, decode timeout) in `.env.example`.
+- `JobStage.PROCESS_VIDEO` (the kind the discovery slice enqueues), settings (model size, revisions, device, chunk length, maximum segment length, decode timeout) in `.env.example`.
 - The `asr/` environment of spec §18.2: `pyproject.toml` with exact pins checked on PyPI, the backend as a path dependency, PyTorch's CPU index on Linux. Not installed.
-- ADR-0008 (OD-14, alignment failure; OD-03, default model size).
+- ADR-0008 (OD-14, alignment failure; OD-03, default model size; OD-35, download inside the job) and the matching specification edits.
 
 ## Out of scope
 
-- Chaining the download, transcription, storage and summary stages, and the transcription worker's process entry and Compose service: M3 slice 7. The input lookup and the saving are passed in; this item proves them with test doubles and with WI-013's `store_transcript`.
-- Removing the audio when the job ends, including after SIGTERM (part of AC-31): the download stage owns the job folder (WI-011, `downloaded_audio`); M3 slice 7 runs transcription inside it.
+- Chaining storage and the summary after the transcription, finding the job's video (the job's video reference is added with discovery, WI-015), and the transcription worker's process entry and Compose service: M3 slice 7. The video lookup and the saving are passed in; this item proves them with test doubles and with WI-013's `store_transcript`, and the download with WI-011's `downloaded_audio` over a fake YouTube.
+- A video that will be available later (a live stream) waiting without spending attempts: the queue has no such outcome yet; such a download failure is retried like a transient one (M3 slice 7).
+- Removing the audio when the job ends: `downloaded_audio` (WI-011) removes the attempt's folder however its block ends; this item runs the transcription inside the block. After SIGTERM the block ends when the inference thread reaches its next stop check.
 - Running the real models: no weights are downloaded and no ML package is installed (owner's constraint for this slice). The adapter is written and its pure parts are tested; recognition and alignment on real audio are M3 slice 7 (AC-09, AC-10 on real audio, benchmark).
 - A CUDA image (OD-18) and the host (OD-01); the transcription image itself.
 - A text-only degraded transcript (rejected in ADR-0008); progress reporting (no progress column; admin jobs page, M6 slice 2); MLX (not in the spec's stack).
