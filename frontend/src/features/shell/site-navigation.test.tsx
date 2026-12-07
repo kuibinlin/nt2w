@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
 }));
 
-const user = { username: "owner", role: "admin" } as const;
+const user = { username: "owner", role: "admin", waiting_accounts: 0 } as const;
 
 function mainNavigation() {
   return within(screen.getByRole("navigation", { name: "Main" }));
@@ -80,5 +80,23 @@ describe("SiteNavigation", () => {
       .getAllByRole("link")
       .filter((link) => link.hasAttribute("aria-current"));
     expect(currentLinks).toEqual([]);
+  });
+
+  it("tells an administrator on the Account button how many accounts wait (WI-010, T8)", () => {
+    render(<SiteNavigation user={{ ...user, waiting_accounts: 2 }} />);
+
+    expect(
+      mainNavigation().getByRole("button", {
+        name: "Account, 2 accounts waiting for approval",
+      }),
+    ).toBeTruthy();
+  });
+
+  it("says nothing about waiting accounts when there are none", () => {
+    render(<SiteNavigation user={user} />);
+
+    expect(
+      mainNavigation().getByRole("button", { name: "Account" }).textContent,
+    ).toBe("Account");
   });
 });

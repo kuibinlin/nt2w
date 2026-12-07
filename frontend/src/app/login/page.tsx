@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { fetchCurrentUser } from "@/features/accounts/current-user";
+import {
+  fetchCurrentUser,
+  fetchRegistrationOpen,
+} from "@/features/accounts/current-user";
 import { LoginForm } from "@/features/accounts/login-form";
 import { safeNextPath } from "@/features/accounts/sign-in-path";
 
@@ -15,6 +19,7 @@ export default async function LoginPage({
   const { next } = await searchParams;
   const nextPath = safeNextPath(typeof next === "string" ? next : undefined);
   if ((await fetchCurrentUser()) !== null) redirect(nextPath);
+  const registrationOpen = await fetchRegistrationOpen();
 
   return (
     <main
@@ -31,6 +36,17 @@ export default async function LoginPage({
       <div className="mt-8">
         <LoginForm next={nextPath} />
       </div>
+      {registrationOpen && (
+        <p className="mt-8 text-sm">
+          No account yet?{" "}
+          <Link
+            href="/register"
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Request an account
+          </Link>
+        </p>
+      )}
     </main>
   );
 }
