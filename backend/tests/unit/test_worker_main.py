@@ -12,7 +12,7 @@ from n2watch.core.settings import JobSettings
 from n2watch.discovery.feed import YouTubeFeed
 from n2watch.discovery.history import YtDlpHistory
 from n2watch.jobs.tables import JobStage
-from n2watch.notifications.deliveries import enqueue_deliveries
+from n2watch.pipeline.rediscovery import queue_what_is_missing
 from n2watch.worker_main import (
     WorkerCannotStart,
     general_stages,
@@ -59,7 +59,7 @@ def test_wi022_a_worker_with_the_notification_key_also_sends_deliveries() -> Non
 
 
 def test_wi017_a_video_discovery_finds_again_gets_the_deliveries_it_lacks() -> None:
-    """FR-08 row 4: discovery hands each saved video to `enqueue_deliveries`."""
+    """FR-08 rows 3 and 4: discovery hands each saved video to the pipeline's `queue_what_is_missing`."""
     [discovery] = [
         stage
         for stage in general_stages(async_sessionmaker(), SETTINGS)
@@ -67,7 +67,7 @@ def test_wi017_a_video_discovery_finds_again_gets_the_deliveries_it_lacks() -> N
     ]
 
     assert isinstance(discovery.work, partial)
-    assert discovery.work.keywords["on_video_saved"] is enqueue_deliveries
+    assert discovery.work.keywords["on_video_saved"] is queue_what_is_missing
 
 
 def test_c4_discovery_asks_the_feed_first_then_yt_dlp() -> None:
@@ -80,14 +80,14 @@ def test_wi017_c6_the_transcription_worker_names_everything_it_lacks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(shutil, "which", lambda name: None)
+    monkeypatch.setattr("n2watch.worker_main.missing_model_libraries", lambda: ["torch"])
 
     problems = transcription_problems(SETTINGS)
 
-    # The backend's own environment has no model libraries (they are the asr/ environment's).
     assert problems == [
         "N2WATCH_TRANSCRIPTION_MODEL_REVISION is not set",
         "N2WATCH_TRANSCRIPTION_ALIGNER_REVISION is not set",
-        "numpy, torch, transformers not installed: run the worker in the asr/ environment",
+        "torch not installed: run the worker in the asr/ environment",
         "ffmpeg is not installed",
     ]
     with pytest.raises(WorkerCannotStart, match="TRANSCRIPTION_MODEL_REVISION is not set"):

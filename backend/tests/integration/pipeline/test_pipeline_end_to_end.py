@@ -31,15 +31,15 @@ from n2watch.discovery.sources import Upload
 from n2watch.discovery.windows import Publication
 from n2watch.download.failures import DownloadFailed, FailureReason
 from n2watch.download.youtube import Approve, ProgressCallback
-from n2watch.jobs.broker import create_broker
+from n2watch.jobs.broker import create_publisher
 from n2watch.jobs.dispatcher import dispatch_once
 from n2watch.jobs.service import reclaim_expired_leases
 from n2watch.jobs.tables import JobStage, JobStatus, ProcessingJob
 from n2watch.jobs.worker import StageWorker, run_job, serve_stages
 from n2watch.notifications.credentials import CredentialCipher
-from n2watch.notifications.deliveries import enqueue_deliveries
 from n2watch.notifications.platforms import Platform
 from n2watch.notifications.tables import DeliveryStatus, NotificationDelivery
+from n2watch.pipeline.rediscovery import queue_what_is_missing
 from n2watch.pipeline.summary_stage import summary_work
 from n2watch.pipeline.transcription_stage import (
     queue_summary,
@@ -111,7 +111,7 @@ async def discover_video(sessions: Sessions) -> uuid.UUID:
     async with sessions.begin() as session:
         upload = Upload(YOUTUBE_ID, TITLE, Publication.exact(datetime(2026, 12, 7, tzinfo=UTC)))
         # As `worker_main` gives it: a video found again gets the deliveries it lacks.
-        await save_uploads(session, CHANNEL_ID, [upload], on_video_saved=enqueue_deliveries)
+        await save_uploads(session, CHANNEL_ID, [upload], on_video_saved=queue_what_is_missing)
     job = await the_job(sessions, JobStage.PROCESS_VIDEO)  # one, however often it is found
     assert job.video_id is not None
     return job.video_id
@@ -170,7 +170,7 @@ async def dispatch_until_summarised(
     sessions: Sessions, settings: JobSettings, stream_prefix: str, video_id: uuid.UUID
 ) -> None:
     """Run dispatcher passes, as the dispatcher process does, until the video has its summary."""
-    broker = create_broker(settings, stream_prefix)
+    broker = create_publisher(settings)
 
     async def summarised() -> bool:
         await dispatch_once(sessions, broker, settings, stream_prefix)
@@ -285,7 +285,7 @@ async def test_ac07_repeating_any_stage_of_a_processed_video_does_no_work_again(
     async with sessions.begin() as session:
         await queue_summary(session, video_id)
     async with running(sessions, settings, stream_prefix, general_worker(sessions, chat_model)):
-        broker = create_broker(settings, stream_prefix)
+        broker = create_publisher(settings)
         try:
 
             async def all_summary_jobs_succeeded() -> bool:
@@ -362,7 +362,7 @@ async def test_c7_a_transcription_job_whose_worker_stopped_beating_is_done_by_an
 
     try:
         async with running(sessions, settings, stream_prefix, hung):
-            broker = create_broker(settings, stream_prefix)
+            broker = create_publisher(settings)
             try:
                 await dispatch_once(sessions, broker, settings, stream_prefix)
             finally:

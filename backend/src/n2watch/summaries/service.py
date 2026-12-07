@@ -78,6 +78,12 @@ async def find_summary(
     return None if summary is None else _stored(summary)
 
 
+async def has_any_summary(session: AsyncSession, video_id: uuid.UUID) -> bool:
+    """Whether the video has a summary, from any model or prompt (the pipeline's check, WI-017)."""
+    found = await session.scalar(select(Summary.id).where(Summary.video_id == video_id).limit(1))
+    return found is not None
+
+
 async def write_summary(chat_model: ChatModel, transcript: CompletedTranscript) -> str:
     """Ask the model for the transcript's summary. Call it outside any transaction.
 

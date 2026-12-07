@@ -42,7 +42,8 @@ from n2watch.jobs.lifecycle import stop_on_signals
 from n2watch.jobs.tables import JobStage
 from n2watch.jobs.worker import StageWorker, do_nothing, serve_stages
 from n2watch.notifications.credentials import CredentialCipher
-from n2watch.notifications.deliveries import deliver, enqueue_deliveries
+from n2watch.notifications.deliveries import deliver
+from n2watch.pipeline.rediscovery import queue_what_is_missing
 from n2watch.pipeline.summary_stage import summary_work
 from n2watch.pipeline.transcription_stage import transcription_work, youtube_audio
 from n2watch.summaries.service import SummaryModelNotConfigured, chat_model_from_settings
@@ -68,15 +69,15 @@ def general_stages(
     """The general worker's stages: no-op, discovery, and deliveries and summaries once configured.
 
     Deliveries need the notification key (WI-016), summaries a summary model
-    (ADR-0006). A video discovery finds again that is summarised already gets the
-    deliveries it lacks, for followers who came since (FR-08).
+    (ADR-0006). A video discovery finds again gets what it lacks: its summary
+    job, or its deliveries (`pipeline.rediscovery`, FR-08).
     """
     discover = partial(
         run_sync,
         sessions,
         settings,
         upload_sources(settings),
-        on_video_saved=enqueue_deliveries,
+        on_video_saved=queue_what_is_missing,
     )
     stages = [StageWorker(JobStage.NOOP, do_nothing), StageWorker(JobStage.DISCOVERY, discover)]
     if settings.notification_key is not None:
