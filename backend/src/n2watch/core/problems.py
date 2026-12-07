@@ -11,6 +11,7 @@ exists but is not the user's is answered exactly like something that does not
 exist (`not_found`).
 """
 
+from collections.abc import Mapping
 from enum import StrEnum
 from http import HTTPStatus
 from typing import Any
@@ -30,6 +31,7 @@ logger = structlog.stdlib.get_logger(__name__)
 class ProblemCode(StrEnum):
     NOT_FOUND = "not_found"
     METHOD_NOT_ALLOWED = "method_not_allowed"
+    BAD_REQUEST = "bad_request"
     VALIDATION_FAILED = "validation_failed"
     INTERNAL_ERROR = "internal_error"
 
@@ -51,7 +53,11 @@ class Problem(BaseModel):
 
 
 class ProblemError(Exception):
-    """Raise from a route or service function to answer with a problem."""
+    """Raise from a route or a route's dependency to answer with a problem.
+
+    Service functions do not raise it: they are called by workers too, so they
+    raise errors in the domain's terms, and the route turns those into problems.
+    """
 
     def __init__(self, status: HTTPStatus, code: ProblemCode, detail: str) -> None:
         super().__init__(detail)
@@ -65,6 +71,7 @@ def problem_response(
     code: ProblemCode,
     detail: str,
     errors: list[FieldError] | None = None,
+    headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
     problem = Problem(
         title=status.phrase,
@@ -79,6 +86,7 @@ def problem_response(
         problem.model_dump(mode="json", exclude_none=True),
         status_code=status,
         media_type=PROBLEM_MEDIA_TYPE,
+        headers=headers,
     )
 
 
@@ -101,18 +109,22 @@ def install_problem_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(HTTPException)
     async def from_http_exception(_: Request, error: HTTPException) -> JSONResponse:
+        # Raised by the framework itself: an unknown path, a wrong method, a body
+        # that cannot be parsed or is too large. Its headers (Allow on a 405) are kept.
         status = HTTPStatus(error.status_code)
-        if status not in _FRAMEWORK_CODES:
-            # Only Starlette's own 404 and 405 should arrive here; anything else is a bug.
-            logger.error("unexpected HTTPException", status=error.status_code)
+        if status.is_server_error:
+            logger.error("framework error", status=error.status_code)
             return internal_error_response()
-        code, detail = _FRAMEWORK_CODES[status]
-        return problem_response(status, code, detail)
+        code, detail = _FRAMEWORK_CODES.get(
+            status, (ProblemCode.BAD_REQUEST, "The request could not be processed.")
+        )
+        return problem_response(status, code, detail, headers=error.headers)
 
     @app.exception_handler(RequestValidationError)
     async def from_validation_error(_: Request, error: RequestValidationError) -> JSONResponse:
         # Each error names its field and says what is wrong; the rejected input
-        # is not repeated, since it could be a password.
+        # is not repeated, since it could be a password. A custom validator's
+        # message must not quote the value either: it is sent as written.
         errors = [
             FieldError(field=".".join(str(part) for part in detail["loc"]), message=detail["msg"])
             for detail in error.errors()

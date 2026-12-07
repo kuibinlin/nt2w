@@ -71,6 +71,7 @@ export interface components {
     ProblemCode:
       | "not_found"
       | "method_not_allowed"
+      | "bad_request"
       | "validation_failed"
       | "internal_error";
   };
@@ -115,7 +116,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Problem"];
+          "application/problem+json": components["schemas"]["Problem"];
         };
       };
     };

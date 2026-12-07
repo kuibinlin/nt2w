@@ -5,9 +5,11 @@ date. The API serves no schema route of its own (see main.py).
 """
 
 import json
+from typing import Any
 
 from pydantic import SecretStr
 
+from n2watch.core.problems import PROBLEM_MEDIA_TYPE
 from n2watch.core.settings import Settings
 from n2watch.main import create_app
 
@@ -17,8 +19,22 @@ _SCHEMA_ONLY_SETTINGS = Settings(
 )
 
 
+def with_problem_media_type(schema: dict[str, Any]) -> dict[str, Any]:
+    """File each error response under the media type the API sends it with.
+
+    FastAPI puts an additional response's model under application/json, but a
+    problem is sent as application/problem+json (core/problems.py).
+    """
+    for operations in schema["paths"].values():
+        for operation in operations.values():
+            error = operation["responses"]["default"]
+            error["content"] = {PROBLEM_MEDIA_TYPE: error["content"].pop("application/json")}
+    return schema
+
+
 def main() -> None:
-    print(json.dumps(create_app(_SCHEMA_ONLY_SETTINGS).openapi(), indent=2, sort_keys=True))
+    schema = with_problem_media_type(create_app(_SCHEMA_ONLY_SETTINGS).openapi())
+    print(json.dumps(schema, indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":

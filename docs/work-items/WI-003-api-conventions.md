@@ -59,7 +59,7 @@ Starlette's exception handlers cover what FastAPI raises itself. An exception no
 - [x] Dependencies added are pinned and recorded
 - [x] No secret, credential or transcript text in logs, fixtures or commits
 - [x] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done; findings handled
+- [x] Independent review done; findings handled
 - [x] What was not verified is stated
 
 ## Evidence
@@ -73,7 +73,21 @@ Starlette's exception handlers cover what FastAPI raises itself. An exception no
 - C4: `test_invalid_input_lists_each_field_without_repeating_the_input`.
 - C5: `test_an_unexpected_failure_is_logged_with_its_request_id_and_hidden_from_the_client`.
 - C6, by hand on 2026-12-07: with a field added to `HealthReport`, `scripts/api-types.sh --check` failed with "out of date with the API: run make api-types"; after `make api-types` it passed. The field was then removed and the types regenerated.
+- After the review: `make check` again, Ruff clean, mypy "no issues found in 24 source files", pytest "48 passed", Vitest "11 passed", API types up to date.
 - Not verified: the types are not yet used by any frontend code, so a breaking change is caught only as a stale file, not as a type error. That starts with the first page that calls the API.
+
+### Independent review
+
+`change-reviewer`, 2026-12-08: "ready after small fixes". Each finding checked against the code:
+
+- **A body FastAPI cannot parse became a 500 and an error line** (real): FastAPI raises its own 400 and 413 `HTTPException`s. Every 4xx from the framework is now a client problem (`bad_request` unless it is a 404 or 405); only a 5xx is logged and answered as `internal_error`. `test_a_body_that_cannot_be_parsed_is_a_bad_request_problem`.
+- **The 405 lost its `Allow` header** (real, RFC 9110 requires it): the framework's headers are kept. The C2 test asserts `Allow` and the media type.
+- **The schema filed problems under `application/json`** (real): `n2watch.openapi` now declares them as `application/problem+json`; `tests/unit/test_openapi.py` checks every operation; the types were regenerated.
+- **A failure after the response started was untested** (fair): `test_a_failure_after_the_response_has_started_is_logged_once_with_its_request_id`. It re-raises, so the server also logs it, without the ID; that second line is the server's and is left alone.
+- **A validator's message could quote the value** (fair): the handler's comment says custom messages must not.
+- **The C4 test's secret sat in a valid field** (real): the password is now the wrongly typed field, the bad query value is asserted absent too, and the fields are compared as an ordered list.
+- **`ProblemError` invited service functions to import FastAPI** (real, against `.claude/rules/backend.md`): its docstring now limits it to routes and their dependencies; services raise domain errors.
+- **ADR-0002 says pagination is written in this slice** (a disagreement in timing, not in the decision): the cursor and page size are deferred to the first list endpoint (roadmap row 3 says why). Raised with the owner at hand-over; the ADR is not edited.
 
 ## Follow-ups
 
