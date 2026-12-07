@@ -15,8 +15,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from n2watch.accounts import administration
+from n2watch.accounts import administration, service
 from n2watch.accounts.administration import StatusChange
+from n2watch.accounts.passwords import PasswordHasher
 from n2watch.accounts.sessions import SESSION_COOKIE
 from n2watch.accounts.tables import User, UserRole, UserStatus
 from n2watch.core.database import create_database_engine
@@ -167,6 +168,28 @@ def test_a_regular_user_cannot_raise_their_own_role_or_status_through_their_own_
     assert me_with(client, alice).json()["role"] == "user"
 
 
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("POST", "/admin/accounts"),
+        ("PUT", "/admin/accounts/00000000-0000-4000-8000-000000000000/role"),
+        ("POST", "/auth/password"),
+        ("POST", "/auth/register"),
+    ],
+)
+def test_the_new_state_changing_routes_refuse_a_request_from_another_site(
+    client: TestClient, method: str, path: str
+) -> None:
+    root = session_of(client, "root")
+
+    response = client.request(
+        method, path, json={}, headers=holding(root) | {"sec-fetch-site": "cross-site"}
+    )
+
+    assert response.status_code == HTTPStatus.FORBIDDEN
+    assert response.json()["code"] == "cross_site_request"
+
+
 # C2: only the moves the specification allows
 
 
@@ -286,11 +309,12 @@ def test_a_password_reset_ends_every_session_and_the_old_password(
 # C4: the last active administrator stays
 
 
-@pytest.mark.parametrize("by_themselves", [True, False])
 def test_the_last_active_administrator_cannot_be_suspended_or_demoted(
-    settings: Settings, client: TestClient, by_themselves: bool
+    settings: Settings, client: TestClient
 ) -> None:
-    # A suspended administrator does not count: they cannot administer.
+    # While they are the last, only they could try; "by anyone" is the race
+    # below, and the case with a second administrator. A suspended
+    # administrator does not count: they cannot administer.
     add_user(settings, "dormant", UserStatus.SUSPENDED, UserRole.ADMIN)
     root = session_of(client, "root")
 
@@ -334,7 +358,9 @@ def test_two_administrators_suspending_each_other_at_once_leave_one_active(
                 actor = await session.get_one(User, actor_id)
             try:
                 await administration.change_status(session, actor, target_id, StatusChange.SUSPEND)
-            except administration.LastAdministrator:
+            # The second to take the lock is either the last administrator, or
+            # has just been suspended and may no longer act.
+            except administration.LastAdministrator, administration.NotPermitted:
                 return "refused"
             return "suspended"
 
@@ -370,6 +396,51 @@ def test_a_role_change_takes_effect_on_the_next_request(
     assert client.get("/admin/accounts", headers=holding(alice)).status_code == HTTPStatus.FORBIDDEN
 
 
+def test_an_administrator_cannot_reset_their_own_password(
+    settings: Settings, client: TestClient
+) -> None:
+    """Their own session would end with the temporary password unread: they change it instead."""
+    root = session_of(client, "root")
+
+    response = act(client, root, settings, "reset-password", "root")
+
+    assert response.status_code == HTTPStatus.CONFLICT
+    assert me_with(client, root).status_code == HTTPStatus.OK
+    client.cookies.clear()
+    assert sign_in(client).status_code == HTTPStatus.NO_CONTENT
+
+
+def test_an_administrator_removed_while_acting_is_refused_under_the_lock(
+    settings: Settings,
+) -> None:
+    """Rights read before another administrator's change do not survive it."""
+    create_administrator(settings)
+    add_user(settings, "second", role=UserRole.ADMIN)
+    add_user(settings, "alice")
+    root_id, second_id, alice_id = (
+        uuid.UUID(account_id(settings, name)) for name in ("root", "second", "alice")
+    )
+
+    async def demote_then_act() -> None:
+        engine = create_database_engine(settings)
+        try:
+            async with AsyncSession(engine, expire_on_commit=False) as stale:
+                async with stale.begin():
+                    second = await stale.get_one(User, second_id)
+                async with AsyncSession(engine, expire_on_commit=False) as other:
+                    async with other.begin():
+                        root = await other.get_one(User, root_id)
+                    await administration.change_role(other, root, second_id, UserRole.USER)
+                with pytest.raises(administration.NotPermitted):
+                    await administration.change_role(stale, second, alice_id, UserRole.ADMIN)
+        finally:
+            await engine.dispose()
+
+    asyncio.run(demote_then_act())
+
+    assert role_of(settings, "alice") == "user"
+
+
 # C5: a password chosen by an administrator must be changed first
 
 
@@ -403,8 +474,13 @@ def test_a_created_account_must_change_its_password_before_anything_else(
     assert session_of(client, "carol", NEW_PASSWORD)
 
 
-def test_a_reset_password_must_be_changed_too(settings: Settings, client: TestClient) -> None:
-    add_user(settings, "alice", role=UserRole.ADMIN)
+@pytest.mark.parametrize("role", [UserRole.ADMIN, UserRole.USER])
+def test_a_reset_password_must_be_changed_too(
+    settings: Settings, client: TestClient, role: UserRole
+) -> None:
+    # A regular user gets password_change_required too, not not_permitted:
+    # the forced change is checked before the role.
+    add_user(settings, "alice", role=role)
     root = session_of(client, "root")
     temporary_password = act(client, root, settings, "reset-password", "alice").json()[
         "temporary_password"
@@ -449,6 +525,36 @@ def test_a_password_change_needs_the_current_password_and_a_different_new_one(
         assert response.json()["errors"][0]["field"] == "body.new_password"
     client.cookies.clear()
     assert sign_in(client, username="alice").status_code == HTTPStatus.NO_CONTENT
+
+
+def test_a_password_change_checked_before_a_reset_does_not_overwrite_it(
+    settings: Settings, client: TestClient
+) -> None:
+    """Whoever held the session the reset ended cannot keep the account."""
+    add_user(settings, "alice")
+    alice_id = uuid.UUID(account_id(settings, "alice"))
+    root = session_of(client, "root")
+
+    async def change_with_what_was_read_before_the_reset() -> None:
+        engine = create_database_engine(settings)
+        try:
+            async with AsyncSession(engine, expire_on_commit=False) as session:
+                async with session.begin():
+                    alice = await session.get_one(User, alice_id)
+                # The reset lands while the change is being checked.
+                assert act(client, root, settings, "reset-password", "alice").is_success
+                with pytest.raises(service.PasswordChangedMeanwhile):
+                    await service.change_password(
+                        session, PasswordHasher(settings), alice, None, PASSWORD, NEW_PASSWORD
+                    )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(change_with_what_was_read_before_the_reset())
+
+    assert run_sql(settings, "SELECT must_change_password FROM users WHERE username = 'alice'") == [
+        (True,)
+    ]
 
 
 @pytest.fixture
@@ -522,6 +628,7 @@ def test_an_open_registration_creates_an_account_that_waits_for_approval(
     refused = sign_in(open_client, username="dave")
     assert refused.status_code == HTTPStatus.FORBIDDEN
     assert refused.json()["code"] == "account_not_active"
+    assert "waiting for an administrator's approval" in refused.json()["detail"]
 
     root = session_of(open_client, "root")
     act(open_client, root, settings, "approve", "dave")
@@ -532,13 +639,20 @@ def test_an_open_registration_creates_an_account_that_waits_for_approval(
     ("username", "email"),
     [("ALICE", "someone@example.org"), ("someone", "Alice@Example.org")],
 )
-def test_a_taken_name_or_email_is_refused(
-    open_client: TestClient, username: str, email: str
+def test_a_taken_name_or_email_is_answered_like_a_new_one_and_creates_nothing(
+    migrated_database_url: str, open_client: TestClient, username: str, email: str
 ) -> None:
-    response = register(open_client, username, email)
+    """Spec section 17.2: registration must not reveal who has an account here."""
+    fresh = register(open_client, "fresh", "fresh@example.org")
+    taken = register(open_client, username, email)
 
-    assert response.status_code == HTTPStatus.CONFLICT
-    assert response.json()["code"] == "account_taken"
+    assert (taken.status_code, taken.content) == (fresh.status_code, fresh.content)
+    settings = account_settings(migrated_database_url)
+    assert run_sql(
+        settings,
+        "SELECT username, status FROM users WHERE username IN ('alice', 'someone') "
+        "OR lower(email) = 'alice@example.org'",
+    ) == [("alice", "active")]
 
 
 def test_malformed_details_are_refused_field_by_field(open_client: TestClient) -> None:

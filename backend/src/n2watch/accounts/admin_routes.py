@@ -1,10 +1,13 @@
 """Account administration, for administrators only (spec sections 11 and 17.2).
 
 Anyone else gets 403 `not_permitted` from every route here: the router takes
-`AdminUser` for all of them, so a route added later cannot forget it.
+`AdminUser` for all of them, so a route added later cannot forget it, and the
+service functions check again.
 """
 
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from http import HTTPStatus
 
 from fastapi import APIRouter, Depends, Response
@@ -12,7 +15,7 @@ from fastapi import APIRouter, Depends, Response
 from n2watch.accounts import administration, service
 from n2watch.accounts.administration import StatusChange
 from n2watch.accounts.dependencies import Passwords
-from n2watch.accounts.routes import account_taken_problem, invalid_details_problem
+from n2watch.accounts.routes import invalid_details_problem
 from n2watch.accounts.schemas import (
     Account,
     AccountList,
@@ -30,8 +33,9 @@ router = APIRouter(prefix="/admin", tags=["administration"], dependencies=[Depen
 
 
 @router.get("/accounts")
-async def list_accounts(session: DatabaseSession) -> AccountList:
-    accounts = await administration.list_accounts(session)
+async def list_accounts(user: AdminUser, session: DatabaseSession) -> AccountList:
+    with _as_problems():
+        accounts = await administration.list_accounts(session, user)
     return AccountList(accounts=[_account(account) for account in accounts])
 
 
@@ -44,14 +48,10 @@ async def create_account(
     passwords: Passwords,
 ) -> CreatedAccount:
     """Create an active account; its temporary password is in this response and nowhere else."""
-    try:
+    with _as_problems():
         account, temporary_password = await administration.create_account(
             session, passwords, user, new_account.username, new_account.email, new_account.role
         )
-    except service.AccountDetailsInvalid as error:
-        raise invalid_details_problem(error) from None
-    except service.AccountTaken as error:
-        raise account_taken_problem(error) from None
     _not_to_be_kept(response)
     return CreatedAccount(account=_account(account), temporary_password=temporary_password)
 
@@ -81,12 +81,8 @@ async def reactivate(account_id: uuid.UUID, user: AdminUser, session: DatabaseSe
 async def change_role(
     account_id: uuid.UUID, change: RoleChange, user: AdminUser, session: DatabaseSession
 ) -> Account:
-    try:
+    with _as_problems():
         account = await administration.change_role(session, user, account_id, change.role)
-    except administration.AccountNotFound:
-        raise _not_found() from None
-    except administration.LastAdministrator:
-        raise _last_administrator() from None
     return _account(account)
 
 
@@ -99,12 +95,10 @@ async def reset_password(
     passwords: Passwords,
 ) -> TemporaryPassword:
     """End the account's sessions and give it a temporary password, in this response only."""
-    try:
+    with _as_problems():
         temporary_password = await administration.reset_password(
             session, passwords, user, account_id
         )
-    except administration.AccountNotFound:
-        raise _not_found() from None
     _not_to_be_kept(response)
     return TemporaryPassword(temporary_password=temporary_password)
 
@@ -112,10 +106,24 @@ async def reset_password(
 async def _change_status(
     session: DatabaseSession, user: User, account_id: uuid.UUID, change: StatusChange
 ) -> Account:
-    try:
+    with _as_problems():
         account = await administration.change_status(session, user, account_id, change)
+    return _account(account)
+
+
+@contextmanager
+def _as_problems() -> Iterator[None]:
+    """Answer the administration service's refusals as problems."""
+    try:
+        yield
+    except administration.NotPermitted:
+        raise ProblemError(
+            HTTPStatus.FORBIDDEN, ProblemCode.NOT_PERMITTED, "Only an administrator may do this."
+        ) from None
     except administration.AccountNotFound:
-        raise _not_found() from None
+        raise ProblemError(
+            HTTPStatus.NOT_FOUND, ProblemCode.NOT_FOUND, "There is no such account."
+        ) from None
     except administration.InvalidState:
         raise ProblemError(
             HTTPStatus.CONFLICT,
@@ -123,8 +131,25 @@ async def _change_status(
             "The account's state does not allow this. Reload to see its state now.",
         ) from None
     except administration.LastAdministrator:
-        raise _last_administrator() from None
-    return _account(account)
+        raise ProblemError(
+            HTTPStatus.CONFLICT,
+            ProblemCode.LAST_ADMINISTRATOR,
+            "This is the last active administrator. Make another account an administrator first.",
+        ) from None
+    except administration.OwnPassword:
+        raise ProblemError(
+            HTTPStatus.CONFLICT,
+            ProblemCode.INVALID_STATE,
+            "Change your own password from the Account menu instead.",
+        ) from None
+    except service.AccountDetailsInvalid as error:
+        raise invalid_details_problem(error) from None
+    except service.AccountTaken as error:
+        raise ProblemError(
+            HTTPStatus.CONFLICT,
+            ProblemCode.ACCOUNT_TAKEN,
+            f"Another account already has that {error.field}.",
+        ) from None
 
 
 def _account(account: User) -> Account:
@@ -134,15 +159,3 @@ def _account(account: User) -> Account:
 def _not_to_be_kept(response: Response) -> None:
     # The body holds a password: no browser or proxy cache may keep a copy.
     response.headers["Cache-Control"] = "no-store"
-
-
-def _not_found() -> ProblemError:
-    return ProblemError(HTTPStatus.NOT_FOUND, ProblemCode.NOT_FOUND, "There is no such account.")
-
-
-def _last_administrator() -> ProblemError:
-    return ProblemError(
-        HTTPStatus.CONFLICT,
-        ProblemCode.LAST_ADMINISTRATOR,
-        "This is the last active administrator. Make another account an administrator first.",
-    )

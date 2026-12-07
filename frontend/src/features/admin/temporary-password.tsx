@@ -1,7 +1,7 @@
 "use client";
 
 import { CopyIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/shared/ui/button";
 
@@ -19,6 +19,12 @@ export function TemporaryPassword({
   onDone: () => void;
 }) {
   const [copied, setCopied] = useState<"yes" | "unavailable" | null>(null);
+  const heading = useRef<HTMLParagraphElement>(null);
+
+  // A secret shown once must not appear unnoticed: off screen, or unannounced.
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
 
   async function copy() {
     // The clipboard needs a secure page (HTTPS or this machine).
@@ -34,7 +40,7 @@ export function TemporaryPassword({
 
   return (
     <div className="space-y-3 rounded-lg border p-4">
-      <p className="font-medium">
+      <p ref={heading} tabIndex={-1} className="font-medium outline-none">
         Temporary password for{" "}
         <span className="[overflow-wrap:anywhere]">{username}</span>
       </p>
@@ -64,7 +70,7 @@ export function TemporaryPassword({
         It will not be shown again: N2Watch keeps no copy. Give it to {username}{" "}
         privately; they choose their own password when they sign in.
       </p>
-      <Button type="button" variant="ghost" className="h-11" onClick={onDone}>
+      <Button type="button" variant="outline" className="h-11" onClick={onDone}>
         Done, I have passed it on
       </Button>
     </div>

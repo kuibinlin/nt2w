@@ -11,23 +11,40 @@ import { Spinner } from "@/shared/ui/spinner";
 
 /** Accounts that asked to join, oldest first, each approved or rejected in one action (T8). */
 export function WaitingAccounts({ accounts }: { accounts: Account[] }) {
-  if (accounts.length === 0) {
-    return (
-      <p className="mt-3 text-sm text-muted-foreground">
-        No one is waiting. Requests for an account appear here.
-      </p>
-    );
-  }
+  // Kept here, not in the row: the row is gone once the page is refreshed.
+  const [lastDecision, setLastDecision] = useState<string | null>(null);
+
   return (
-    <ul className="mt-3 divide-y border-y">
-      {accounts.map((account) => (
-        <WaitingAccount key={account.id} account={account} />
-      ))}
-    </ul>
+    <>
+      <p role="status" className="mt-3 text-sm empty:hidden">
+        {lastDecision}
+      </p>
+      {accounts.length === 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">
+          No one is waiting. Requests for an account appear here.
+        </p>
+      ) : (
+        <ul className="mt-3 divide-y border-y">
+          {accounts.map((account) => (
+            <WaitingAccount
+              key={account.id}
+              account={account}
+              onDecided={setLastDecision}
+            />
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
-function WaitingAccount({ account }: { account: Account }) {
+function WaitingAccount({
+  account,
+  onDecided,
+}: {
+  account: Account;
+  onDecided: (decision: string) => void;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -44,6 +61,11 @@ function WaitingAccount({ account }: { account: Account }) {
       setFailure(outcome.message);
       return;
     }
+    onDecided(
+      decision === "approve"
+        ? `Approved ${account.username}: they can sign in now.`
+        : `Rejected ${account.username}. Approve after all from their Actions below.`,
+    );
     router.refresh();
   }
 

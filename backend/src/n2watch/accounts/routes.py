@@ -20,7 +20,7 @@ from n2watch.accounts.sessions import (
     clear_session_cookie,
     set_session_cookie,
 )
-from n2watch.accounts.tables import UserRole
+from n2watch.accounts.tables import UserRole, UserStatus
 from n2watch.core.dependencies import AppSettings, DatabaseSession
 from n2watch.core.problems import FieldError, ProblemCode, ProblemError
 
@@ -57,12 +57,15 @@ async def login(
             ProblemCode.INVALID_CREDENTIALS,
             "The username or password is incorrect.",
         ) from None
-    except service.AccountNotActive:
+    except service.AccountNotActive as error:
         attempts.forget(username)
+        # Only someone who knows the password learns the account's state.
         raise ProblemError(
             HTTPStatus.FORBIDDEN,
             ProblemCode.ACCOUNT_NOT_ACTIVE,
-            "This account is not active. An administrator can activate it.",
+            "This account is waiting for an administrator's approval. Try again later."
+            if error.status == UserStatus.PENDING
+            else "This account is not active. An administrator can activate it.",
         ) from None
     attempts.forget(username)
     set_session_cookie(response, token, settings)
@@ -80,7 +83,7 @@ async def logout(
 @router.get("/me")
 async def me(user: SignedInUser, session: DatabaseSession) -> Me:
     waiting_accounts = (
-        await administration.count_waiting_accounts(session)
+        await administration.count_waiting_accounts(session, user)
         if user.role == UserRole.ADMIN
         else None
     )
@@ -114,6 +117,12 @@ async def change_password(
         raise ProblemError(
             HTTPStatus.FORBIDDEN, ProblemCode.WRONG_PASSWORD, "The current password is incorrect."
         ) from None
+    except service.PasswordChangedMeanwhile:
+        raise ProblemError(
+            HTTPStatus.UNAUTHORIZED,
+            ProblemCode.NOT_AUTHENTICATED,
+            "An administrator has just reset this password. Sign in with the one they give you.",
+        ) from None
     except service.AccountDetailsInvalid as error:
         raise invalid_details_problem(error) from None
     attempts.forget(user.username)
@@ -126,13 +135,16 @@ async def registration(settings: AppSettings) -> Registration:
 
 @router.post("/auth/register", status_code=HTTPStatus.NO_CONTENT)
 async def register(
-    request: RegistrationRequest,
+    details: RegistrationRequest,
     session: DatabaseSession,
     settings: AppSettings,
     passwords: Passwords,
     attempts: RegistrationAttempts,
 ) -> None:
-    """Ask for an account, which waits for an administrator's approval."""
+    """Ask for an account, which waits for an administrator's approval.
+
+    The answer is the same whether or not the username or email is taken.
+    """
     if not settings.self_registration:
         raise ProblemError(
             HTTPStatus.NOT_FOUND, ProblemCode.NOT_FOUND, "Nothing exists at this address."
@@ -140,12 +152,10 @@ async def register(
     _admit(attempts.admit(EVERY_REGISTRATION), "Too many requests for accounts. Try again later.")
     try:
         await service.register(
-            session, passwords, request.username, request.email, request.password
+            session, passwords, details.username, details.email, details.password
         )
     except service.AccountDetailsInvalid as error:
         raise invalid_details_problem(error) from None
-    except service.AccountTaken as error:
-        raise account_taken_problem(error) from None
 
 
 def invalid_details_problem(error: service.AccountDetailsInvalid) -> ProblemError:
@@ -155,14 +165,6 @@ def invalid_details_problem(error: service.AccountDetailsInvalid) -> ProblemErro
         ProblemCode.VALIDATION_FAILED,
         "Some fields are missing or invalid.",
         errors=[FieldError(field=f"body.{error.field}", message=error.problem)],
-    )
-
-
-def account_taken_problem(error: service.AccountTaken) -> ProblemError:
-    return ProblemError(
-        HTTPStatus.CONFLICT,
-        ProblemCode.ACCOUNT_TAKEN,
-        f"Another account already has that {error.field}.",
     )
 
 

@@ -1,7 +1,6 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import Link from "next/link";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -14,27 +13,24 @@ import {
   tryAgainIn,
   UNREACHABLE,
 } from "@/shared/api/problem";
+import {
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  PASSWORD_HINT,
+  USERNAME_PATTERN,
+  USERNAME_RULE,
+} from "@/shared/lib/account-rules";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { fieldDescription, FormField } from "@/shared/ui/form-field";
 import { Input } from "@/shared/ui/input";
 import { Spinner } from "@/shared/ui/spinner";
 
-// The API's rules (backend: accounts/service.py), checked here only to answer sooner.
-const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]{2,31}$/i;
-const MIN_PASSWORD_LENGTH = 12;
 const USERNAME_HINT =
   "3 to 32 letters, digits, dots, dashes or underscores. You sign in with it.";
-const PASSWORD_HINT = `At least ${MIN_PASSWORD_LENGTH} characters. A few unrelated words are easy to remember and hard to guess.`;
 
 const registrationSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .regex(
-      USERNAME_PATTERN,
-      "Use 3 to 32 letters, digits, dots, dashes or underscores, starting with a letter or digit.",
-    ),
+  username: z.string().trim().regex(USERNAME_PATTERN, USERNAME_RULE),
   email: z
     .string()
     .trim()
@@ -42,7 +38,7 @@ const registrationSchema = z.object({
   password: z
     .string()
     .min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters.`)
-    .max(1024, "Use at most 1024 characters."),
+    .max(MAX_PASSWORD_LENGTH, `Use at most ${MAX_PASSWORD_LENGTH} characters.`),
 });
 
 type Registration = z.infer<typeof registrationSchema>;
@@ -93,27 +89,17 @@ export function RegistrationForm() {
         "Requests for accounts have just been closed. Ask an administrator for an account.",
       );
     } else {
-      setFailure(
-        failureMessage(
-          problem,
-          "Sending the request",
-          new Set(["account_taken"]),
-        ),
-      );
+      setFailure(failureMessage(problem, "Sending the request", new Set()));
     }
   }
 
   if (sent) {
     return (
-      <div className="space-y-4">
-        <p role="status" className="text-base">
-          Your request is sent. An administrator will look at it; once they
-          approve it, sign in with the username and password you chose.
-        </p>
-        <Button asChild variant="outline" size="lg" className="h-11">
-          <Link href="/login">Back to sign in</Link>
-        </Button>
-      </div>
+      <p role="status" className="text-base">
+        Your request is sent. An administrator will look at it. No email will
+        tell you when they have approved it: try signing in later, with the
+        username and password you chose.
+      </p>
     );
   }
 

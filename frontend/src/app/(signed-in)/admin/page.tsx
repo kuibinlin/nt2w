@@ -1,8 +1,10 @@
 import { ShieldXIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { fetchCurrentUser } from "@/features/accounts/current-user";
+import { signInPathFor } from "@/features/accounts/sign-in-path";
 import { AccountList } from "@/features/admin/account-list";
 import { fetchAccounts } from "@/features/admin/accounts";
 import { CreateAccountForm } from "@/features/admin/create-account-form";
@@ -22,7 +24,10 @@ export default async function AdminPage() {
     fetchCurrentUser(),
   ]);
 
-  if (accounts === "not permitted" || user === null) {
+  // Never null here: the layout has sent anyone signed out to sign in.
+  if (user === null) redirect(signInPathFor("/admin"));
+
+  if (accounts === "not permitted") {
     return (
       <>
         <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
@@ -30,7 +35,7 @@ export default async function AdminPage() {
           <EmptyState
             icon={<ShieldXIcon />}
             title="Only administrators can open this page"
-            description="Ask an administrator if you need an account approved, created or reset."
+            description="Administrators approve, create and reset accounts here. If your own account needs a change, ask one of them."
             action={
               <Button asChild size="lg">
                 <Link href="/">Go to the feed</Link>

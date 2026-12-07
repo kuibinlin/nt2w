@@ -29,9 +29,10 @@ export default async function LoginPage({
       <p className="text-base font-semibold tracking-tight">N2Watch</p>
       <h1 className="mt-6 text-2xl font-semibold tracking-tight">Sign in</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        {nextPath === "/"
-          ? "An administrator gives you your username and password."
-          : "Sign in to see the page you opened. An administrator gives you your username and password."}
+        {nextPath === "/" ? "" : "Sign in to see the page you opened. "}
+        {registrationOpen
+          ? "Use the username and password you chose, or the ones an administrator gave you."
+          : "An administrator gives you your username and password."}
       </p>
       <div className="mt-8">
         <LoginForm next={nextPath} />

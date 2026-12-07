@@ -53,9 +53,17 @@ class InvalidCredentials(Exception):
 class AccountNotActive(Exception):
     """The password is right, but the account is pending, rejected or suspended."""
 
+    def __init__(self, status: UserStatus) -> None:
+        super().__init__(status)
+        self.status = status
+
 
 class WrongPassword(Exception):
     """The current password given to change it is not the account's password."""
+
+
+class PasswordChangedMeanwhile(Exception):
+    """The password was replaced (by an administrator's reset) while a change was being checked."""
 
 
 def normalise_username(username: str) -> str:
@@ -89,21 +97,30 @@ async def create_first_administrator(
 async def register(
     session: AsyncSession, passwords: PasswordHasher, username: str, email: str, password: str
 ) -> None:
-    """Create an account that may not sign in until an administrator approves it (FR-01)."""
+    """Create an account that may not sign in until an administrator approves it (FR-01).
+
+    A username or email another account has is not refused: nothing is created,
+    and the caller cannot tell, so that registration does not reveal who has an
+    account here (spec section 17.2). The password is hashed either way, so
+    that the time taken does not tell either.
+    """
     username = normalise_username(username)
     check_account_details(username, email, password)
     password_hash = await passwords.hash(password)
-    async with session.begin():
-        await add_account(
-            session,
-            User(
-                username=username,
-                email=email,
-                password_hash=password_hash,
-                role=UserRole.USER,
-                status=UserStatus.PENDING,
-            ),
-        )
+    try:
+        async with session.begin():
+            await add_account(
+                session,
+                User(
+                    username=username,
+                    email=email,
+                    password_hash=password_hash,
+                    role=UserRole.USER,
+                    status=UserStatus.PENDING,
+                ),
+            )
+    except AccountTaken:
+        return
 
 
 async def sign_in(
@@ -133,7 +150,7 @@ async def sign_in(
     if user is None or not password_matches:
         raise InvalidCredentials
     if user.status != UserStatus.ACTIVE:
-        raise AccountNotActive
+        raise AccountNotActive(user.status)
 
     token = secrets.token_urlsafe(32)
     async with session.begin():
@@ -175,6 +192,8 @@ async def change_password(
     Raises:
         WrongPassword: `current_password` is not the user's password.
         AccountDetailsInvalid: the new password is the current one.
+        PasswordChangedMeanwhile: an administrator reset the password while
+            this change was being checked; the reset stands.
     """
     matches, _ = await passwords.verify(current_password, user.password_hash)
     if not matches:
@@ -183,11 +202,16 @@ async def change_password(
         raise AccountDetailsInvalid("new_password", "must differ from the current password")
     password_hash = await passwords.hash(new_password)
     async with session.begin():
-        await session.execute(
+        # Only over the hash just checked: a reset that landed in between must
+        # not be overwritten by whoever held the session it ended.
+        changed = await session.scalar(
             update(User)
-            .where(User.id == user.id)
+            .where(User.id == user.id, User.password_hash == user.password_hash)
             .values(password_hash=password_hash, must_change_password=False)
+            .returning(User.id)
         )
+        if changed is None:
+            raise PasswordChangedMeanwhile
         await revoke_sessions(session, user.id, except_token=current_token)
         record_audit_event(session, user, AuditAction.PASSWORD_CHANGED, user.id)
 

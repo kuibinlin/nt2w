@@ -134,7 +134,7 @@ function AccountRow({ account, isYou }: { account: Account; isYou: boolean }) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-56">
-            {actionsFor(account).map(({ action, label }) => (
+            {actionsFor(account, isYou).map(({ action, label }) => (
               <DropdownMenuItem
                 key={action}
                 className="min-h-11 md:min-h-9"
@@ -213,6 +213,7 @@ function AccountBadges({ account }: { account: Account }) {
 
 function actionsFor(
   account: Account,
+  isYou: boolean,
 ): { action: AccountAction; label: string }[] {
   const byStatus: Record<
     components["schemas"]["UserStatus"],
@@ -228,7 +229,11 @@ function actionsFor(
     account.role === "admin"
       ? { action: "remove-administrator", label: "Remove administrator role" }
       : { action: "make-administrator", label: "Make administrator" },
-    { action: "reset-password", label: "Reset password" },
+    // A reset ends every session, this one too, and its temporary password
+    // would vanish with the page: one's own password is changed instead.
+    ...(isYou
+      ? []
+      : [{ action: "reset-password" as const, label: "Reset password" }]),
   ];
 }
 
@@ -266,7 +271,7 @@ function confirmationFor(
     case "reset-password":
       return {
         title: `Reset the password of ${name}?`,
-        description: `${isYou ? "You are" : `${name} is`} signed out everywhere at once. You get a temporary password to pass on, which must be changed at the next sign-in.`,
+        description: `${name} is signed out everywhere at once. You get a temporary password to pass on, which must be changed at the next sign-in.`,
         confirm: "Reset password",
         keep: "Keep the password",
       };

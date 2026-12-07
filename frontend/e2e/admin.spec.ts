@@ -60,6 +60,10 @@ test("an account an administrator creates must choose its own password, and sees
   const shown = page.getByLabel(`Temporary password for ${username}`);
   const temporaryPassword = (await shown.textContent()) ?? "";
   expect(temporaryPassword.length).toBeGreaterThanOrEqual(16);
+  // Focus moves to it, so that it is neither off screen nor unannounced.
+  await expect(
+    page.getByText(`Temporary password for ${username}`),
+  ).toBeFocused();
   await expect(page.getByText("It will not be shown again")).toBeVisible();
   await checkWithAxe(page);
   await page.getByRole("button", { name: "Done, I have passed it on" }).click();
@@ -116,7 +120,7 @@ test("a request for an account waits, and approving it takes three actions from 
   await expect(dave.getByRole("status")).toContainText("Your request is sent");
   await signInWith(dave, username, PASSWORD);
   await expect(dave.getByRole("main").getByRole("alert")).toHaveText(
-    "This account is not active. An administrator can activate it.",
+    "This account is waiting for an administrator's approval. Try again later.",
   );
 
   // The administrator, from the feed: Account, Admin, Approve.
@@ -130,6 +134,9 @@ test("a request for an account waits, and approving it takes three actions from 
   const waiting = page.getByRole("region", { name: /^Waiting for approval/ });
   await expect(waiting.getByText(username, { exact: true })).toBeVisible();
   await waiting.getByRole("button", { name: `Approve ${username}` }).click();
+  await expect(waiting.getByRole("status")).toHaveText(
+    `Approved ${username}: they can sign in now.`,
+  );
 
   await expect(waiting.getByText(username, { exact: true })).toHaveCount(0);
   await expect(

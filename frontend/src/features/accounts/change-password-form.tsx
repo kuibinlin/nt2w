@@ -15,15 +15,15 @@ import {
   tryAgainIn,
   UNREACHABLE,
 } from "@/shared/api/problem";
+import {
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  PASSWORD_HINT,
+} from "@/shared/lib/account-rules";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { fieldDescription, FormField } from "@/shared/ui/form-field";
 import { Spinner } from "@/shared/ui/spinner";
-
-// The API's limits (backend: accounts/service.py).
-const MIN_PASSWORD_LENGTH = 12;
-const MAX_PASSWORD_LENGTH = 1024;
-const NEW_PASSWORD_HINT = `At least ${MIN_PASSWORD_LENGTH} characters. A few unrelated words are easy to remember and hard to guess.`;
 
 const passwordChangeSchema = z
   .object({
@@ -158,7 +158,7 @@ export function ChangePasswordForm({
       <FormField
         id="new_password"
         label="New password"
-        hint={NEW_PASSWORD_HINT}
+        hint={PASSWORD_HINT}
         error={errors.new_password?.message}
       >
         <PasswordInput
@@ -168,7 +168,7 @@ export function ChangePasswordForm({
           showLabel="Show new password"
           aria-invalid={errors.new_password ? true : undefined}
           aria-describedby={fieldDescription("new_password", {
-            hint: NEW_PASSWORD_HINT,
+            hint: PASSWORD_HINT,
             error: errors.new_password?.message,
           })}
           {...register("new_password")}

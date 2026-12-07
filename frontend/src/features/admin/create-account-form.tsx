@@ -10,25 +10,18 @@ import { administer } from "@/features/admin/administer";
 import { TemporaryPassword } from "@/features/admin/temporary-password";
 import { fieldError } from "@/shared/api/problem";
 import type { components } from "@/shared/api/schema";
+import { USERNAME_PATTERN, USERNAME_RULE } from "@/shared/lib/account-rules";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { fieldDescription, FormField } from "@/shared/ui/form-field";
 import { Input } from "@/shared/ui/input";
 import { Spinner } from "@/shared/ui/spinner";
 
-// The API's rule (backend: accounts/service.py), checked here only to answer sooner.
-const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]{2,31}$/i;
 const USERNAME_HINT =
   "3 to 32 letters, digits, dots, dashes or underscores. They sign in with it.";
 
 const newAccountSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .regex(
-      USERNAME_PATTERN,
-      "Use 3 to 32 letters, digits, dots, dashes or underscores, starting with a letter or digit.",
-    ),
+  username: z.string().trim().regex(USERNAME_PATTERN, USERNAME_RULE),
   email: z
     .string()
     .trim()

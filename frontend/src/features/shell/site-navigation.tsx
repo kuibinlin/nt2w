@@ -165,10 +165,11 @@ function AccountMenu({
         >
           <span className="relative">
             <CircleUserIcon aria-hidden="true" />
+            {/* On a phone, on the icon; on a desktop, beside the word, where it is larger. */}
             {waiting > 0 && (
               <span
                 aria-hidden="true"
-                className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] leading-4 font-semibold text-primary-foreground"
+                className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] leading-4 font-semibold text-primary-foreground md:hidden"
               >
                 {waiting}
               </span>
@@ -176,9 +177,17 @@ function AccountMenu({
           </span>
           Account
           {waiting > 0 && (
-            <span className="sr-only">
-              {`, ${waiting} ${waiting === 1 ? "account" : "accounts"} waiting for approval`}
-            </span>
+            <>
+              <Badge
+                aria-hidden="true"
+                className="ml-auto hidden md:inline-flex"
+              >
+                {waiting} waiting
+              </Badge>
+              <span className="sr-only">
+                {`, ${waiting} ${waiting === 1 ? "account" : "accounts"} waiting for approval`}
+              </span>
+            </>
           )}
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="end" className="min-w-48">

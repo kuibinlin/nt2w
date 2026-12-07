@@ -1,10 +1,12 @@
 """Account administration: approval, creation, suspension, roles and password resets (FR-01, §17.2).
 
-Only administrators reach these functions (the routes take `AdminUser`), and
-each records what it changed as an audit event in the same transaction as the
-change. Every change locks the users table first: two administrators acting at
-once must not, between them, leave no active administrator, and changes are
-rare enough that taking them one at a time costs nothing.
+Each function takes the administrator acting and refuses anyone else
+(`NotPermitted`), whatever calls it; the routes also take `AdminUser`. Each
+change records itself as an audit event in the same transaction. Every change
+locks the users table first and then checks the administrator again: two
+administrators acting at once must not, between them, leave no active
+administrator, nor may one act after another has removed their rights. Changes
+are rare enough that taking them one at a time costs nothing.
 """
 
 import secrets
@@ -25,8 +27,14 @@ from n2watch.accounts.service import (
 )
 from n2watch.accounts.tables import AuditAction, User, UserRole, UserStatus
 
-# 12 random bytes are 16 URL-safe characters: 96 bits, never stored or logged.
-TEMPORARY_PASSWORD_BYTES = 12
+# Lower-case letters and digits without look-alikes (no i, l, o, 0 or 1), easy
+# to read out and to type on a phone: 20 of them hold about 99 bits.
+TEMPORARY_PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+TEMPORARY_PASSWORD_LENGTH = 20
+
+
+class NotPermitted(Exception):
+    """The person acting is not, or is no longer, an active administrator."""
 
 
 class AccountNotFound(Exception):
@@ -39,6 +47,11 @@ class InvalidState(Exception):
 
 class LastAdministrator(Exception):
     """The change would leave no active administrator."""
+
+
+class OwnPassword(Exception):
+    """An administrator may not reset their own password: the reset would end
+    their own session, and its temporary password with it. They change it instead."""
 
 
 class StatusChange(StrEnum):
@@ -74,8 +87,9 @@ _MOVES = {
 }
 
 
-async def list_accounts(session: AsyncSession) -> list[User]:
+async def list_accounts(session: AsyncSession, administrator: User) -> list[User]:
     """Every account: those waiting for approval first, oldest first; then the rest by name."""
+    _require_administrator(administrator)
     is_waiting = case((User.status == UserStatus.PENDING, 0), else_=1)
     waiting_since = case((User.status == UserStatus.PENDING, User.created_at))
     async with session.begin():
@@ -85,7 +99,8 @@ async def list_accounts(session: AsyncSession) -> list[User]:
         return list(accounts)
 
 
-async def count_waiting_accounts(session: AsyncSession) -> int:
+async def count_waiting_accounts(session: AsyncSession, administrator: User) -> int:
+    _require_administrator(administrator)
     async with session.begin():
         waiting = await session.scalar(
             select(func.count()).select_from(User).where(User.status == UserStatus.PENDING)
@@ -111,11 +126,11 @@ async def create_account(
         AccountTaken: another account has the username or email.
     """
     username = normalise_username(username)
-    temporary_password = secrets.token_urlsafe(TEMPORARY_PASSWORD_BYTES)
+    temporary_password = _temporary_password()
     check_account_details(username, email, temporary_password)
     password_hash = await passwords.hash(temporary_password)
     async with session.begin():
-        await _lock_accounts(session)
+        await _lock_accounts_as(session, administrator)
         account = User(
             username=username,
             email=email,
@@ -141,7 +156,7 @@ async def change_status(
     """
     move = _MOVES[change]
     async with session.begin():
-        await _lock_accounts(session)
+        await _lock_accounts_as(session, administrator)
         account = await _account(session, account_id)
         if account.status not in move.allowed_from:
             raise InvalidState
@@ -169,7 +184,7 @@ async def change_role(
         AccountNotFound, LastAdministrator.
     """
     async with session.begin():
-        await _lock_accounts(session)
+        await _lock_accounts_as(session, administrator)
         account = await _account(session, account_id)
         if account.role == role:
             return account
@@ -190,12 +205,14 @@ async def reset_password(
     Its owner must change it at their next sign-in.
 
     Raises:
-        AccountNotFound.
+        AccountNotFound, OwnPassword.
     """
-    temporary_password = secrets.token_urlsafe(TEMPORARY_PASSWORD_BYTES)
+    if account_id == administrator.id:
+        raise OwnPassword
+    temporary_password = _temporary_password()
     password_hash = await passwords.hash(temporary_password)
     async with session.begin():
-        await _lock_accounts(session)
+        await _lock_accounts_as(session, administrator)
         account = await _account(session, account_id)
         account.password_hash = password_hash
         account.must_change_password = True
@@ -204,10 +221,28 @@ async def reset_password(
     return temporary_password
 
 
-async def _lock_accounts(session: AsyncSession) -> None:
+async def _lock_accounts_as(session: AsyncSession, administrator: User) -> None:
+    """Take the users table for this change, then check the administrator again.
+
+    Their rights were read before the lock; another administrator may have
+    suspended or demoted them since.
+    """
     # Conflicts with itself, so administrative changes run one at a time.
     # Reading accounts goes on; a sign-in's update waits the few milliseconds.
     await session.execute(text("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE"))
+    await session.refresh(administrator)
+    _require_administrator(administrator)
+
+
+def _require_administrator(user: User) -> None:
+    if user.role != UserRole.ADMIN or user.status != UserStatus.ACTIVE:
+        raise NotPermitted
+
+
+def _temporary_password() -> str:
+    return "".join(
+        secrets.choice(TEMPORARY_PASSWORD_ALPHABET) for _ in range(TEMPORARY_PASSWORD_LENGTH)
+    )
 
 
 async def _account(session: AsyncSession, account_id: uuid.UUID) -> User:

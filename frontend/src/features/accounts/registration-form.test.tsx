@@ -59,19 +59,14 @@ describe("RegistrationForm", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("passes on the API's words when the name is taken", async () => {
-    fetchMock.mockResolvedValue(
-      problem(409, {
-        code: "account_taken",
-        detail: "Another account already has that username.",
-      }),
-    );
+  it("says plainly that no email will follow", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
     render(<RegistrationForm />);
 
-    fillIn("alice");
+    fillIn("dave");
 
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Another account already has that username.",
+    expect((await screen.findByRole("status")).textContent).toContain(
+      "No email will tell you",
     );
   });
 
