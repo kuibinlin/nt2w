@@ -1,10 +1,21 @@
-"""The users and sessions tables (spec section 10)."""
+"""The users, sessions and audit_events tables (spec section 10)."""
 
 import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Index, LargeBinary, func, text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    LargeBinary,
+    false,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from n2watch.core.database import Base
@@ -24,14 +35,14 @@ class UserStatus(StrEnum):
     SUSPENDED = "suspended"
 
 
-def _stored_as_values(enum: type[StrEnum], name: str) -> Enum:
+def _stored_as_values(enum: type[StrEnum], name: str, length: int = 16) -> Enum:
     """Text checked against the enum's values, not a PostgreSQL enum type, which is harder to change."""
     return Enum(
         enum,
         name=name,
         native_enum=False,
         create_constraint=True,
-        length=16,
+        length=length,
         values_callable=lambda members: [member.value for member in members],
     )
 
@@ -56,6 +67,8 @@ class User(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    must_change_password: Mapped[bool] = mapped_column(server_default=false())
+    """Set when an administrator chose the password; cleared when its owner changes it."""
 
 
 class UserSession(Base):
@@ -71,3 +84,35 @@ class UserSession(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AuditAction(StrEnum):
+    ACCOUNT_CREATED = "account_created"
+    ACCOUNT_APPROVED = "account_approved"
+    ACCOUNT_REJECTED = "account_rejected"
+    ACCOUNT_SUSPENDED = "account_suspended"
+    ACCOUNT_REACTIVATED = "account_reactivated"
+    ROLE_CHANGED = "role_changed"
+    PASSWORD_RESET = "password_reset"
+    PASSWORD_CHANGED = "password_changed"
+
+
+class AuditEvent(Base):
+    """Who did what to which account, and when (spec section 17.2).
+
+    `details` holds only what was changed, such as a role or a status: never a
+    password, a hash or a token. The specification calls it metadata, a name
+    SQLAlchemy reserves.
+    """
+
+    __tablename__ = "audit_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    actor_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    action: Mapped[AuditAction] = mapped_column(
+        _stored_as_values(AuditAction, "audit_action", length=32)
+    )
+    target_id: Mapped[uuid.UUID]
+    """The account acted on, for every action so far."""
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    details: Mapped[dict[str, str]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))

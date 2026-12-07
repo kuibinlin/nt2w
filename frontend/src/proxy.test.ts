@@ -52,11 +52,26 @@ describe("proxy", () => {
     );
   });
 
-  it("lets the Login page through without a session cookie", () => {
-    const request = new NextRequest("http://127.0.0.1:3000/login?next=%2F");
+  it.each(["/login?next=%2F", "/register"])(
+    "lets %s through without a session cookie",
+    (path) => {
+      const request = new NextRequest(`http://127.0.0.1:3000${path}`);
 
-    expect(proxy(request).headers.get("location")).toBeNull();
-  });
+      expect(proxy(request).headers.get("location")).toBeNull();
+    },
+  );
+
+  // Only those exact pages: a page below them is not public.
+  it.each(["/register/x", "/registered", "/change-password", "/admin"])(
+    "sends %s without a session cookie to the Login page",
+    (path) => {
+      const request = new NextRequest(`http://127.0.0.1:3000${path}`);
+
+      const location = new URL(proxy(request).headers.get("location") ?? "");
+
+      expect(location.pathname).toBe("/login");
+    },
+  );
 
   it("tells a page which address was asked for, replacing any value the browser sent", () => {
     const request = new NextRequest("http://127.0.0.1:3000/videos/abc?t=42", {

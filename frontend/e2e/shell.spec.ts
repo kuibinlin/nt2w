@@ -28,7 +28,9 @@ test("C1: the navigation and the account menu offer the same items at both width
     "Feed",
     "Search",
     "Channels",
-    "Account",
+    // With a count while accounts wait for approval (WI-010); other tests
+    // running at the same time may have asked for one.
+    /Account/,
   ]);
   await expect(
     mainNavigation(page).getByRole("link", { name: "Feed" }),
@@ -40,7 +42,8 @@ test("C1: the navigation and the account menu offer the same items at both width
     "Schedule",
     "Notifications",
     "Settings",
-    "Admin",
+    "Change password",
+    /^Admin/,
     "Sign out",
   ]);
   const hrefs = await items.evaluateAll((links) =>
@@ -50,6 +53,7 @@ test("C1: the navigation and the account menu offer the same items at both width
     "/schedule",
     "/notifications",
     "/settings",
+    "/change-password",
     "/admin",
     null,
   ]);

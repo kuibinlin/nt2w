@@ -7,4 +7,6 @@ import type { components } from "@/shared/api/schema";
 export interface SignedInUser {
   username: string;
   role: components["schemas"]["UserRole"];
+  /** For an administrator, the accounts waiting for approval; null for anyone else. */
+  waiting_accounts: number | null;
 }

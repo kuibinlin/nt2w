@@ -71,6 +71,14 @@ class Settings(BaseSettings):
 
     login_failure_window_minutes: int = Field(default=15, ge=1, le=1440)
 
+    self_registration: bool = False
+    """Let people ask for an account, which waits for an administrator's approval (FR-01)."""
+
+    registration_limit: int = Field(default=10, ge=1, le=1000)
+    """Requests for an account accepted within the window, from everyone together."""
+
+    registration_window_minutes: int = Field(default=60, ge=1, le=1440)
+
     channel_lookup_timeout_seconds: int = Field(default=15, ge=1, le=120)
     """How long to wait on YouTube for each step of finding a channel from its handle."""
 
