@@ -91,6 +91,8 @@ The job that transcribes a video, stage `process_video`, also downloads its audi
 
 - No separate download queue or worker container; §17.3's stream per stage becomes one stream for `process_video`, then summary and notification streams.
 - A video that will be available later (a live stream) should wait without spending attempts; the queue has no such outcome yet (M3 slice 7).
+- The transcription stage (`asr/stage.py`) composes other features: it calls `download.stage.downloaded_audio`, the queue's `jobs.service` and `jobs.worker`, and `videos.transcripts`, none of which is a `service.py`. The import contract lists these as named exceptions rather than widening the rule of ADR-0003; when M3 slice 7 builds the pipeline that chains stages, these imports should move there or behind each feature's `service.py`.
+- Only one transcription uses the models at a time, so the worker that runs `process_video` must take one job at a time (a typed setting, default 1), not the queue's shared limit of ten: otherwise ten downloads run at once and nine jobs hold their decoded audio while they wait (spec §18.3). Wiring the worker is M3 slice 7.
 
 ### How we will know it was wrong
 
