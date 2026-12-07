@@ -65,6 +65,37 @@ The import layers change: `discovery` sits between the features that use it (`ch
 
 ## Progress
 
+- 2026-12-08: steps 1 to 5 done; merged `m1-integration` (WI-010, WI-014) and moved the discovery work onto WI-014's `SaveResult`. The run's job (`run_sync`) lives in `channels/sync_job.py` so that the API does not import the worker.
+- 2026-12-08: done-check. Three reviewers (change, reliability, security); their findings and what was done with them are under Evidence.
+- Decisions taken here: OD-09 confirmed and OD-10 decided (ADR-0011), both under delegation. The watermark `last_successful_discovery_at` is on `subscriptions`, not `channels` (§10, §17.4). `processing_jobs.video_id` has no foreign key, because the dispatcher loads only the jobs tables. The run table is `sync_history`, as §10 names it.
+- Next: owner review.
+
 ## Evidence
 
+`make check`, 2026-12-08, after the review fixes: exit 0. "All checks passed!" (Ruff); "Contracts: 1 kept, 0 broken." (import layers); "Success: no issues found in 150 source files" (mypy); "841 passed in 60.19s" (backend); "Test Files 11 passed (11)", "Tests 86 passed (86)" (frontend).
+
+The backend image (`python:3.15.2-slim-trixie`, pinned) has system time-zone data: `ZoneInfo('Asia/Singapore')` loads in `n2watch-backend:local`.
+
+Review findings and what was done:
+
+- Reliability 1, change 1: a failed `process_video` job blocked the video for good, and the feed gives no live status, so a scheduled stream it lists is queued. Fixed: the unique index now covers jobs that have not failed (`uq_processing_jobs_process_video_not_failed`), and a rediscovered video whose job failed is queued again (tests in `test_saving.py` and `test_stages.py`). The live status gap in the feed is a follow-up for the processing stage.
+- Reliability 2, change 2: a last attempt that failed other than with `SourceUnavailable` left the run pending. Fixed for any exception raised while finding uploads (`test_c8_any_failure_on_the_last_attempt_records_the_run_as_failed`). Not fixed: a worker killed on its last attempt, or a save that fails on it; see follow-ups.
+- Reliability 3: resuming while a cancel was being saved lost the first sync. Fixed: the cancel re-reads the subscription under its row lock and, if resumed, raises so the job is retried (`test_c9_a_subscription_resumed_while_its_run_is_being_cancelled_keeps_the_run`).
+- Reliability 4, change 3: a walk longer than its limit was retried. Fixed: `TooManyUploads` fails the run and the job at once with `PermanentJobError` (`test_c8_a_window_with_more_uploads_than_a_source_lists_fails_at_once`).
+- Reliability 5: queued `process_video` jobs are re-published every redelivery interval until a worker runs that stage. Not fixed here; see follow-ups.
+- Change 4, security note: the document type check was a byte search that a UTF-16 document passed. Fixed: the parser itself stops at a document type declaration (`test_c1_a_document_type_declaration_is_refused_in_any_encoding`). Security note: the size cap counted decompressed bytes. Fixed: the feed is asked for with `Accept-Encoding: identity`.
+- Change 5: two sets of "not yet processable" streams. Fixed: one `NOT_YET_PROCESSABLE` in `sources.py`, used by both.
+- Change 6: the watermark's docstring overstated. Fixed.
+- Change 7: test file names in the plan. Fixed.
+- Security 1 (low): following and resuming queue YouTube work without a per-user bound. Partly fixed: only a change from paused to enabled starts a first sync again (`test_c9_saying_enabled_again_queues_nothing_but_pausing_and_resuming_retries_a_failed_sync`). Rate limits and quotas are a §16 decision; see follow-ups.
+- Security confirmed that the standard-library XML parser is safe here without defusedxml: expat is 2.7.4, checked in this session.
+
 ## Follow-ups
+
+- M3 slice 7: the `process_video` stage must treat "not yet available" (upcoming, live, `post_live`) as worth retrying later, never as a final failure. The RSS feed gives no live status, so discovery queues a scheduled stream it lists.
+- Until a worker runs `process_video`, the dispatcher re-publishes each queued job every `job_redelivery_seconds`, and the Redis stream is never trimmed. Resolve with M3 slice 7, or give the stream an approximate `maxlen`.
+- M2 slice 6: a run whose job failed without the run being marked (worker killed, or its save failing, on the last attempt) stays `pending`. Show a pending run whose job has failed as failed (one join), or mark it in the dispatcher's reclaim pass.
+- §16 rate limits and quotas: following made-up bare channel IDs, or unfollowing and following again, queues failing discovery work without a per-user bound.
+- M4 slice 2: everyone's windows use the operator's `N2WATCH_DEFAULT_TIMEZONE` until users have a time zone.
+- Not verified against YouTube: the feed's Shorts links, yt-dlp's missing-tab wording and its field shapes. Check them with one test channel when contacting YouTube is allowed.
+- The Channels page does not show a failed first sync (M2 slice 6).
