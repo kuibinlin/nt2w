@@ -5,6 +5,8 @@ Every setting is an environment variable named N2WATCH_<FIELD>, listed in
 code is given a Settings object.
 """
 
+import tempfile
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
@@ -57,6 +59,22 @@ class Settings(BaseSettings):
     """Failed sign-ins allowed for one username within the window before it is refused."""
 
     login_failure_window_minutes: int = Field(default=15, ge=1, le=1440)
+
+    # The download stage (spec sections 17.3 and 19.8).
+    download_folder: Path = Path(tempfile.gettempdir()) / "n2watch-jobs"
+    """Each job's working folder is made here and removed when the job ends."""
+
+    download_max_duration_minutes: int = Field(default=120, ge=1, le=24 * 60)
+    """Longer videos, and videos whose length YouTube does not give, are not downloaded."""
+
+    download_socket_timeout_seconds: int = Field(default=30, ge=1, le=300)
+    """How long YouTube may stay silent before a download fails and is retried."""
+
+    download_conversion_timeout_seconds: int = Field(default=600, ge=10, le=2 * 60 * 60)
+    """How long FFmpeg may take to convert one video's audio."""
+
+    download_abandoned_folder_hours: int = Field(default=24, ge=1, le=30 * 24)
+    """A job folder older than this was left by a worker that was killed; the sweep removes it."""
 
     @field_validator("database_url")
     @classmethod
