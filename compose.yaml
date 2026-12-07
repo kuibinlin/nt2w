@@ -21,6 +21,12 @@ x-backend-environment: &backend-environment
   N2WATCH_PASSWORD_HASH_PARALLELISM: ${N2WATCH_PASSWORD_HASH_PARALLELISM:-4}
   N2WATCH_PASSWORD_HASH_CONCURRENCY: ${N2WATCH_PASSWORD_HASH_CONCURRENCY:-2}
   N2WATCH_CHANNEL_LOOKUP_TIMEOUT_SECONDS: ${N2WATCH_CHANNEL_LOOKUP_TIMEOUT_SECONDS:-15}
+  N2WATCH_DEFAULT_TIMEZONE: ${N2WATCH_DEFAULT_TIMEZONE:-Asia/Singapore}
+  N2WATCH_SCHEDULE_DEFAULT_TIMES: ${N2WATCH_SCHEDULE_DEFAULT_TIMES:-["08:00","12:00","20:00"]}
+  N2WATCH_SCHEDULE_MIN_INTERVAL_MINUTES: ${N2WATCH_SCHEDULE_MIN_INTERVAL_MINUTES:-5}
+  N2WATCH_SCHEDULER_TICK_SECONDS: ${N2WATCH_SCHEDULER_TICK_SECONDS:-60}
+  N2WATCH_SYNC_MAX_DAYS: ${N2WATCH_SYNC_MAX_DAYS:-31}
+  N2WATCH_MANUAL_SYNCS_PER_HOUR: ${N2WATCH_MANUAL_SYNCS_PER_HOUR:-10}
 
 x-backend: &backend
   build: ./backend
@@ -123,13 +129,14 @@ services:
 
   api:
     <<: *backend
-    # Only the API holds the key that reads notification credentials, so that a
-    # worker handling downloaded media never could (spec §17.7).
+    # The API and the worker that sends notifications hold the key that reads
+    # their credentials; no service handling downloaded media does (spec §17.7).
     environment:
       <<: *backend-environment
       N2WATCH_NOTIFICATION_KEY: ${N2WATCH_NOTIFICATION_KEY:?run make install to add it to .env}
       N2WATCH_NOTIFICATION_TIMEOUT_SECONDS: ${N2WATCH_NOTIFICATION_TIMEOUT_SECONDS:-10}
       N2WATCH_NOTIFICATION_TESTS_PER_HOUR: ${N2WATCH_NOTIFICATION_TESTS_PER_HOUR:-10}
+      N2WATCH_SEARCH_TIMEOUT_MS: ${N2WATCH_SEARCH_TIMEOUT_MS:-5000}
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:
@@ -150,13 +157,21 @@ services:
     <<: *jobs
     command: ["python", "-m", "n2watch.jobs.dispatcher"]
 
-  # Runs discovery, no-op and summary jobs (backend/src/n2watch/worker_main.py,
-  # role "general"). Summaries wait until N2WATCH_SUMMARY_MODEL is set.
+  # Runs discovery, no-op, summary and delivery jobs
+  # (backend/src/n2watch/worker_main.py, role "general"). Summaries wait until
+  # N2WATCH_SUMMARY_MODEL is set. It sends notifications, so it holds the key
+  # that reads destinations' credentials; it handles no downloaded media,
+  # which the transcription worker does (spec §17.7).
   worker:
     <<: *jobs
     command: ["python", "-m", "n2watch.worker_main", "general"]
     environment:
       <<: *jobs-environment
+      N2WATCH_NOTIFICATION_KEY: ${N2WATCH_NOTIFICATION_KEY:?run make install to add it to .env}
+      N2WATCH_NOTIFICATION_TIMEOUT_SECONDS: ${N2WATCH_NOTIFICATION_TIMEOUT_SECONDS:-10}
+      N2WATCH_PUBLIC_URL: ${N2WATCH_PUBLIC_URL:-}
+      N2WATCH_NOTIFY_INITIAL_SYNC: ${N2WATCH_NOTIFY_INITIAL_SYNC:-true}
+      N2WATCH_NOTIFY_HISTORICAL: ${N2WATCH_NOTIFY_HISTORICAL:-false}
       N2WATCH_DEFAULT_TIMEZONE: ${N2WATCH_DEFAULT_TIMEZONE:-Asia/Singapore}
       N2WATCH_DISCOVERY_INCLUDE_SHORTS: ${N2WATCH_DISCOVERY_INCLUDE_SHORTS:-false}
       N2WATCH_DISCOVERY_TIMEOUT_SECONDS: ${N2WATCH_DISCOVERY_TIMEOUT_SECONDS:-30}
@@ -236,6 +251,25 @@ services:
         limits:
           cpus: "${N2WATCH_OLLAMA_CPUS:-4}"
           memory: ${N2WATCH_OLLAMA_MEMORY:-8G}
+
+  # The scheduler (ADR-0015): starts due scheduled checks once a minute. It
+  # needs PostgreSQL only; a second one would idle under the tick's lock.
+  scheduler:
+    <<: *backend
+    command: ["python", "-m", "n2watch.scheduler_main"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-m", "n2watch.jobs.lifecycle"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
 
   frontend:
     build: ./frontend

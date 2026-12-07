@@ -1,10 +1,11 @@
-"""A discovered video becomes a transcript and a summary through the real queue (WI-017 C7; AC-07, AC-08).
+"""A discovered video becomes a transcript, a summary and its deliveries through the real queue (WI-017 C7; AC-07, AC-08).
 
-Everything between discovery and the summary is real: PostgreSQL, the outbox,
-the dispatcher, Redis streams, a transcription worker and a general worker,
-each serving only its own stages, and FFmpeg decoding the audio. Only the
-outside world is faked: YouTube hands over a generated tone, the speech models
-say scripted sentences, and the chat model replies with a fixed summary.
+Everything between discovery and the deliveries is real: PostgreSQL, the
+outbox, the dispatcher, Redis streams, a transcription worker and a general
+worker, each serving only its own stages, and FFmpeg decoding the audio. Only
+the outside world is faked: YouTube hands over a generated tone, the speech
+models say scripted sentences, and the chat model replies with a fixed
+summary. No delivery job runs, so nothing is sent.
 """
 
 import asyncio
@@ -17,7 +18,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from cryptography.fernet import Fernet
+from pydantic import SecretStr
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.channels.tables import Channel
@@ -29,9 +33,13 @@ from n2watch.download.failures import DownloadFailed, FailureReason
 from n2watch.download.youtube import Approve, ProgressCallback
 from n2watch.jobs.broker import create_broker
 from n2watch.jobs.dispatcher import dispatch_once
-from n2watch.jobs.service import enqueue_job, reclaim_expired_leases
+from n2watch.jobs.service import reclaim_expired_leases
 from n2watch.jobs.tables import JobStage, JobStatus, ProcessingJob
 from n2watch.jobs.worker import StageWorker, run_job, serve_stages
+from n2watch.notifications.credentials import CredentialCipher
+from n2watch.notifications.deliveries import enqueue_deliveries
+from n2watch.notifications.platforms import Platform
+from n2watch.notifications.tables import DeliveryStatus, NotificationDelivery
 from n2watch.pipeline.summary_stage import summary_work
 from n2watch.pipeline.transcription_stage import (
     queue_summary,
@@ -42,6 +50,7 @@ from n2watch.summaries.chat_model import ChatModelUnavailable
 from n2watch.summaries.tables import Summary
 from n2watch.videos.transcripts import read_transcript
 from tests.integration.jobs.harness import age_lease, wait_until
+from tests.integration.notifications.support import add_destination, add_user, follow
 from tests.integration.pipeline.fakes import ScriptedChatModel
 from tests.integration.pipeline.test_transcription_stage import write_tone
 from tests.unit.asr.fakes import FakeSpeechModels, models_once, said
@@ -52,6 +61,7 @@ Sessions = async_sessionmaker[AsyncSession]
 
 YOUTUBE_ID = "BBBBBBBBBBB"
 TITLE = "Rain in the hills"
+CHANNEL_ID = uuid.UUID("00000000-0000-4000-8000-000000000001")  # each test has its own database
 CHANNEL_YOUTUBE_ID = "UChills00000000000000000"
 
 
@@ -86,17 +96,43 @@ def settings(job_settings: JobSettings, tmp_path: Path) -> JobSettings:
     )
 
 
-async def discover_video(sessions: Sessions) -> uuid.UUID:
-    """Save the upload as discovery does, which queues its `process_video` job; return the video."""
-    channel_id = uuid.uuid4()
+async def add_channel(sessions: Sessions) -> None:
     async with sessions.begin() as session:
-        session.add(Channel(id=channel_id, youtube_channel_id=CHANNEL_YOUTUBE_ID, name="Hills"))
-        await session.flush()
+        await session.execute(
+            insert(Channel)
+            .values(id=CHANNEL_ID, youtube_channel_id=CHANNEL_YOUTUBE_ID, name="Hills")
+            .on_conflict_do_nothing()
+        )
+
+
+async def discover_video(sessions: Sessions) -> uuid.UUID:
+    """Save the upload as the discovery job does, which queues its `process_video` job; return the video."""
+    await add_channel(sessions)
+    async with sessions.begin() as session:
         upload = Upload(YOUTUBE_ID, TITLE, Publication.exact(datetime(2026, 12, 7, tzinfo=UTC)))
-        assert await save_uploads(session, channel_id, [upload]) == 1
-    job = await the_job(sessions, JobStage.PROCESS_VIDEO)
+        # As `worker_main` gives it: a video found again gets the deliveries it lacks.
+        await save_uploads(session, CHANNEL_ID, [upload], on_video_saved=enqueue_deliveries)
+    job = await the_job(sessions, JobStage.PROCESS_VIDEO)  # one, however often it is found
     assert job.video_id is not None
     return job.video_id
+
+
+async def add_follower_with_telegram(sessions: Sessions, username: str) -> uuid.UUID:
+    """A user who follows the channel and has an enabled Telegram destination; return the destination."""
+    await add_channel(sessions)
+    user_id = await add_user(sessions, username)
+    await follow(sessions, user_id, CHANNEL_ID)
+    cipher = CredentialCipher(SecretStr(Fernet.generate_key().decode()))
+    return await add_destination(sessions, cipher, user_id, Platform.TELEGRAM)
+
+
+async def deliveries_of(sessions: Sessions, video_id: uuid.UUID) -> list[NotificationDelivery]:
+    async with sessions() as session:
+        return list(
+            await session.scalars(
+                select(NotificationDelivery).where(NotificationDelivery.video_id == video_id)
+            )
+        )
 
 
 async def jobs_of(session: AsyncSession, stage: JobStage) -> list[ProcessingJob]:
@@ -169,6 +205,7 @@ async def test_c7_a_discovered_video_is_transcribed_and_summarised_once_through_
     youtube = FakeYouTube()
     models = three_sentences()
     chat_model = ScriptedChatModel()
+    telegram = await add_follower_with_telegram(sessions, "follower")
     video_id = await discover_video(sessions)
 
     async with (
@@ -184,6 +221,15 @@ async def test_c7_a_discovered_video_is_transcribed_and_summarised_once_through_
 
     transcription = await the_job(sessions, JobStage.PROCESS_VIDEO)
     summary = await the_job(sessions, JobStage.SUMMARISE_VIDEO)
+    # The follower's delivery was queued with the summary, and waits for its job.
+    [delivery] = await deliveries_of(sessions, video_id)
+    delivery_job = await the_job(sessions, JobStage.DELIVERY)
+    assert (delivery.destination_id, delivery.status, delivery.job_id) == (
+        telegram,
+        DeliveryStatus.PENDING,
+        delivery_job.id,
+    )
+    assert delivery_job.status == JobStatus.QUEUED
     assert (transcription.status, transcription.attempts) == (JobStatus.SUCCEEDED, 1)
     assert (summary.status, summary.attempts, summary.video_id) == (
         JobStatus.SUCCEEDED,
@@ -204,9 +250,11 @@ async def test_c7_a_discovered_video_is_transcribed_and_summarised_once_through_
 async def test_ac07_repeating_any_stage_of_a_processed_video_does_no_work_again(
     sessions: Sessions, settings: JobSettings, stream_prefix: str
 ) -> None:
+    """FR-08: what exists is reused, and only what is missing is made, down to each new follower's delivery."""
     youtube = FakeYouTube()
     models = three_sentences()
     chat_model = ScriptedChatModel()
+    first = await add_follower_with_telegram(sessions, "first")
     video_id = await discover_video(sessions)
     async with (
         running(
@@ -221,21 +269,19 @@ async def test_ac07_repeating_any_stage_of_a_processed_video_does_no_work_again(
     transcription = await the_job(sessions, JobStage.PROCESS_VIDEO)
     first_summary = await the_job(sessions, JobStage.SUMMARISE_VIDEO)
 
-    # Discovery finding the video again queues nothing: it is processed.
-    async with sessions.begin() as session:
-        assert (
-            await enqueue_job(
-                session,
-                JobStage.PROCESS_VIDEO,
-                f"process_video:{video_id}",
-                video_id=video_id,
-            )
-            is None
-        )
+    # Discovery finding the video again processes nothing again, and gives only
+    # the follower who came since a delivery.
+    second = await add_follower_with_telegram(sessions, "second")
+    assert await discover_video(sessions) == video_id
+    assert sorted(
+        delivery.destination_id for delivery in await deliveries_of(sessions, video_id)
+    ) == sorted([first, second])
     # A message delivered twice runs nothing.
     for job in (transcription, first_summary):
         await run_job(sessions, settings, job.id, must_not_run)
-    # Asking for the summary again, through the queue, reuses the stored one.
+    # Asking for the summary again, through the queue, reuses the stored one,
+    # and gives the newest follower their delivery.
+    third = await add_follower_with_telegram(sessions, "third")
     async with sessions.begin() as session:
         await queue_summary(session, video_id)
     async with running(sessions, settings, stream_prefix, general_worker(sessions, chat_model)):
@@ -256,6 +302,12 @@ async def test_ac07_repeating_any_stage_of_a_processed_video_does_no_work_again(
 
     assert (youtube.downloads, len(models.recognised_seconds), chat_model.calls) == (1, 3, 1)
     assert await stored_summaries(sessions, video_id) == ["A summary of the video."]
+    async with sessions() as session:
+        assert len(await jobs_of(session, JobStage.PROCESS_VIDEO)) == 1
+    deliveries = await deliveries_of(sessions, video_id)
+    assert sorted(delivery.destination_id for delivery in deliveries) == sorted(
+        [first, second, third]
+    )
 
 
 async def must_not_run(lease: object) -> None:

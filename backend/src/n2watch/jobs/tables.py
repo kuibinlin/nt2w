@@ -22,6 +22,11 @@ class JobStage(StrEnum):
     """
     SUMMARISE_VIDEO = "summarise_video"
     """Writes the summary of a video's completed transcript; queued by `process_video` (WI-017)."""
+    DELIVERY = "delivery"
+    """Sends one notification delivery: one message about a video to one destination (WI-022).
+
+    Queued with its delivery by `notifications.deliveries.enqueue_deliveries`.
+    """
 
 
 class JobStatus(StrEnum):

@@ -78,7 +78,11 @@ async def test_c4_each_platform_is_sent_one_post_to_its_own_host_over_https(plat
 def test_c4_the_requests_go_where_each_platform_documents() -> None:
     telegram = NOTIFIERS["telegram"].message_request("hello")
     assert str(telegram.url) == f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-    assert telegram.body == {"chat_id": "-1001234567890", "text": "hello"}
+    assert telegram.body == {
+        "chat_id": "-1001234567890",
+        "text": "hello",
+        "link_preview_options": {"is_disabled": True},
+    }
     assert str(NOTIFIERS["slack"].message_request("hello").url) == SLACK_URL
     assert str(NOTIFIERS["google_chat"].message_request("hello").url) == GOOGLE_CHAT_URL
 
@@ -172,6 +176,38 @@ async def test_c5_retry_after_is_passed_on_when_it_is_a_number_of_seconds() -> N
     assert huge.retry_after_seconds == 24 * 60 * 60
 
 
+async def test_c3_telegrams_retry_after_in_the_body_is_passed_on_when_no_header_gives_one() -> None:
+    """WI-022 C3: Telegram answers a 429 with {"parameters": {"retry_after": 35}}, often without a header."""
+
+    def answer(
+        body: object, headers: dict[str, str] | None = None
+    ) -> Callable[..., httpx2.Response]:
+        return lambda _: httpx2.Response(429, json=body, headers=headers)
+
+    from_body, _ = await sent_with(
+        NOTIFIERS["telegram"], answer({"ok": False, "parameters": {"retry_after": 35}})
+    )
+    header_first, _ = await sent_with(
+        NOTIFIERS["telegram"],
+        answer({"ok": False, "parameters": {"retry_after": 35}}, {"retry-after": "7"}),
+    )
+    unreadable, _ = await sent_with(
+        NOTIFIERS["telegram"], answer({"ok": False, "parameters": {"retry_after": "soon"}})
+    )
+    not_telegram, _ = await sent_with(
+        NOTIFIERS["slack"], answer({"ok": False, "parameters": {"retry_after": 35}})
+    )
+
+    assert isinstance(from_body, RetryableFailure)
+    assert from_body.retry_after_seconds == 35
+    assert isinstance(header_first, RetryableFailure)
+    assert header_first.retry_after_seconds == 7
+    assert isinstance(unreadable, RetryableFailure)
+    assert unreadable.retry_after_seconds is None
+    assert isinstance(not_telegram, RetryableFailure)
+    assert not_telegram.retry_after_seconds is None
+
+
 @pytest.mark.parametrize(
     "error",
     [
@@ -189,7 +225,10 @@ async def test_c5_an_unreachable_or_slow_platform_is_worth_trying_again(error: E
     result, _ = await sent_with(NOTIFIERS["telegram"], fail)
 
     assert isinstance(result, RetryableFailure)
-    assert "Try again" in result.reason
+    # Our own words, which name the platform; the error's text may quote the address.
+    # Whether to try again is the caller's to say (the test message route does).
+    assert result.reason.startswith("Telegram ")
+    assert str(error) not in result.reason
 
 
 @pytest.mark.parametrize(

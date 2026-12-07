@@ -83,6 +83,19 @@ class JobPostponed(Exception):
     """
 
 
+class RetryAfter(Exception):
+    """Raised by work that failed for now and was told how long to wait: the next attempt is not sooner.
+
+    A platform that answers "too many requests, retry after 35 seconds" is
+    honoured (spec §17.3): the retry waits the longer of that and the usual
+    backoff. Its last attempt still fails the job for good.
+    """
+
+    def __init__(self, message: str, retry_after_seconds: int) -> None:
+        super().__init__(message)
+        self.retry_after_seconds = retry_after_seconds
+
+
 async def enqueue_job(
     session: AsyncSession, stage: JobStage, job_key: str, *, video_id: uuid.UUID | None = None
 ) -> uuid.UUID | None:
@@ -201,7 +214,12 @@ async def fail_job(
     job = await _lock_held_job(session, lease)
     description = f"{type(error).__name__}: {error}"[:LAST_ERROR_MAX_LENGTH]
     await _end_failed_attempt(
-        session, job, description, settings, permanent=isinstance(error, PermanentJobError)
+        session,
+        job,
+        description,
+        settings,
+        permanent=isinstance(error, PermanentJobError),
+        not_before_seconds=error.retry_after_seconds if isinstance(error, RetryAfter) else 0,
     )
 
 
@@ -340,6 +358,7 @@ async def _end_failed_attempt(
     settings: JobSettings,
     *,
     permanent: bool = False,
+    not_before_seconds: int = 0,
 ) -> None:
     job.last_error = description
     job.lease_expires_at = None
@@ -354,7 +373,7 @@ async def _end_failed_attempt(
         max_seconds=settings.job_retry_max_seconds,
         jitter=random.random(),
     )
-    retry_at = _seconds_from_now(delay_seconds)
+    retry_at = _seconds_from_now(max(delay_seconds, not_before_seconds))
     job.status = JobStatus.RETRY_WAIT
     job.available_at = retry_at
     await _rearm_event(session, job.id, available_at=retry_at)

@@ -1,8 +1,10 @@
 """The worker processes: which stages each role runs (WI-015 C10, WI-017 C6), and what stops a transcription worker from starting."""
 
 import shutil
+from functools import partial
 
 import pytest
+from cryptography.fernet import Fernet
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -10,6 +12,7 @@ from n2watch.core.settings import JobSettings
 from n2watch.discovery.feed import YouTubeFeed
 from n2watch.discovery.history import YtDlpHistory
 from n2watch.jobs.tables import JobStage
+from n2watch.notifications.deliveries import enqueue_deliveries
 from n2watch.worker_main import (
     WorkerCannotStart,
     general_stages,
@@ -39,6 +42,32 @@ def test_wi017_c6_with_a_summary_model_the_general_worker_runs_summaries_one_at_
     [summaries] = [stage for stage in stages if stage.stage == JobStage.SUMMARISE_VIDEO]
     assert summaries.concurrent_jobs == 1
     assert JobStage.PROCESS_VIDEO not in [stage.stage for stage in stages]
+
+
+def test_wi022_a_worker_with_the_notification_key_also_sends_deliveries() -> None:
+    with_key = SETTINGS.model_copy(
+        update={"notification_key": SecretStr(Fernet.generate_key().decode())}
+    )
+
+    stages = general_stages(async_sessionmaker(), with_key)
+
+    assert [stage.stage for stage in stages] == [
+        JobStage.NOOP,
+        JobStage.DISCOVERY,
+        JobStage.DELIVERY,
+    ]
+
+
+def test_wi017_a_video_discovery_finds_again_gets_the_deliveries_it_lacks() -> None:
+    """FR-08 row 4: discovery hands each saved video to `enqueue_deliveries`."""
+    [discovery] = [
+        stage
+        for stage in general_stages(async_sessionmaker(), SETTINGS)
+        if stage.stage == JobStage.DISCOVERY
+    ]
+
+    assert isinstance(discovery.work, partial)
+    assert discovery.work.keywords["on_video_saved"] is enqueue_deliveries
 
 
 def test_c4_discovery_asks_the_feed_first_then_yt_dlp() -> None:

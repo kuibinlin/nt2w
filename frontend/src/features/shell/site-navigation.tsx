@@ -58,9 +58,13 @@ const itemClassName =
 const currentItemClassName = "bg-accent font-semibold text-foreground";
 
 function isCurrent(href: string, pathname: string) {
-  return href === "/"
-    ? pathname === "/"
-    : pathname === href || pathname.startsWith(`${href}/`);
+  // The Feed's section holds the Videos list and every video's page.
+  if (href === "/") return pathname === "/" || isUnder("/videos", pathname);
+  return isUnder(href, pathname);
+}
+
+function isUnder(href: string, pathname: string) {
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 /**

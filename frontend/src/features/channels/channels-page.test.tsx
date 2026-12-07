@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChannelsPage } from "@/features/channels/channels-page";
 import type { Subscription } from "@/features/channels/subscriptions-api";
+import { TimeZoneProvider } from "@/shared/lib/time-zone";
 
 // WI-009 C9: the Channels page in each of its states, from the person's side,
 // with the API replaced by a stub that keeps the subscriptions in memory.
@@ -90,7 +91,9 @@ function renderPage() {
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <ChannelsPage />
+      <TimeZoneProvider timeZone="Asia/Singapore">
+        <ChannelsPage />
+      </TimeZoneProvider>
     </QueryClientProvider>,
   );
 }

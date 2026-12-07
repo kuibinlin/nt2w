@@ -1,0 +1,96 @@
+// How times, dates and languages are written on the pages. A moment is
+// written in the user's time zone (the one they chose on the Settings page,
+// from useTimeZone), so that every page, the server and the browser agree on
+// its date; a calendar date alone is written as it is.
+
+/**
+ * The `lang` of a summary or transcript in this language (`en` or `zh`), or
+ * "" when it is not known, so that Chinese gets Chinese glyphs.
+ */
+export function contentLang(language: string | null): string {
+  return language ?? "";
+}
+
+/** A moment in a video: "02:34", or "01:02:03" past the first hour (FR-10). */
+export function formatTimestamp(milliseconds: number): string {
+  const totalSeconds = Math.floor(milliseconds / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const parts = hours > 0 ? [hours, minutes, seconds] : [minutes, seconds];
+  return parts.map((part) => String(part).padStart(2, "0")).join(":");
+}
+
+/** "42 min" or "1 h 5 min"; "Under a minute" for shorter. */
+export function formatDuration(totalSeconds: number): string {
+  const minutes = Math.floor(totalSeconds / 60);
+  if (minutes === 0) return "Under a minute";
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
+}
+
+/** "8 Dec 2026": the date of a moment, in the user's time zone. */
+export function formatDate(moment: string | Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone,
+  }).format(new Date(moment));
+}
+
+/** "5 Dec 2026", for a YYYY-MM-DD calendar date, written as it is, in no time zone. */
+export function formatCalendarDate(isoDate: string): string {
+  return formatDate(`${isoDate}T00:00:00Z`, "UTC");
+}
+
+/** "Mon 7 Dec, 20:00": a moment, in the user's time zone. */
+export function formatMoment(moment: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone,
+  }).format(new Date(moment));
+}
+
+/** Today's date in the user's time zone, `daysAgo` days back, as YYYY-MM-DD. */
+export function localDate(timeZone: string, daysAgo = 0, now = new Date()) {
+  // en-CA writes dates as YYYY-MM-DD.
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(now);
+  const date = new Date(`${today}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - daysAgo);
+  return date.toISOString().slice(0, 10);
+}
+
+const relativeFormat = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * When a video was published, as a person scans for it: "3 hours ago",
+ * "yesterday", "4 days ago", then the date. A video YouTube gave only a date
+ * for shows that date, since its time is not known (ADR-0011).
+ */
+export function publishedLabel(
+  video: { published_at: string | null; publication_date: string },
+  now: Date,
+  timeZone: string,
+): string {
+  if (video.published_at === null) {
+    return formatCalendarDate(video.publication_date);
+  }
+  const published = new Date(video.published_at);
+  const ageMs = now.getTime() - published.getTime();
+  if (ageMs < HOUR_MS) return "Less than an hour ago";
+  if (ageMs < DAY_MS) {
+    return relativeFormat.format(-Math.floor(ageMs / HOUR_MS), "hour");
+  }
+  if (ageMs < 7 * DAY_MS) {
+    return relativeFormat.format(-Math.floor(ageMs / DAY_MS), "day");
+  }
+  return formatDate(published, timeZone);
+}

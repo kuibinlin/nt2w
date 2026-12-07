@@ -5,13 +5,20 @@ if there is none, write one with the model outside any transaction while the
 job's heartbeat keeps its lease, then store it in the transaction that
 completes the job. The model's reply is awaited on the event loop, so the
 heartbeat keeps beating, and a lost lease cancels the request.
+
+The video's notification deliveries are queued in that same transaction, so
+a stored summary never lacks them (spec §17.3, FR-15).
 """
+
+import uuid
+from functools import partial
 
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.jobs.service import JobPostponed, Lease, PermanentJobError
 from n2watch.jobs.worker import SaveResult, Work
+from n2watch.notifications.deliveries import enqueue_deliveries
 from n2watch.summaries.chat_model import ChatModel, ChatModelFailed, ChatModelNotReady
 from n2watch.summaries.service import (
     CompletedTranscript,
@@ -28,7 +35,8 @@ logger = structlog.stdlib.get_logger(__name__)
 def summary_work(sessions: async_sessionmaker[AsyncSession], chat_model: ChatModel) -> Work:
     """The work of a `summarise_video` job, for the queue's worker (`jobs.worker.run_job`).
 
-    A stored summary is reused without calling the model (AC-07). A model the
+    A stored summary is reused without calling the model (AC-07); only the
+    deliveries it lacks are queued (FR-08). A model the
     server does not have postpones the job and is logged as an error for the
     operator; a reply that is unusable, or a transcript that cannot be
     summarised, fails the job at once; a model that cannot be reached is retried.
@@ -38,7 +46,7 @@ def summary_work(sessions: async_sessionmaker[AsyncSession], chat_model: ChatMod
         async with sessions() as session:
             transcript = await _completed_transcript(session, lease)
             if await find_summary(session, chat_model, transcript) is not None:
-                return None
+                return partial(next_after_summary, video_id=transcript.video_id)
 
         try:
             summary_text = await write_summary(chat_model, transcript)
@@ -54,14 +62,18 @@ def summary_work(sessions: async_sessionmaker[AsyncSession], chat_model: ChatMod
         except (ChatModelFailed, SummaryImpossible) as error:
             raise PermanentJobError(f"no summary: {error!r}") from error
 
-        async def store(session: AsyncSession) -> None:
+        async def store_and_queue_deliveries(session: AsyncSession) -> None:
             await store_summary(session, chat_model, transcript, summary_text)
-            # Notification deliveries for the video's subscribers are queued
-            # here, in this transaction, by M5 slice 2.
+            await next_after_summary(session, transcript.video_id)
 
-        return store
+        return store_and_queue_deliveries
 
     return summarise_job
+
+
+async def next_after_summary(session: AsyncSession, video_id: uuid.UUID) -> None:
+    """What follows a video's summary, in the caller's transaction: its deliveries (WI-022)."""
+    await enqueue_deliveries(session, video_id)
 
 
 async def _completed_transcript(session: AsyncSession, lease: Lease) -> CompletedTranscript:

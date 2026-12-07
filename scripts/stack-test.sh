@@ -74,7 +74,7 @@ unpinned_bases=$(grep -h '^FROM ' backend/Dockerfile frontend/Dockerfile | grep 
 unchecked=$(docker compose --profile asr --profile ollama config --format json | jq --raw-output \
   '.services | to_entries[] | select(.key != "migrate" and .value.healthcheck == null) | .key')
 [ -z "$unchecked" ] || fail "services without a health check: $unchecked"
-for service in api frontend redis dispatcher worker; do
+for service in api frontend redis dispatcher worker scheduler; do
   [ "$(docker compose exec -T "$service" id -u)" != 0 ] || fail "$service runs as root"
 done
 

@@ -31,7 +31,7 @@ Goal: a deployable skeleton with accounts and access control, a page shell that 
 | 4 | Page shell and design tokens | Layout and navigation at phone and desktop widths, theme tokens for light and dark, type that reads well in English and Chinese, the shared states (loading, empty, error), a screenshot command and an automated accessibility check. The visual direction in `docs/ux/design-brief.md` is confirmed here | | In review (WI-004) |
 | 5 | Accounts and sessions | First-administrator bootstrap, login and logout with the **Login page**, Argon2id hashes, opaque server-side sessions, CSRF (FR-01, spec §17.2) | | In review (WI-006) |
 | 6 | Roles, account states and administration | Administrator and user roles; pending, active, rejected, suspended; registration flag and approval; audit events; the **Admin accounts page** (brief task T8) | | In review (WI-010) |
-| 7 | Access rule and two-user test harness | The single rule "a user sees only what their active subscriptions allow" as one reusable filter, and a test fixture with two users that every later slice uses for cross-user tests (FR-02) | | Not started |
+| 7 | Access rule and two-user test harness | The single rule "a user sees only what their active subscriptions allow" as one reusable filter, and a test fixture with two users that every later slice uses for cross-user tests (FR-02) | | In review (WI-018) |
 
 Exit gate: the FR-01 checks in the "release-gate checks" table of `docs/traceability.md`; the skeleton deploys from a clean checkout; the page shell passes the accessibility check at both widths.
 
@@ -45,8 +45,8 @@ Goal: channels are followed, videos are discovered once, and durable jobs exist 
 | 2 | Channels and subscriptions | URL, handle and channel ID resolve to one canonical channel; per-user subscriptions; the **Channels page** with initial-sync status (FR-03; AC-01; brief task T3) | | In review (WI-009) |
 | 3 | Discovery | RSS for recent uploads, yt-dlp enumeration for history, video upsert, Shorts and livestream policy, date precision (FR-06; AC-06) | OD-09, OD-10 | In review (WI-015) |
 | 4 | Initial synchronisation | Three local calendar dates ending at run start (FR-04; AC-02, AC-03) | | In review (WI-015) |
-| 5 | Scheduler | Singleton tick, schedules in PostgreSQL, watermark and catch-up; the **Schedule page** (FR-05; AC-05) | OD-06 | Not started |
-| 6 | Manual synchronisation | Date and range requests, run ID and status, limits; manual sync and run progress on the Schedule page (FR-06; AC-04; brief task T7) | | Not started |
+| 5 | Scheduler | Singleton tick, schedules in PostgreSQL, watermark and catch-up; the **Schedule page** (FR-05; AC-05) | OD-06 (ADR-0015) | In review (WI-019) |
+| 6 | Manual synchronisation | Date and range requests, run ID and status, limits; manual sync and run progress on the Schedule page (FR-06; AC-04; brief task T7) | | In review (WI-019) |
 
 Exit gate: AC-01 to AC-06; the queue and scheduler gate checks in `docs/traceability.md`.
 
@@ -70,12 +70,12 @@ Exit gate: AC-07 to AC-11, AC-23, AC-25 to AC-31.
 
 | # | Slice | Delivers | Blocked by | Status |
 |---|---|---|---|---|
-| 1 | Feed and video details | The **Feed**, **Videos** and **Video details** pages: Summary / Full transcript / Timestamped transcript, with processing state shown where the content is (spec §11; brief tasks T1, T4, T5) | | Not started |
-| 2 | Playback links | Lead-in, clamp to zero; the **Settings page** with timezone and lead-in (FR-14; AC-16, AC-17) | | Not started |
-| 3 | Literal search | Case-insensitive substring, escaping, normalisation (FR-12; AC-12, AC-13, AC-15) | OD-19 | Not started |
-| 4 | Cross-segment search | Joined text with an offset-to-segment map (FR-12; AC-14) | | Not started |
-| 5 | Results | The **Search page**: authorisation inside the query, grouping, ordering, pagination, safe highlighting, filters (FR-13; AC-18; brief task T2) | OD-20 | Not started |
-| 6 | Search performance | `pg_trgm` indexes, query plans on a representative corpus, short-query bounds (spec §17.6) | | Not started |
+| 1 | Feed and video details | The **Feed**, **Videos** and **Video details** pages: Summary / Full transcript / Timestamped transcript, with processing state shown where the content is (spec §11; brief tasks T1, T4, T5) | | In review (WI-018) |
+| 2 | Playback links | Lead-in, clamp to zero; the **Settings page** with timezone and lead-in (FR-14; AC-16, AC-17) | | In review (WI-021) |
+| 3 | Literal search | Case-insensitive substring, escaping, normalisation (FR-12; AC-12, AC-13, AC-15) | OD-19 | In review (WI-020) |
+| 4 | Cross-segment search | Joined text with an offset-to-segment map (FR-12; AC-14) | | In review (WI-020) |
+| 5 | Results | The **Search page**: authorisation inside the query, grouping, ordering, pagination, safe highlighting, filters (FR-13; AC-18; brief task T2) | OD-20 | In review (WI-020) |
+| 6 | Search performance | `pg_trgm` indexes, query plans on a representative corpus, short-query bounds (spec §17.6) | | In review (WI-020) |
 
 Exit gate: AC-12 to AC-18.
 
@@ -84,8 +84,8 @@ Exit gate: AC-12 to AC-18.
 | # | Slice | Delivers | Blocked by | Status |
 |---|---|---|---|---|
 | 1 | Destinations | Telegram, Google Chat, Slack; encrypted credentials; host restrictions against SSRF; test message; the **Notifications page** (FR-15; AC-24; brief task T6) | OD-21 (ADR-0012) | In review (WI-016) |
-| 2 | Deliveries | One record per user, video and destination; independent retry; eligibility re-checked before sending (FR-16; AC-19, AC-20, AC-22) | | Not started |
-| 3 | Message format and history policy | The message as a piece of interface (brief task T9): what and why in the first two lines, the link to the video's N2Watch page when an address is configured (AC-32), length limits, splitting, notifications for initial and historical syncs | OD-22 | Not started |
+| 2 | Deliveries | One record per user, video and destination; independent retry; eligibility re-checked before sending (FR-16; AC-19, AC-20, AC-22) | | In review (WI-022) |
+| 3 | Message format and history policy | The message as a piece of interface (brief task T9): what and why in the first two lines, the link to the video's N2Watch page when an address is configured (AC-32), length limits, splitting, notifications for initial and historical syncs | OD-22 (ADR-0018) | In review (WI-022) |
 
 Exit gate: AC-19, AC-20, AC-22, AC-24, AC-32; the webhook SSRF gate check.
 

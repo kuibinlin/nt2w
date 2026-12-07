@@ -12,21 +12,19 @@ import {
   subscriptionsKey,
   type Subscription,
 } from "@/features/channels/subscriptions-api";
+import { formatDate } from "@/shared/lib/formatting";
+import { useTimeZone } from "@/shared/lib/time-zone";
 import { Button } from "@/shared/ui/button";
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });
-
 /** Where the channel stands, in words; never a progress that was not measured. */
-function syncStatus(subscription: Subscription) {
+function syncStatus(subscription: Subscription, timeZone: string) {
   if (!subscription.enabled) {
     return "Paused: hidden from your feed and search, and not checked";
   }
   if (subscription.initial_sync_completed_at === null) {
     return "Waiting for first sync";
   }
-  const finished = dateFormat.format(
-    new Date(subscription.initial_sync_completed_at),
-  );
+  const finished = formatDate(subscription.initial_sync_completed_at, timeZone);
   return `First sync finished ${finished}`;
 }
 
@@ -54,6 +52,7 @@ export function SubscriptionItem({
   const toggleButton = useRef<HTMLButtonElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
   const label = channelLabel(subscription);
+  const timeZone = useTimeZone();
 
   const refreshList = () =>
     queryClient.invalidateQueries({ queryKey: subscriptionsKey });
@@ -94,7 +93,7 @@ export function SubscriptionItem({
         <div className="min-w-0">
           <ChannelName subscription={subscription} />
           <p className="mt-1 text-sm text-muted-foreground">
-            {syncStatus(subscription)}
+            {syncStatus(subscription, timeZone)}
           </p>
         </div>
         <div className="flex shrink-0 gap-2">

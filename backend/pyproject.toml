@@ -89,22 +89,36 @@ root_package = "n2watch"
 # discovery, used by channels for synchronisation; below it download (the
 # video ID check, yt-dlp's error wording, the job folder), jobs (the queue) and
 # videos (shared content, transcript storage), which discovery and the pipeline
-# stages build on.
-# The pipeline composes asr, download, summaries, jobs and videos into the job
-# stages that turn a video into a transcript and a summary (WI-017).
-# worker_main lists each job stage's work, so it may import every feature.
+# stages (asr) build on.
+# The pipeline composes asr, download, summaries, notifications, jobs and
+# videos into the job stages that turn a video into a transcript, a summary
+# and its notification deliveries (WI-017).
+# worker_main lists each job stage's work, and scheduler_main runs the
+# scheduler's tick, so they may import every feature.
 # transcription is pure text-and-time logic that features build on (transcript
 # storage, the transcription worker, search); its purity test keeps it free of
 # the database, the web and the queue (WI-013).
 # accounts has a layer of its own because every feature takes its CurrentUser.
+# library reads shared content as one user (feed, videos, video details), so it
+# sits above the features whose tables it joins (channels for the access rule,
+# summaries, and below them jobs and videos); search sits beside it for the same
+# reason: the access rule, the match and the page are one query (spec §17.6).
+# scheduling (WI-019) shares that line: it sits above channels, and starts
+# sync runs of the subscriptions channels keeps.
+# preferences (WI-021) sits above scheduling: a new time zone moves the user's
+# next daily check.
+# notifications shares the library line too (WI-022): a delivery goes to each
+# user the access rule lets see a video, and carries its summary.
 [[tool.importlinter.contracts]]
 name = "entry points import features, features import transcription, accounts and core, core imports none of them"
 type = "layers"
 containers = ["n2watch"]
 layers = [
-    "openapi | worker_main",
+    "openapi | worker_main | scheduler_main",
     "main | all_tables | pipeline",
-    "asr | channels | health | notifications | summaries",
+    "preferences",
+    "library | notifications | scheduling | search",
+    "asr | channels | health | summaries",
     "discovery",
     "download | jobs | videos",
     "transcription",

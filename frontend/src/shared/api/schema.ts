@@ -226,6 +226,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/feed": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read Feed
+     * @description The videos of the last seven days from the channels the user follows, newest first.
+     */
+    get: operations["read_feed_feed_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/health": {
     parameters: {
       query?: never;
@@ -316,6 +336,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/preferences": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Preferences */
+    get: operations["read_preferences_preferences_get"];
+    /** Save Preferences */
+    put: operations["save_preferences_preferences_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/schedule": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Schedule */
+    get: operations["read_schedule_schedule_get"];
+    /** Save Schedule */
+    put: operations["save_schedule_schedule_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/search": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Search */
+    get: operations["search_search_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/subscriptions": {
     parameters: {
       query?: never;
@@ -352,10 +425,128 @@ export interface paths {
     patch: operations["update_subscription_subscriptions__subscription_id__patch"];
     trace?: never;
   };
+  "/sync-requests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Sync Requests
+     * @description The user's checks, newest first: first syncs, scheduled checks and checks asked for.
+     */
+    get: operations["list_sync_requests_sync_requests_get"];
+    put?: never;
+    /**
+     * Request Sync
+     * @description Start a check of the dates; answer at once with its ID and status, without waiting on YouTube.
+     */
+    post: operations["request_sync_sync_requests_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sync-requests/{request_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Sync Request */
+    get: operations["read_sync_request_sync_requests__request_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/videos": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Videos
+     * @description All the videos of the channels the user follows, newest first.
+     */
+    get: operations["list_videos_videos_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/videos/{youtube_video_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Video */
+    get: operations["read_video_videos__youtube_video_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/videos/{youtube_video_id}/transcript": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read Transcript */
+    get: operations["read_transcript_videos__youtube_video_id__transcript_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** AcceptedSyncRequest */
+    AcceptedSyncRequest: {
+      /** Already Requested */
+      already_requested: boolean;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** From Date */
+      from_date: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Runs */
+      runs: components["schemas"]["SyncRunResponse"][];
+      status: components["schemas"]["Progress"];
+      /** To Date */
+      to_date: string | null;
+      trigger: components["schemas"]["SyncTrigger"];
+    };
     /** Account */
     Account: {
       /**
@@ -428,6 +619,7 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      last_delivery: components["schemas"]["LastDeliveryResponse"] | null;
       /** Name */
       name: string;
       platform: components["schemas"]["Platform"];
@@ -466,6 +658,18 @@ export interface components {
        */
       status: "ok" | "unavailable";
     };
+    /** LastDeliveryResponse */
+    LastDeliveryResponse: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      /** Reason */
+      reason: string | null;
+      /** Sent */
+      sent: boolean;
+    };
     /** Me */
     Me: {
       /** Email */
@@ -478,6 +682,8 @@ export interface components {
       /** Must Change Password */
       must_change_password: boolean;
       role: components["schemas"]["UserRole"];
+      /** Timezone */
+      timezone: string;
       /** Username */
       username: string;
       /** Waiting Accounts */
@@ -513,6 +719,21 @@ export interface components {
        */
       channel: string;
     };
+    /** NewSyncRequest */
+    NewSyncRequest: {
+      /**
+       * From Date
+       * Format: date
+       */
+      from_date: string;
+      /** Subscription Id */
+      subscription_id?: string | null;
+      /**
+       * To Date
+       * Format: date
+       */
+      to_date: string;
+    };
     /** PasswordChange */
     PasswordChange: {
       /** Current Password */
@@ -521,10 +742,52 @@ export interface components {
       new_password: string;
     };
     /**
+     * Place
+     * @description Where the search was said: one segment, or a few in a row when it ran across them.
+     */
+    Place: {
+      /** End Ms */
+      end_ms: number;
+      /** Playback Url */
+      playback_url: string;
+      /** Segment Index */
+      segment_index: number;
+      /** Start Ms */
+      start_ms: number;
+      /** Text */
+      text: components["schemas"]["Run"][];
+    };
+    /**
      * Platform
      * @enum {string}
      */
     Platform: "telegram" | "google_chat" | "slack";
+    /** PreferencesResponse */
+    PreferencesResponse: {
+      /** Lead In Seconds */
+      lead_in_seconds: number;
+      /** Max Lead In Seconds */
+      max_lead_in_seconds: number;
+      /** Timezone */
+      timezone: string;
+      /** Timezone Is Default */
+      timezone_is_default: boolean;
+      /** Timezones */
+      timezones: string[];
+    };
+    /**
+     * PreferencesUpdate
+     * @description The user's settings, all of them: a PUT replaces both.
+     *
+     *     Whose settings they are comes from the session; a field naming a user is
+     *     ignored, like any other field not listed here.
+     */
+    PreferencesUpdate: {
+      /** Lead In Seconds */
+      lead_in_seconds: number;
+      /** Timezone */
+      timezone: string;
+    };
     /** Problem */
     Problem: {
       code: components["schemas"]["ProblemCode"];
@@ -568,9 +831,31 @@ export interface components {
       | "already_subscribed"
       | "notifications_not_configured"
       | "too_many_tests"
+      | "search_timed_out"
+      | "subscription_paused"
+      | "no_channels_to_check"
+      | "too_many_syncs"
       | "bad_request"
       | "validation_failed"
       | "internal_error";
+    /**
+     * ProcessingState
+     * @description How far the pipeline has come with a video, as its reader is told (design brief, T4).
+     * @enum {string}
+     */
+    ProcessingState:
+      "queued" | "transcribing" | "summarising" | "ready" | "failed";
+    /**
+     * Progress
+     * @enum {string}
+     */
+    Progress: "pending" | "running" | "succeeded" | "failed" | "cancelled";
+    /**
+     * PublicationPrecision
+     * @description How much of a video's publication YouTube told us (ADR-0011).
+     * @enum {string}
+     */
+    PublicationPrecision: "exact" | "date";
     /**
      * Registration
      * @description Whether people may ask for an account.
@@ -591,6 +876,110 @@ export interface components {
     /** RoleChange */
     RoleChange: {
       role: components["schemas"]["UserRole"];
+    };
+    /** Run */
+    Run: {
+      /** Highlighted */
+      highlighted: boolean;
+      /** Text */
+      text: string;
+    };
+    /** ScheduleResponse */
+    ScheduleResponse: {
+      /** Check Times */
+      check_times: string[];
+      /** Enabled */
+      enabled: boolean;
+      /** Interval Minutes */
+      interval_minutes: number | null;
+      /** Is Default */
+      is_default: boolean;
+      /** Min Interval Minutes */
+      min_interval_minutes: number;
+      /** Next Check At */
+      next_check_at: string | null;
+      /** Timezone */
+      timezone: string;
+      /** Timezone Is Default */
+      timezone_is_default: boolean;
+    };
+    /**
+     * ScheduleUpdate
+     * @description Either check times or an interval: give one, and leave the other empty.
+     */
+    ScheduleUpdate: {
+      /**
+       * Check Times
+       * @default []
+       */
+      check_times: string[];
+      /** Enabled */
+      enabled: boolean;
+      /** Interval Minutes */
+      interval_minutes?: number | null;
+    };
+    /** SearchChannel */
+    SearchChannel: {
+      /** Name */
+      name: string | null;
+      /** Youtube Channel Id */
+      youtube_channel_id: string;
+    };
+    /** SearchResults */
+    SearchResults: {
+      /** Next Cursor */
+      next_cursor: string | null;
+      /** Query */
+      query: string;
+      /** Videos */
+      videos: components["schemas"]["SearchVideo"][];
+    };
+    /** SearchVideo */
+    SearchVideo: {
+      channel: components["schemas"]["SearchChannel"];
+      /** Language */
+      language: string | null;
+      /** More Places */
+      more_places: boolean;
+      /** Occurrence Count */
+      occurrence_count: number;
+      /** Places */
+      places: components["schemas"]["Place"][];
+      /**
+       * Publication Date
+       * Format: date
+       */
+      publication_date: string;
+      publication_precision: components["schemas"]["PublicationPrecision"];
+      /** Published At */
+      published_at: string | null;
+      /** Summary Excerpt */
+      summary_excerpt: components["schemas"]["Run"][] | null;
+      /** Summary Language */
+      summary_language: string | null;
+      /** Title */
+      title: components["schemas"]["Run"][] | null;
+      /** Title Matches */
+      title_matches: boolean;
+      /** Transcript Ready */
+      transcript_ready: boolean;
+      /** Youtube Url */
+      youtube_url: string;
+      /** Youtube Video Id */
+      youtube_video_id: string;
+    };
+    /** SegmentResponse */
+    SegmentResponse: {
+      /** End Ms */
+      end_ms: number;
+      /** Index */
+      index: number;
+      /** Playback Url */
+      playback_url: string;
+      /** Start Ms */
+      start_ms: number;
+      /** Text */
+      text: string;
     };
     /** SignInRequest */
     SignInRequest: {
@@ -629,10 +1018,84 @@ export interface components {
       /** Enabled */
       enabled: boolean;
     };
+    /** SummaryResponse */
+    SummaryResponse: {
+      /** Language */
+      language: string;
+      /** Text */
+      text: string;
+    };
+    /** SyncRequestList */
+    SyncRequestList: {
+      /** Items */
+      items: components["schemas"]["SyncRequestResponse"][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
+    /** SyncRequestResponse */
+    SyncRequestResponse: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** From Date */
+      from_date: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Runs */
+      runs: components["schemas"]["SyncRunResponse"][];
+      status: components["schemas"]["Progress"];
+      /** To Date */
+      to_date: string | null;
+      trigger: components["schemas"]["SyncTrigger"];
+    };
+    /** SyncRunResponse */
+    SyncRunResponse: {
+      channel: components["schemas"]["ChannelResponse"];
+      /** Completed At */
+      completed_at: string | null;
+      /** Discovered Count */
+      discovered_count: number | null;
+      status: components["schemas"]["Progress"];
+      /**
+       * Window End
+       * Format: date-time
+       */
+      window_end: string;
+      /** Window Shortened */
+      window_shortened: boolean;
+      /**
+       * Window Start
+       * Format: date-time
+       */
+      window_start: string;
+    };
+    /**
+     * SyncTrigger
+     * @enum {string}
+     */
+    SyncTrigger: "initial" | "scheduled" | "manual";
     /** TemporaryPassword */
     TemporaryPassword: {
       /** Temporary Password */
       temporary_password: string;
+    };
+    /** TranscriptResponse */
+    TranscriptResponse: {
+      /** Language */
+      language: string | null;
+      /** Paragraphs */
+      paragraphs: string[];
+      /** Segments */
+      segments: components["schemas"]["SegmentResponse"][];
+      /** Truncated */
+      truncated: boolean;
+      /** Youtube Video Id */
+      youtube_video_id: string;
     };
     /**
      * UserRole
@@ -645,6 +1108,63 @@ export interface components {
      * @enum {string}
      */
     UserStatus: "pending" | "active" | "rejected" | "suspended";
+    /** VideoDetails */
+    VideoDetails: {
+      channel: components["schemas"]["ChannelResponse"];
+      /** Duration Seconds */
+      duration_seconds: number | null;
+      /** Language */
+      language: string | null;
+      processing_state: components["schemas"]["ProcessingState"];
+      /**
+       * Publication Date
+       * Format: date
+       */
+      publication_date: string;
+      publication_precision: components["schemas"]["PublicationPrecision"];
+      /** Published At */
+      published_at: string | null;
+      summary: components["schemas"]["SummaryResponse"] | null;
+      /** Title */
+      title: string | null;
+      /** Transcript Truncated */
+      transcript_truncated: boolean;
+      /** Youtube Url */
+      youtube_url: string;
+      /** Youtube Video Id */
+      youtube_video_id: string;
+    };
+    /** VideoList */
+    VideoList: {
+      /** Items */
+      items: components["schemas"]["VideoResponse"][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
+    /** VideoResponse */
+    VideoResponse: {
+      channel: components["schemas"]["ChannelResponse"];
+      /** Duration Seconds */
+      duration_seconds: number | null;
+      /** Language */
+      language: string | null;
+      processing_state: components["schemas"]["ProcessingState"];
+      /**
+       * Publication Date
+       * Format: date
+       */
+      publication_date: string;
+      publication_precision: components["schemas"]["PublicationPrecision"];
+      /** Published At */
+      published_at: string | null;
+      summary: components["schemas"]["SummaryResponse"] | null;
+      /** Title */
+      title: string | null;
+      /** Youtube Url */
+      youtube_url: string;
+      /** Youtube Video Id */
+      youtube_video_id: string;
+    };
   };
   responses: never;
   parameters: never;
@@ -1077,6 +1597,40 @@ export interface operations {
       };
     };
   };
+  read_feed_feed_get: {
+    parameters: {
+      query?: {
+        cursor?: string | null;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VideoList"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   health_health_get: {
     parameters: {
       query?: never;
@@ -1316,6 +1870,178 @@ export interface operations {
       };
     };
   };
+  read_preferences_preferences_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PreferencesResponse"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  save_preferences_preferences_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PreferencesUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PreferencesResponse"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  read_schedule_schedule_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ScheduleResponse"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  save_schedule_schedule_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ScheduleUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ScheduleResponse"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  search_search_get: {
+    parameters: {
+      query: {
+        /** @description A word or phrase, matched literally. */
+        q: string;
+        /** @description A followed channel's YouTube ID. */
+        channel?: string | null;
+        from?: string | null;
+        to?: string | null;
+        cursor?: string | null;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SearchResults"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   list_subscriptions_subscriptions_get: {
     parameters: {
       query?: {
@@ -1440,6 +2166,210 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SubscriptionResponse"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  list_sync_requests_sync_requests_get: {
+    parameters: {
+      query?: {
+        cursor?: string | null;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SyncRequestList"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  request_sync_sync_requests_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewSyncRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AcceptedSyncRequest"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  read_sync_request_sync_requests__request_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        request_id: string;
+      };
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SyncRequestResponse"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  list_videos_videos_get: {
+    parameters: {
+      query?: {
+        cursor?: string | null;
+        limit?: number;
+        /** @description Only this channel's videos (its YouTube ID). */
+        channel?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VideoList"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  read_video_videos__youtube_video_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        youtube_video_id: string;
+      };
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VideoDetails"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  read_transcript_videos__youtube_video_id__transcript_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        youtube_video_id: string;
+      };
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TranscriptResponse"];
         };
       };
       /** @description An error, as RFC 9457 problem details */

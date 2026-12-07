@@ -19,7 +19,13 @@ from n2watch.accounts.tables import User, UserRole, UserStatus
 from n2watch.channels import service
 from n2watch.channels.links import ChannelPage
 from n2watch.channels.sync_job import run_sync
-from n2watch.channels.tables import Subscription, SyncRun, SyncStatus, SyncTrigger
+from n2watch.channels.tables import (
+    Subscription,
+    SyncRequest,
+    SyncRun,
+    SyncStatus,
+    SyncTrigger,
+)
 from n2watch.channels.youtube import FoundChannel
 from n2watch.core.settings import JobSettings
 from n2watch.discovery.sources import SourceUnavailable, TooManyUploads, Upload, UploadList
@@ -170,11 +176,16 @@ async def test_c6_following_a_channel_writes_its_run_and_discovery_job_together(
     subscription = await follow(sessions, user_id)
 
     run = await only_run(sessions, subscription.id)
-    assert (run.user_id, run.channel_id, run.trigger_type, run.status) == (
+    assert (run.user_id, run.channel_id, run.status) == (
         user_id,
         subscription.channel_id,
-        SyncTrigger.INITIAL,
         SyncStatus.PENDING,
+    )
+    request = await load(sessions, SyncRequest, run.request_id)
+    assert (request.user_id, request.trigger_type, request.subscription_id) == (
+        user_id,
+        SyncTrigger.INITIAL,
+        subscription.id,
     )
     # The window is frozen when the run is asked for: three local dates ending then.
     assert initial_sync_window(run.started_at, SINGAPORE) == initial_sync_window(

@@ -9,7 +9,7 @@ import { SIGNED_OUT } from "./session";
 
 const pages = [
   { name: "home", path: "/" },
-  { name: "not-found", path: "/search" },
+  { name: "not-found", path: "/no-such-page" },
   { name: "change-password", path: "/change-password" },
 ];
 
@@ -46,13 +46,21 @@ const sampleSubscriptions = [
   sampleSubscription("5", "Morning Markets", true, "2026-12-07T12:46:00Z"),
 ];
 
-// Made-up destinations on each platform, one turned off, with a long name and a Chinese one.
+// Made-up destinations on each platform, one turned off, with a long name and
+// a Chinese one; the latest summary sent to one, refused by another (WI-022).
+interface LastDelivery {
+  sent: boolean;
+  at: string;
+  reason: string | null;
+}
+
 function sampleDestination(
   id: string,
   platform: "telegram" | "google_chat" | "slack",
   name: string,
   credentialHint: string,
   enabled = true,
+  lastDelivery: LastDelivery | null = null,
 ) {
   return {
     id: `00000000-0000-4000-8000-${id.padStart(12, "0")}`,
@@ -61,6 +69,7 @@ function sampleDestination(
     enabled,
     credential_hint: credentialHint,
     created_at: "2026-12-08T09:00:00Z",
+    last_delivery: lastDelivery,
   };
 }
 
@@ -71,14 +80,123 @@ const sampleDestinations = [
     "家庭群组",
     "Chat -1001234567890, bot token ending …x9Qa",
   ),
-  sampleDestination("2", "slack", "Work Slack", "Webhook ending …uvwx"),
+  sampleDestination("2", "slack", "Work Slack", "Webhook ending …uvwx", true, {
+    sent: true,
+    at: "2026-12-08T04:00:00Z",
+    reason: null,
+  }),
   sampleDestination(
     "3",
     "google_chat",
     "The research team's very long-named Google Chat space for video summaries",
     "Space AAAAexample1, webhook ending …789=",
     false,
+    {
+      sent: false,
+      at: "2026-12-07T12:05:00Z",
+      reason:
+        "Google Chat refused the message (HTTP 404): “Requested entity was not found.”. " +
+        "Check this destination in Google Chat, or remove it and add it again.",
+    },
   ),
+];
+
+// Made-up checks in every state the Schedule page shows: each status, a
+// pending run whose job failed (shown as failed), a shortened window, and a
+// long name and a Chinese one.
+function sampleRun(
+  name: string | null,
+  status: string,
+  discoveredCount: number | null = null,
+  windowShortened = false,
+) {
+  const youtubeChannelId = `UC${(name ?? "unnamed").length.toString().padEnd(22, "0")}`;
+  return {
+    channel: {
+      youtube_channel_id: youtubeChannelId,
+      name,
+      youtube_url: `https://www.youtube.com/channel/${youtubeChannelId}`,
+    },
+    status,
+    window_start: windowShortened
+      ? "2026-11-07T20:00:00Z"
+      : "2026-12-07T12:00:00Z",
+    window_end: "2026-12-08T08:00:00Z",
+    window_shortened: windowShortened,
+    discovered_count: discoveredCount,
+    completed_at: status === "succeeded" ? "2026-12-08T08:01:00Z" : null,
+  };
+}
+
+function sampleCheck(
+  id: string,
+  trigger: "initial" | "scheduled" | "manual",
+  status: string,
+  createdAt: string,
+  runs: ReturnType<typeof sampleRun>[],
+  dates: [string, string] | null = null,
+) {
+  return {
+    id: `00000000-0000-4000-8000-${id.padStart(12, "0")}`,
+    trigger,
+    status,
+    created_at: createdAt,
+    from_date: dates?.[0] ?? null,
+    to_date: dates?.[1] ?? null,
+    runs,
+  };
+}
+
+const sampleChecks = [
+  sampleCheck(
+    "1",
+    "manual",
+    "running",
+    "2026-12-08T09:30:00Z",
+    [
+      sampleRun("AI Technology Weekly", "succeeded", 2),
+      sampleRun("科技新闻频道", "running"),
+      sampleRun("Morning Markets", "pending"),
+    ],
+    ["2026-11-20", "2026-11-26"],
+  ),
+  sampleCheck(
+    "2",
+    "manual",
+    "pending",
+    "2026-12-08T09:29:00Z",
+    [sampleRun("Morning Markets", "pending")],
+    ["2026-12-07", "2026-12-07"],
+  ),
+  sampleCheck("3", "scheduled", "succeeded", "2026-12-08T08:00:00Z", [
+    sampleRun("AI Technology Weekly", "succeeded", 1),
+    sampleRun("科技新闻频道", "succeeded", 3),
+    sampleRun(null, "succeeded", 0),
+  ]),
+  sampleCheck("4", "scheduled", "failed", "2026-12-07T20:00:00Z", [
+    sampleRun("AI Technology Weekly", "succeeded", 0),
+    sampleRun("科技新闻频道", "failed"),
+  ]),
+  sampleCheck(
+    "5",
+    "manual",
+    "failed",
+    "2026-12-07T14:10:00Z",
+    [sampleRun("Morning Markets", "failed")],
+    ["2026-12-01", "2026-12-01"],
+  ),
+  sampleCheck("6", "scheduled", "succeeded", "2026-12-07T12:00:00Z", [
+    sampleRun("Morning Markets", "succeeded", 5, true),
+  ]),
+  sampleCheck("7", "initial", "cancelled", "2026-12-06T18:00:00Z", [
+    sampleRun(
+      "The Extraordinarily Long-Winded Channel About Southeast Asian Ports, Logistics and Supply Chains",
+      "cancelled",
+    ),
+  ]),
+  sampleCheck("8", "initial", "succeeded", "2026-12-06T09:00:00Z", [
+    sampleRun("科技新闻频道", "succeeded", 12),
+  ]),
 ];
 
 async function capture(page: Page, file: string) {
@@ -237,6 +355,14 @@ for (const colourScheme of ["light", "dark"] as const) {
       await firstDestination.waitFor();
       await capture(page, `${prefix}-list`);
 
+      // The latest summaries: one sent, one refused (WI-022, UX-017).
+      await page
+        .getByRole("main")
+        .getByRole("listitem")
+        .nth(2)
+        .scrollIntoViewIfNeeded();
+      await capture(page, `${prefix}-last-delivery`);
+
       await firstDestination
         .getByRole("button", { name: "Send test message" })
         .click();
@@ -260,6 +386,67 @@ for (const colourScheme of ["light", "dark"] as const) {
         .getByRole("button", { name: "Add destination" })
         .scrollIntoViewIfNeeded();
       await capture(page, `${prefix}-refused`);
+    },
+  );
+
+  test(
+    `schedule in ${colourScheme}`,
+    { tag: "@screenshot" },
+    async ({ page }, testInfo) => {
+      const prefix = `schedule-${testInfo.project.name}-${colourScheme}`;
+      await page.emulateMedia({ colorScheme: colourScheme });
+
+      // The checks are made up here, so that every screenshot shows the same
+      // states and no check ever reaches YouTube; the schedule is the real one.
+      let listed: unknown[] = [];
+      await page.route("**/api/sync-requests*", (route) =>
+        route.request().method() === "GET"
+          ? route.fulfill({ json: { items: listed, next_cursor: null } })
+          : route.fulfill({
+              status: 202,
+              json: { ...sampleChecks[1], already_requested: false },
+            }),
+      );
+
+      await page.goto("/schedule");
+      await page.getByText("No checks yet").waitFor();
+      await capture(page, `${prefix}-top`);
+      await page.getByText("No checks yet").scrollIntoViewIfNeeded();
+      await capture(page, `${prefix}-empty`);
+
+      listed = sampleChecks;
+      await page.reload();
+      const recent = page.getByRole("region", { name: "Recent checks" });
+      await recent.getByRole("listitem").first().waitFor();
+      await page
+        .getByRole("heading", { name: "Recent checks" })
+        .evaluate((heading) => heading.scrollIntoView());
+      await capture(page, `${prefix}-checks`);
+      await recent.getByText("Each of the 3 channels").first().click();
+      await recent
+        .getByText("Morning Markets", { exact: true })
+        .first()
+        .scrollIntoViewIfNeeded();
+      await capture(page, `${prefix}-checks-details`);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await capture(page, `${prefix}-checks-end`);
+
+      const automatic = page.getByRole("region", { name: "Automatic checks" });
+      await automatic.getByRole("button", { name: "Add a time" }).click();
+      await automatic.getByRole("button", { name: "Save schedule" }).click();
+      await automatic.getByText("Choose a time, or remove this one.").waitFor();
+      await automatic.getByLabel("Every so often").scrollIntoViewIfNeeded();
+      await capture(page, `${prefix}-refused-time`);
+
+      const check = page.getByRole("region", { name: "Check a date" });
+      await check.getByLabel("Several dates").check();
+      await check.getByLabel("From").fill("2026-01-01");
+      await check.getByLabel("To", { exact: true }).fill("2026-12-07");
+      await page.unroute("**/api/sync-requests*");
+      await check.getByRole("button", { name: "Check for videos" }).click();
+      await check.getByText(/Choose at most/).waitFor();
+      await check.getByLabel("Which channels").scrollIntoViewIfNeeded();
+      await capture(page, `${prefix}-refused-dates`);
     },
   );
 
@@ -350,6 +537,431 @@ for (const colourScheme of ["light", "dark"] as const) {
         `admin-not-permitted-${testInfo.project.name}-${colourScheme}`,
       );
       await context.close();
+    },
+  );
+}
+
+// The Feed, Videos and Video details pages (WI-018), with made-up videos in
+// every state, a long title and Chinese text; the browser tests use the real API.
+function sampleVideo(
+  id: string,
+  title: string,
+  hoursAgo: number,
+  changes: Record<string, unknown> = {},
+) {
+  const youtubeVideoId = id.padEnd(11, "0");
+  return {
+    youtube_video_id: youtubeVideoId,
+    title,
+    youtube_url: `https://www.youtube.com/watch?v=${youtubeVideoId}`,
+    channel: {
+      youtube_channel_id: "UCexamplechannel00000000",
+      name: "AI Technology Weekly",
+      youtube_url: "https://www.youtube.com/channel/UCexamplechannel00000000",
+    },
+    published_at: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
+    publication_date: "2026-12-07",
+    publication_precision: "exact",
+    duration_seconds: 2_520,
+    language: "en",
+    processing_state: "ready",
+    summary: {
+      text:
+        "Overview: Ports across Southeast Asia are trying automated cranes and shared data systems, " +
+        "and the speakers weigh what that means for jobs and for smaller ports that cannot afford them.\n\n" +
+        "Key takeaways:\n- Singapore and Port Klang lead the trials.\n- Unions ask for retraining before machines arrive.\n" +
+        "- Shared data cuts waiting times more than cranes do.\n\n" +
+        "Important facts and arguments:\n- The first speaker says automated berths halve the time a ship waits.\n" +
+        "- The second speaker argues that smaller ports should share one data system.",
+      language: "en",
+    },
+    transcript_truncated: false,
+    ...changes,
+  };
+}
+
+const sampleVideos = [
+  sampleVideo(
+    "queued",
+    "Live from the Singapore FinTech Festival: panel on regional payments",
+    1,
+    {
+      processing_state: "transcribing",
+      summary: null,
+    },
+  ),
+  sampleVideo(
+    "ports",
+    "How ports in Southeast Asia are adopting automation",
+    2,
+  ),
+  sampleVideo("chinese", "新加坡的人工智能投资：十年回顾与展望", 5, {
+    language: "zh",
+    channel: {
+      youtube_channel_id: "UCchinesechannel00000000",
+      name: "科技新闻频道",
+      youtube_url: "https://www.youtube.com/channel/UCchinesechannel00000000",
+    },
+    summary: {
+      text: "概述：新加坡在过去十年大力投资人工智能。演讲者认为，接下来的进步与其说来自新的模型，不如说来自把现有的模型用在医院、港口和学校里。",
+      language: "zh",
+    },
+  }),
+  sampleVideo(
+    "long",
+    "The Extraordinarily Long-Winded Video Title About Supply Chains, Shipping Lanes, Port Automation and Everything In Between, Part 3",
+    26,
+    { processing_state: "summarising", summary: null },
+  ),
+  sampleVideo("failed", "Members-only stream: behind the scenes", 50, {
+    processing_state: "failed",
+    summary: null,
+  }),
+];
+
+const sampleTranscript = {
+  youtube_video_id: "ports000000",
+  language: "en",
+  truncated: false,
+  paragraphs: Array.from({ length: 8 }, (_, paragraph) =>
+    Array.from(
+      { length: 5 },
+      (_, sentence) =>
+        `Point ${paragraph * 5 + sentence + 1}: ports in the region are testing automated cranes and shared data systems.`,
+    ).join(" "),
+  ),
+  segments: Array.from({ length: 40 }, (_, index) => ({
+    index,
+    start_ms: index * 63_000 + 2_400,
+    end_ms: index * 63_000 + 7_800,
+    text: `Point ${index + 1}: ports in the region are testing automated cranes and shared data systems.`,
+    playback_url: `https://www.youtube.com/watch?v=ports000000&t=${Math.floor((index * 63_000 + 2_400) / 1000)}s`,
+  })),
+};
+
+for (const colourScheme of ["light", "dark"] as const) {
+  test(
+    `feed and videos in ${colourScheme}`,
+    { tag: "@screenshot" },
+    async ({ page }, testInfo) => {
+      const width = testInfo.project.name;
+      await page.emulateMedia({ colorScheme: colourScheme });
+      let listed: unknown[] = [];
+      await page.route(/\/api\/(feed|videos)\?/, (route) =>
+        route.fulfill({ json: { items: listed, next_cursor: null } }),
+      );
+
+      await page.goto("/");
+      await page.getByText("Nothing new this week").waitFor();
+      await capture(page, `feed-${width}-${colourScheme}-empty`);
+
+      listed = sampleVideos;
+      await page.reload();
+      await page.getByRole("main").getByRole("article").first().waitFor();
+      await capture(page, `feed-${width}-${colourScheme}-list`);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await capture(page, `feed-${width}-${colourScheme}-end`);
+
+      await page.goto("/videos");
+      await page.getByRole("main").getByRole("article").first().waitFor();
+      await capture(page, `videos-${width}-${colourScheme}-list`);
+    },
+  );
+
+  // The Settings page (WI-021), on a device in another zone, so that the
+  // suggestion shows; a save is answered here, so that the user's real
+  // settings, which other tests read, never change.
+  test.describe(`settings in ${colourScheme}`, () => {
+    test.use({ timezoneId: "Europe/London" });
+
+    test(
+      `settings in ${colourScheme}`,
+      { tag: "@screenshot" },
+      async ({ page }, testInfo) => {
+        const prefix = `settings-${testInfo.project.name}-${colourScheme}`;
+        await page.emulateMedia({ colorScheme: colourScheme });
+        await page.route("**/api/preferences", async (route) => {
+          if (route.request().method() !== "PUT") return route.fallback();
+          const current = (await (
+            await route.fetch({ method: "GET" })
+          ).json()) as Record<string, unknown>;
+          const sent = route.request().postDataJSON() as Record<
+            string,
+            unknown
+          >;
+          return route.fulfill({ json: { ...current, ...sent } });
+        });
+
+        await page.goto("/settings");
+        await page.getByText(/^This device is set to London/).waitFor();
+        await capture(page, `${prefix}-top`);
+
+        const leadIn = page.getByLabel("Start before the moment, in seconds");
+        await leadIn.fill("31");
+        await page.getByRole("button", { name: "Save settings" }).click();
+        await page.getByText("Enter whole seconds, from 0 to 30.").waitFor();
+        await capture(page, `${prefix}-refused`);
+
+        await leadIn.fill("10");
+        await page.getByRole("button", { name: "Use London" }).click();
+        await page.getByRole("button", { name: "Save settings" }).click();
+        await page.getByText(/^Settings saved\./).waitFor();
+        await capture(page, `${prefix}-saved`);
+      },
+    );
+  });
+
+  test(
+    `video details in ${colourScheme}`,
+    { tag: "@screenshot" },
+    async ({ page }, testInfo) => {
+      const prefix = `video-${testInfo.project.name}-${colourScheme}`;
+      await page.emulateMedia({ colorScheme: colourScheme });
+      const byId = new Map(
+        sampleVideos.map((video) => [video.youtube_video_id, video]),
+      );
+      await page.route(/\/api\/videos\/[^/?]+$/, (route) => {
+        const id = new URL(route.request().url()).pathname.split("/").pop();
+        const video = byId.get(id ?? "");
+        return video
+          ? route.fulfill({ json: video })
+          : route.fulfill({ status: 404, json: { code: "not_found" } });
+      });
+      await page.route(/\/api\/videos\/[^/]+\/transcript$/, (route) =>
+        route.fulfill({ json: sampleTranscript }),
+      );
+
+      await page.goto("/videos/ports000000");
+      await page.getByRole("region", { name: "Summary" }).waitFor();
+      await capture(page, `${prefix}-summary`);
+
+      await page.getByRole("tab", { name: "Full transcript" }).click();
+      await page.getByRole("button", { name: "Copy transcript" }).waitFor();
+      await capture(page, `${prefix}-transcript`);
+
+      await page.getByRole("tab", { name: "Timestamped" }).click();
+      await page
+        .getByRole("link", { name: /^Play from/ })
+        .first()
+        .waitFor();
+      await capture(page, `${prefix}-timestamps`);
+
+      await page.goto("/videos/queued00000");
+      await page.getByText("Transcribing").first().waitFor();
+      await capture(page, `${prefix}-processing`);
+
+      await page.goto("/videos/failed00000?tab=transcript");
+      await page
+        .getByRole("tabpanel")
+        .getByText("Could not be processed")
+        .waitFor();
+      await capture(page, `${prefix}-failed`);
+
+      await page.goto("/videos/chinese0000");
+      await page.getByRole("region", { name: "Summary" }).waitFor();
+      await capture(page, `${prefix}-chinese`);
+
+      await page.goto("/videos/missingVid0");
+      await page.getByText("This video is not in your library").waitFor();
+      await capture(page, `${prefix}-not-found`);
+    },
+  );
+}
+
+// The Search page (WI-020), with made-up results: places with their times,
+// a summary match, Chinese text, a long title and a video with many places.
+// The browser tests search the seeded database instead.
+function run(text: string, highlighted = false) {
+  return { text, highlighted };
+}
+
+function samplePlace(
+  index: number,
+  startMs: number,
+  before: string,
+  after: string,
+  id = "ports000000",
+) {
+  return {
+    segment_index: index,
+    start_ms: startMs,
+    end_ms: startMs + 5_400,
+    playback_url: `https://www.youtube.com/watch?v=${id}&t=${Math.max(0, Math.floor((startMs - 3_000) / 1000))}s`,
+    text: [run(before), run("automated cranes", true), run(after)],
+  };
+}
+
+function sampleResult(
+  id: string,
+  hoursAgo: number,
+  changes: Record<string, unknown>,
+) {
+  const youtubeVideoId = id.padEnd(11, "0");
+  return {
+    youtube_video_id: youtubeVideoId,
+    youtube_url: `https://www.youtube.com/watch?v=${youtubeVideoId}`,
+    title: [run("How ports in Southeast Asia are adopting automation")],
+    title_matches: false,
+    channel: {
+      youtube_channel_id: "UCexamplechannel00000000",
+      name: "AI Technology Weekly",
+    },
+    published_at: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
+    publication_date: "2026-12-07",
+    publication_precision: "exact",
+    language: "en",
+    transcript_ready: true,
+    occurrence_count: 0,
+    places: [],
+    more_places: false,
+    summary_excerpt: null,
+    summary_language: null,
+    ...changes,
+  };
+}
+
+const sampleResults = [
+  sampleResult("ports", 2, {
+    occurrence_count: 143,
+    places: Array.from({ length: 20 }, (_, index) =>
+      samplePlace(
+        index,
+        index * 63_000 + 2_400,
+        `Point ${index + 1}: ports in the region are testing `,
+        " and shared data systems.",
+      ),
+    ),
+    more_places: true,
+    summary_excerpt: [
+      run("Overview\nPorts across Southeast Asia are trying "),
+      run("automated cranes", true),
+      run(
+        " and shared data systems, and the speakers weigh what that means for jobs…",
+      ),
+    ],
+    summary_language: "en",
+  }),
+  sampleResult("chinese", 5, {
+    title: [
+      run("新加坡的人工智能投资：港口的"),
+      run("automated cranes", true),
+      run("与十年展望"),
+    ],
+    title_matches: true,
+    channel: {
+      youtube_channel_id: "UCchinesechannel00000000",
+      name: "科技新闻频道",
+    },
+    language: "zh",
+    occurrence_count: 1,
+    places: [
+      {
+        segment_index: 12,
+        start_ms: 754_000,
+        end_ms: 760_000,
+        playback_url: "https://www.youtube.com/watch?v=chinese0000&t=751s",
+        text: [
+          run("演讲者说，港口里的"),
+          run("automated cranes", true),
+          run("已经把等待时间缩短了一半。"),
+        ],
+      },
+    ],
+  }),
+  sampleResult("long", 26, {
+    title: [
+      run(
+        "The Extraordinarily Long-Winded Video Title About Supply Chains, Shipping Lanes, Port Automation and Everything In Between, Part 3",
+      ),
+    ],
+    occurrence_count: 2,
+    places: [
+      samplePlace(
+        3,
+        3_725_000,
+        "…and then, after a very long pause, the second speaker said that ",
+        " are only half of the story, because without the shared data nobody knows when the ship will arrive.",
+        "long0000000",
+      ),
+      samplePlace(9, 4_100_000, "", ".", "long0000000"),
+    ],
+  }),
+  sampleResult("queued", 30, {
+    title: [
+      run("Live from the port: "),
+      run("automated cranes", true),
+      run(" at night"),
+    ],
+    title_matches: true,
+    transcript_ready: false,
+  }),
+  sampleResult("summaryonly", 50, {
+    title: [run("Members-only stream: behind the scenes")],
+    summary_excerpt: [
+      run("…the hosts tour a terminal where "),
+      run("automated cranes", true),
+      run(" work through the night."),
+    ],
+    summary_language: "en",
+  }),
+];
+
+for (const colourScheme of ["light", "dark"] as const) {
+  test(
+    `search in ${colourScheme}`,
+    { tag: "@screenshot" },
+    async ({ page }, testInfo) => {
+      const prefix = `search-${testInfo.project.name}-${colourScheme}`;
+      await page.emulateMedia({ colorScheme: colourScheme });
+      await page.route(/\/api\/search\?/, (route) => {
+        const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+        if (q === "a") {
+          return route.fulfill({
+            status: 503,
+            contentType: "application/problem+json",
+            json: {
+              title: "Service Unavailable",
+              status: 503,
+              code: "search_timed_out",
+              detail:
+                "Try a longer phrase, or narrow it to one channel or a few dates.",
+            },
+          });
+        }
+        return route.fulfill({
+          json: {
+            query: q,
+            videos: q === "automated cranes" ? sampleResults : [],
+            next_cursor: q === "automated cranes" ? "next" : null,
+          },
+        });
+      });
+
+      await page.goto("/search");
+      await page.getByRole("searchbox", { name: "Word or phrase" }).waitFor();
+      await capture(page, `${prefix}-start`);
+
+      await page.goto("/search?q=automated+cranes");
+      await page.getByRole("main").getByRole("article").first().waitFor();
+      await capture(page, `${prefix}-results`);
+      await page
+        .getByRole("main")
+        .getByRole("article")
+        .nth(1)
+        .scrollIntoViewIfNeeded();
+      await capture(page, `${prefix}-results-more`);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await capture(page, `${prefix}-results-end`);
+
+      await page.goto(
+        "/search?q=zebra+crossing&channel=UCe2efollowedchannel0000&from=2026-12-01",
+      );
+      await page.getByText("Nothing found").waitFor();
+      await capture(page, `${prefix}-nothing-found`);
+
+      await page.goto("/search?q=a");
+      await page.getByText("This search took too long").waitFor();
+      await capture(page, `${prefix}-timed-out`);
     },
   );
 }

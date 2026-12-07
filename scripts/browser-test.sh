@@ -1,5 +1,5 @@
 #!/bin/sh
-# Browser tests and screenshots of the pages (WI-004, WI-006, WI-010).
+# Browser tests and screenshots of the pages (WI-004, WI-006, WI-010, WI-018).
 #
 #   scripts/browser-test.sh               the browser tests in frontend/e2e/, axe included
 #   scripts/browser-test.sh screenshots   screenshots into frontend/screenshots/
@@ -50,7 +50,10 @@ clean_up() {
 trap clean_up EXIT
 
 echo "Starting a stack of its own"
-if ! docker compose up --build --detach --wait >/dev/null 2>&1; then
+# Only the frontend and the API, with what they depend on. No worker, dispatcher
+# or scheduler: following a channel queues its first sync, and a worker would
+# then ask YouTube about made-up channels. Nothing here may reach YouTube.
+if ! docker compose up --build --detach --wait frontend api >/dev/null 2>&1; then
   docker compose logs --tail 40 >&2
   echo "browser-test FAILED: the stack did not start" >&2
   exit 1
@@ -58,6 +61,10 @@ fi
 printf '%s\n' "$N2WATCH_BROWSER_TEST_PASSWORD" | docker compose exec -T api \
   python -m n2watch.accounts.create_admin --username "$N2WATCH_BROWSER_TEST_USERNAME" \
   --email browser-test@example.org --password-stdin >/dev/null
+# Made-up videos for the Feed, Videos and Video details tests (WI-018): the
+# stack cannot discover any, since it must not reach YouTube.
+docker compose exec -T postgres psql --quiet --username n2watch --dbname n2watch \
+  --set ON_ERROR_STOP=1 <frontend/e2e/library-seed.sql >/dev/null
 
 docker run --rm --init --ipc=host --network "${COMPOSE_PROJECT_NAME}_default" \
   --user "$(id -u):$(id -g)" --env HOME=/tmp \

@@ -7,6 +7,7 @@ code is given a Settings object.
 
 import base64
 import tempfile
+from datetime import time
 from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -33,6 +34,12 @@ DATABASE_DRIVER = "postgresql+psycopg"
 # The API container may use 512 MiB (compose.yaml); password hashes running at
 # once may take this much of it.
 PASSWORD_HASH_MEMORY_BUDGET_KIB = 384 * 1024
+
+# The most check times a day one schedule may list.
+MAX_CHECK_TIMES = 24
+
+# The public address goes into every notification; a longer one is a mistake.
+MAX_PUBLIC_URL_LENGTH = 200
 
 # A model revision is pinned to a git commit on Hugging Face, never a branch or tag.
 COMMIT_ID_PATTERN = r"^[0-9a-f]{40}$"
@@ -100,10 +107,29 @@ class Settings(BaseSettings):
     """How long one reply from the model may take."""
 
     default_timezone: ZoneInfo = ZoneInfo("Asia/Singapore")
-    """Every user's time zone until users can choose their own (spec §2; roadmap M4 slice 2).
+    """The time zone of every user who has not chosen their own on the Settings page (spec §2).
 
-    An IANA name. A first sync covers three calendar dates in it (FR-04).
+    An IANA name. Their first syncs, check times and dates are in it (FR-04, FR-05).
     """
+
+    # Scheduled and manual synchronisation (FR-05, FR-06, spec §17.4; WI-019).
+    schedule_default_times: list[time] = [time(8), time(12), time(20)]
+    """Everyone's check times until they choose their own, in their time zone; a JSON list such as ["08:00","20:00"]."""
+
+    schedule_min_interval_minutes: int = Field(default=5, ge=1, le=1440)
+    """The shortest interval a user may choose between automatic checks."""
+
+    scheduler_tick_seconds: int = Field(default=60, ge=5, le=3600)
+    """How often the scheduler looks for due schedules."""
+
+    sync_max_days: int = Field(default=31, ge=3, le=366)
+    """The most local dates a manual range covers, and the most days (of 24 hours) a scheduled check catches up after downtime.
+
+    At least 3, the dates a scheduled check always looks back.
+    """
+
+    manual_syncs_per_hour: int = Field(default=10, ge=1, le=1000)
+    """Checks one user may ask for by hand in an hour."""
 
     # Notification destinations (FR-15, spec §17.7, WI-016).
     notification_key: SecretStr | None = None
@@ -120,6 +146,16 @@ class Settings(BaseSettings):
     notification_tests_per_hour: int = Field(default=10, ge=1, le=100)
     """Test messages one user may send in an hour, across all their destinations."""
 
+    # Search (FR-12, spec §17.6, WI-020).
+    search_timeout_ms: int = Field(default=5000, ge=100, le=60_000)
+    """How long each database statement of a search may run before the search is stopped and the user asked to narrow it.
+
+    A search runs up to three statements (the videos, their segments, their
+    summaries), so it can take up to three times this in all.
+
+    The bound on searches too short for the trigram indexes (spec §17.6).
+    """
+
     @field_validator("notification_key")
     @classmethod
     def _must_be_a_fernet_key(cls, value: SecretStr | None) -> SecretStr | None:
@@ -133,6 +169,18 @@ class Settings(BaseSettings):
         if len(key) != 32:
             raise ValueError("is not a key: 32 random bytes in URL-safe base64")
         return value
+
+    @field_validator("schedule_default_times")
+    @classmethod
+    def _one_to_24_distinct_times(cls, value: list[time]) -> list[time]:
+        has_repeats = len(set(value)) != len(value)
+        if has_repeats or not 1 <= len(value) <= MAX_CHECK_TIMES:
+            raise ValueError(f"must list 1 to {MAX_CHECK_TIMES} different times")
+        if any(
+            check_time.second or check_time.microsecond or check_time.tzinfo for check_time in value
+        ):
+            raise ValueError("must be local times in whole minutes, such as 08:00")
+        return sorted(value)
 
     @field_validator("database_url")
     @classmethod
@@ -262,6 +310,38 @@ class JobSettings(Settings):
 
     transcription_decode_timeout_seconds: int = Field(default=600, ge=10, le=2 * 60 * 60)
     """How long FFmpeg may take to decode one video's audio for the models."""
+
+    # Notifications (FR-16, spec §17.7; WI-022). The worker sends them, with the
+    # notification key and timeout of the settings above.
+    public_url: HttpUrl | None = None
+    """The address at which users reach this N2Watch, such as https://n2watch.example.org.
+
+    When it is set, each notification links to the video's page here as well as
+    to YouTube (AC-32); without it, to YouTube only.
+    """
+
+    notify_initial_sync: bool = True
+    """Notify about videos found by a channel's first sync, published in the three dates before it was followed (ADR-0018)."""
+
+    notify_historical: bool = False
+    """Notify about older videos, found by a check of past dates (ADR-0018). Off, so that a backfill does not flood anyone."""
+
+    @field_validator("public_url", mode="before")
+    @classmethod
+    def _empty_means_not_set(cls, value: object) -> object:
+        # Compose passes an unset variable as an empty string.
+        return None if value == "" else value
+
+    @field_validator("public_url")
+    @classmethod
+    def _must_be_a_plain_address(cls, value: HttpUrl | None) -> HttpUrl | None:
+        if value is None:
+            return value
+        if value.username or value.password or value.query or value.fragment:
+            raise ValueError("must be an address without a user, query or fragment")
+        if len(str(value)) > MAX_PUBLIC_URL_LENGTH:
+            raise ValueError(f"must be at most {MAX_PUBLIC_URL_LENGTH} characters")
+        return value
 
     @model_validator(mode="after")
     def _abandoned_folders_must_outlast_a_job(self) -> JobSettings:

@@ -9,7 +9,8 @@ import { SIGNED_OUT } from "./session";
 
 const pages = [
   { name: "home", path: "/" },
-  { name: "not found", path: "/search" },
+  { name: "not found", path: "/no-such-page" },
+  { name: "Search", path: "/search" },
   { name: "Channels", path: "/channels" },
   { name: "Notifications", path: "/notifications" },
   { name: "Admin", path: "/admin" },

@@ -13,6 +13,7 @@ from enum import StrEnum
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
+    Computed,
     DateTime,
     Enum,
     ForeignKey,
@@ -78,6 +79,12 @@ class Video(Base):
     language: Mapped[str | None]
     # Derived from the segments when they are stored; never edited on its own (FR-10).
     full_transcript: Mapped[str | None]
+    # The full text as search compares it (search/expressions.py), kept by the
+    # database so that a search does not normalise every candidate's text again.
+    # Not loaded unless asked for.
+    searchable_transcript: Mapped[str | None] = mapped_column(
+        Computed("lower(normalize(full_transcript, NFC))", persisted=True), deferred=True
+    )
     transcript_status: Mapped[TranscriptStatus] = mapped_column(
         Enum(
             TranscriptStatus,

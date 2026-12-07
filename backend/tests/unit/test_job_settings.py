@@ -116,3 +116,41 @@ def test_wi011_an_abandoned_folder_age_a_running_job_could_reach_names_the_varia
 
     with pytest.raises(SettingsError, match="DOWNLOAD_ABANDONED_FOLDER_HOURS must be at least"):
         load_job_settings()
+
+
+def test_wi022_notifications_link_to_youtube_only_and_skip_history_unless_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Compose passes an unset address as an empty string.
+    monkeypatch.setenv("N2WATCH_PUBLIC_URL", "")
+
+    settings = load_job_settings()
+
+    assert settings.public_url is None
+    assert (settings.notify_initial_sync, settings.notify_historical) == (True, False)
+
+
+def test_wi022_the_public_address_is_read_when_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("N2WATCH_PUBLIC_URL", "https://n2watch.example.org")
+
+    assert str(load_job_settings().public_url) == "https://n2watch.example.org/"
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "ftp://n2watch.example.org",
+        "https://user:secret@n2watch.example.org",
+        "https://n2watch.example.org/?next=elsewhere",
+        "https://n2watch.example.org/#part",
+        "https://n2watch.example.org/" + "a" * 300,
+        "not an address",
+    ],
+)
+def test_wi022_a_public_address_that_is_not_a_plain_web_address_is_refused(
+    monkeypatch: pytest.MonkeyPatch, address: str
+) -> None:
+    monkeypatch.setenv("N2WATCH_PUBLIC_URL", address)
+
+    with pytest.raises(SettingsError, match="N2WATCH_PUBLIC_URL"):
+        load_job_settings()

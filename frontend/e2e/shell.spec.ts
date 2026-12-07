@@ -145,36 +145,44 @@ async function widthOfCharacters(paragraph: Locator, count: number) {
 test("C4: reading text is English-tagged by default, 16 px, about 65 English or 35 Chinese characters wide, and taller for Chinese", async ({
   page,
 }, testInfo) => {
+  // A summary in English and a transcript in Chinese, from library-seed.sql (WI-018).
+  async function readingParagraph(path: string, lang: string) {
+    await page.goto(path);
+    // In the panel on screen: the other tabs' panels are there but hidden.
+    const paragraph = page
+      .getByRole("tabpanel")
+      .locator(`.text-reading[lang="${lang}"] > p`)
+      .first();
+    await expect(paragraph).toBeVisible();
+    const fontSize = parseFloat(await computedStyle(paragraph, "font-size"));
+    return {
+      fontSize,
+      leading:
+        parseFloat(await computedStyle(paragraph, "line-height")) / fontSize,
+      lineWidth: (await box(paragraph)).width,
+      target: await widthOfCharacters(paragraph, lang === "en" ? 65 : 35),
+    };
+  }
+
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  const english = await readingParagraph("/videos/e2eEnglish1", "en");
+  const chinese = await readingParagraph(
+    "/videos/e2eChinese1?tab=transcript",
+    "zh",
+  );
 
-  const english = page.locator('.text-reading p[lang="en"]');
-  const chinese = page.locator('.text-reading p[lang="zh-Hans"]');
-
-  const fontSize = parseFloat(await computedStyle(english, "font-size"));
-  expect(fontSize).toBeGreaterThanOrEqual(16);
-
+  expect(english.fontSize).toBeGreaterThanOrEqual(16);
   // "About": within 10% either way. A phone is narrower than the measure, so
   // there only the upper bound applies.
-  for (const [paragraph, characters] of [
-    [english, 65],
-    [chinese, 35],
-  ] as const) {
-    const lineWidth = (await box(paragraph)).width;
-    const target = await widthOfCharacters(paragraph, characters);
+  for (const { lineWidth, target } of [english, chinese]) {
     expect(lineWidth).toBeLessThanOrEqual(target * 1.1);
     if (testInfo.project.name === "desktop") {
       expect(lineWidth).toBeGreaterThanOrEqual(target * 0.9);
     }
   }
-
-  const englishLeading =
-    parseFloat(await computedStyle(english, "line-height")) / fontSize;
-  const chineseLeading =
-    parseFloat(await computedStyle(chinese, "line-height")) /
-    parseFloat(await computedStyle(chinese, "font-size"));
-  expect(englishLeading).toBeGreaterThanOrEqual(1.5);
-  expect(chineseLeading).toBeGreaterThan(englishLeading);
+  expect(english.leading).toBeGreaterThanOrEqual(1.5);
+  expect(chinese.leading).toBeGreaterThan(english.leading);
 });
 
 test("C7: the keyboard reaches the skip link, every navigation item and the account menu, with a visible focus", async ({
@@ -219,9 +227,10 @@ test("C7: the skip link moves the keyboard past the navigation to the content", 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
 
+  // The Feed's first link, beside its heading (WI-018).
   await page.keyboard.press("Tab");
   await expect(
-    page.getByRole("link", { name: "Follow a channel" }),
+    page.getByRole("link", { name: "All videos", exact: true }),
   ).toBeFocused();
 });
 
@@ -229,7 +238,16 @@ test("C8: nothing scrolls sideways at 320 px", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "narrowest phone");
   await page.setViewportSize({ width: 320, height: 640 });
 
-  for (const path of ["/", "/channels", "/notifications", "/search"]) {
+  for (const path of [
+    "/",
+    "/channels",
+    "/schedule",
+    "/notifications",
+    "/settings",
+    "/search",
+    "/videos",
+    "/videos/e2eEnglish1?tab=timestamps",
+  ]) {
     await page.goto(path);
     const overflow = await page.evaluate(
       () =>

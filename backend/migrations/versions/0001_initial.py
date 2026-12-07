@@ -41,6 +41,10 @@ def upgrade() -> None:
         sa.Column("last_login_at", sa.DateTime(timezone=True), nullable=True),
         # WI-010
         sa.Column("must_change_password", sa.Boolean(), server_default=sa.false(), nullable=False),
+        # WI-021
+        sa.Column("timezone", sa.String(64), nullable=True),
+        sa.Column("lead_in_seconds", sa.Integer(), server_default=sa.text("3"), nullable=False),
+        sa.CheckConstraint("lead_in_seconds BETWEEN 0 AND 30", name="lead_in_seconds_range"),
         sa.CheckConstraint("username = lower(username)", name="username_lower_case"),
         sa.CheckConstraint("role IN ('admin', 'user')", name="user_role"),
         sa.CheckConstraint(
@@ -139,7 +143,7 @@ def upgrade() -> None:
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
         sa.CheckConstraint(
-            "stage IN ('noop', 'discovery', 'process_video', 'summarise_video')",
+            "stage IN ('noop', 'discovery', 'process_video', 'summarise_video', 'delivery')",
             name="ck_processing_jobs_stage",
         ),
         sa.CheckConstraint(
@@ -203,6 +207,12 @@ def upgrade() -> None:
         sa.Column("duration_seconds", sa.Integer(), nullable=True),
         sa.Column("language", sa.String(), nullable=True),
         sa.Column("full_transcript", sa.String(), nullable=True),
+        sa.Column(
+            "searchable_transcript",
+            sa.String(),
+            sa.Computed("lower(normalize(full_transcript, NFC))", persisted=True),
+            nullable=True,
+        ),
         sa.Column("transcript_status", sa.String(16), nullable=False),
         sa.Column("transcript_truncated", sa.Boolean(), nullable=False),
         sa.Column("asr_model", sa.String(), nullable=True),
@@ -272,6 +282,12 @@ def upgrade() -> None:
         sa.Column("configuration_key", sa.String(), nullable=False),
         sa.Column("summary_text", sa.String(), nullable=False),
         sa.Column(
+            "searchable_text",
+            sa.String(),
+            sa.Computed("lower(normalize(summary_text, NFC))", persisted=True),
+            nullable=False,
+        ),
+        sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
         sa.UniqueConstraint("video_id", "language", "configuration_key"),
@@ -279,10 +295,47 @@ def upgrade() -> None:
         sa.CheckConstraint("summary_text <> ''", name="summary_text_not_empty"),
     )
 
-    # sync history (WI-015)
+    # sync requests (WI-019): one check of a user's channels, holding a run per subscription
+    op.create_table(
+        "sync_requests",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column(
+            "user_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column("trigger_type", sa.String(16), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column("from_date", sa.Date(), nullable=True),
+        sa.Column("to_date", sa.Date(), nullable=True),
+        sa.Column(
+            "subscription_id",
+            sa.Uuid(),
+            sa.ForeignKey("subscriptions.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+        sa.CheckConstraint(
+            "trigger_type IN ('initial', 'scheduled', 'manual')", name="sync_trigger"
+        ),
+        sa.CheckConstraint(
+            "(from_date IS NULL) = (to_date IS NULL) AND from_date <= to_date",
+            name="dates_in_order",
+        ),
+    )
+    op.create_index(
+        "ix_sync_requests_user_id_created_at", "sync_requests", ["user_id", "created_at"]
+    )
+
+    # sync history (WI-015, WI-019)
     op.create_table(
         "sync_history",
         sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column(
+            "request_id",
+            sa.Uuid(),
+            sa.ForeignKey("sync_requests.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column(
             "user_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
         ),
@@ -293,10 +346,7 @@ def upgrade() -> None:
             sa.ForeignKey("subscriptions.id", ondelete="SET NULL"),
             nullable=True,
         ),
-        sa.Column(
-            "job_id", sa.Uuid(), sa.ForeignKey("processing_jobs.id"), nullable=False, unique=True
-        ),
-        sa.Column("trigger_type", sa.String(16), nullable=False),
+        sa.Column("job_id", sa.Uuid(), sa.ForeignKey("processing_jobs.id"), nullable=False),
         sa.Column("window_start", sa.DateTime(timezone=True), nullable=False),
         sa.Column("window_end", sa.DateTime(timezone=True), nullable=False),
         sa.Column("status", sa.String(16), nullable=False),
@@ -306,13 +356,52 @@ def upgrade() -> None:
         sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("discovered_count", sa.Integer(), nullable=True),
         sa.Column("last_error", sa.String(), nullable=True),
-        sa.CheckConstraint("trigger_type IN ('initial')", name="sync_trigger"),
+        sa.Column("window_shortened", sa.Boolean(), server_default=sa.false(), nullable=False),
         sa.CheckConstraint(
             "status IN ('pending', 'succeeded', 'failed', 'cancelled')", name="sync_status"
         ),
         sa.CheckConstraint("window_start < window_end", name="window_not_empty"),
     )
     op.create_index("ix_sync_history_subscription_id", "sync_history", ["subscription_id"])
+    op.create_index("ix_sync_history_request_id", "sync_history", ["request_id"])
+    op.create_index("ix_sync_history_job_id", "sync_history", ["job_id"])
+
+    # schedules (WI-019): one per user, private
+    op.create_table(
+        "schedules",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column(
+            "user_id",
+            sa.Uuid(),
+            sa.ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+            unique=True,
+        ),
+        sa.Column(
+            "check_times",
+            postgresql.ARRAY(sa.Time()),
+            server_default=sa.text("'{}'"),
+            nullable=False,
+        ),
+        sa.Column("interval_minutes", sa.Integer(), nullable=True),
+        sa.Column("enabled", sa.Boolean(), server_default=sa.true(), nullable=False),
+        sa.Column("is_default", sa.Boolean(), server_default=sa.false(), nullable=False),
+        sa.Column("next_run_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.CheckConstraint(
+            "(interval_minutes IS NULL) <> (cardinality(check_times) = 0)",
+            name="times_or_interval",
+        ),
+        sa.CheckConstraint("interval_minutes > 0", name="interval_positive"),
+    )
+    op.create_index(
+        "ix_schedules_next_run_at",
+        "schedules",
+        ["next_run_at"],
+        postgresql_where=sa.text("enabled"),
+    )
 
     # notification destinations (WI-016)
     op.create_table(
@@ -337,10 +426,96 @@ def upgrade() -> None:
         "ix_notification_destinations_user_id", "notification_destinations", ["user_id"]
     )
 
+    # notification deliveries (WI-022): one message about a video to one destination
+    op.create_table(
+        "notification_deliveries",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column(
+            "user_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column(
+            "video_id", sa.Uuid(), sa.ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column(
+            "destination_id",
+            sa.Uuid(),
+            sa.ForeignKey("notification_destinations.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "summary_id",
+            sa.Uuid(),
+            sa.ForeignKey("summaries.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column(
+            "job_id", sa.Uuid(), sa.ForeignKey("processing_jobs.id"), nullable=True, unique=True
+        ),
+        sa.Column("kind", sa.String(16), nullable=False),
+        sa.Column("status", sa.String(16), nullable=False),
+        sa.Column("attempts", sa.Integer(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column("sent_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("last_error", sa.String(), nullable=True),
+        sa.UniqueConstraint("user_id", "video_id", "destination_id"),
+        sa.CheckConstraint("kind IN ('new', 'initial', 'historical')", name="delivery_kind"),
+        sa.CheckConstraint(
+            "status IN ('pending', 'sending', 'sent', 'failed', 'skipped')",
+            name="delivery_status",
+        ),
+    )
+    op.create_index(
+        "ix_notification_deliveries_destination_latest",
+        "notification_deliveries",
+        ["destination_id", "updated_at"],
+    )
+
+    # search (WI-020) compares lower(normalize(text, NFC)) and maps offsets in
+    # it back to the text as shown, so lower() must map one character to one
+    # and know more than ASCII, as a libc UTF-8 locale's does. A C-locale or
+    # ICU database would silently miss matches or fail searches: stop here.
+    op.execute(
+        """
+        DO $$
+        BEGIN
+          IF lower(normalize('É', NFC)) <> 'é' OR length(lower('İ')) <> 1 THEN
+            RAISE EXCEPTION 'N2Watch search needs a database whose lower() maps one character '
+              'to one beyond ASCII, as a libc UTF-8 locale such as en_US.utf8 does; '
+              'this database''s locale does not (spec 17.6, WI-020)';
+          END IF;
+        END
+        $$
+        """
+    )
+    # Trigram indexes on each text as search compares it, declared in
+    # search/tables.py. Written as SQL for their operator class.
+    # pg_trgm is a trusted extension: the database's owner may create it.
+    op.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
+    op.execute(
+        "CREATE INDEX ix_videos_search_transcript ON videos "
+        "USING gin (searchable_transcript gin_trgm_ops)"
+    )
+    op.execute(
+        "CREATE INDEX ix_videos_search_title ON videos "
+        "USING gin (lower(normalize(title, NFC)) gin_trgm_ops)"
+    )
+    op.execute(
+        "CREATE INDEX ix_summaries_search_summary ON summaries "
+        "USING gin (searchable_text gin_trgm_ops)"
+    )
+
 
 def downgrade() -> None:
+    op.drop_table("notification_deliveries")
     op.drop_table("notification_destinations")
+    op.drop_table("schedules")
     op.drop_table("sync_history")
+    op.drop_table("sync_requests")
     op.drop_table("audit_events")
     op.drop_table("summaries")
     op.drop_table("transcript_segments")
@@ -353,3 +528,4 @@ def downgrade() -> None:
     op.drop_table("processing_jobs")
     op.drop_table("sessions")
     op.drop_table("users")
+    op.execute("DROP EXTENSION IF EXISTS pg_trgm")

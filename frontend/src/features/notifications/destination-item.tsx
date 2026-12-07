@@ -12,6 +12,8 @@ import {
   type Destination,
 } from "@/features/notifications/destinations-api";
 import { platformForms } from "@/features/notifications/platforms";
+import { formatMoment } from "@/shared/lib/formatting";
+import { useTimeZone } from "@/shared/lib/time-zone";
 import { Button } from "@/shared/ui/button";
 import { Spinner } from "@/shared/ui/spinner";
 
@@ -86,9 +88,11 @@ export function DestinationItem({
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
             {destination.enabled
-              ? "On: new summaries are sent here"
-              : "Off: nothing is sent here"}
+              ? "On: new summaries are sent here."
+              : "Off: nothing is sent here."}
+            <LastSent lastDelivery={destination.last_delivery} />
           </p>
+          <LastFailure lastDelivery={destination.last_delivery} />
         </div>
         {/* Not `disabled` while busy: a disabled button drops the keyboard focus. */}
         <div className="flex shrink-0 flex-wrap gap-2">
@@ -148,6 +152,37 @@ export function DestinationItem({
         remove={remove}
       />
     </li>
+  );
+}
+
+/**
+ * What came of the latest summary sent here, so that a destination that stopped
+ * working says so after a reload too (UX-017). Test messages are not counted.
+ * A success sits beside the destination's state; a failure gets its own line.
+ */
+function LastSent({
+  lastDelivery,
+}: {
+  lastDelivery: Destination["last_delivery"];
+}) {
+  const timeZone = useTimeZone();
+  if (lastDelivery === null) return " None sent yet.";
+  if (!lastDelivery.sent) return null;
+  return ` Last one sent ${formatMoment(lastDelivery.at, timeZone)}.`;
+}
+
+function LastFailure({
+  lastDelivery,
+}: {
+  lastDelivery: Destination["last_delivery"];
+}) {
+  const timeZone = useTimeZone();
+  if (lastDelivery === null || lastDelivery.sent) return null;
+  return (
+    <p className="mt-1 text-sm [overflow-wrap:anywhere] text-destructive">
+      The latest summary was not sent: N2Watch gave up{" "}
+      {formatMoment(lastDelivery.at, timeZone)}. {lastDelivery.reason}
+    </p>
   );
 }
 

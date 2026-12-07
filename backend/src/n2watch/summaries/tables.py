@@ -3,7 +3,15 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint, func
+from sqlalchemy import (
+    CheckConstraint,
+    Computed,
+    DateTime,
+    ForeignKey,
+    String,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from n2watch.core.database import Base
@@ -29,4 +37,8 @@ class Summary(Base):
     language: Mapped[str] = mapped_column(String(16))
     configuration_key: Mapped[str]
     summary_text: Mapped[str]
+    # The text as search compares it (search/expressions.py), kept by the database. Not loaded unless asked for.
+    searchable_text: Mapped[str] = mapped_column(
+        Computed("lower(normalize(summary_text, NFC))", persisted=True), deferred=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

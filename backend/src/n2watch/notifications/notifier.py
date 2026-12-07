@@ -41,6 +41,9 @@ class Notifier(Protocol):
     host: str
     """The only host this notifier may send to."""
 
+    max_message_length: int
+    """The longest message the platform takes, in UTF-16 code units (Telegram counts so; the others are given less than their limits)."""
+
     def credentials(self) -> dict[str, str]:
         """The fields that are encrypted at rest; `from_fields` rebuilds this notifier from them."""
         ...
@@ -53,7 +56,20 @@ class Notifier(Protocol):
         """Enough to recognise the destination by, without its secret: "Webhook ending …wxyz"."""
         ...
 
-    def message_request(self, text: str) -> PlatformRequest: ...
+    def escaped(self, text: str) -> str:
+        """Plain text as the platform must receive it to show it as written: none of it read as markup, a mention or a link."""
+        ...
+
+    def message_request(self, text: str) -> PlatformRequest:
+        """The request that posts `text`, already `escaped`, as a plain message."""
+        ...
+
+    def retry_after_seconds(self, response: httpx2.Response) -> int | None:
+        """How long the platform's answer body asks to wait before trying again, when it says so there.
+
+        A Retry-After header is read for every platform by `sending.py`.
+        """
+        ...
 
     def provider_says(self, response: httpx2.Response) -> str:
         """The platform's own words for refusing a message, read from its answer; may be empty."""

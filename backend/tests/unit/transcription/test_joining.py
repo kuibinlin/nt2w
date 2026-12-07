@@ -2,7 +2,7 @@
 
 import pytest
 
-from n2watch.transcription.joining import is_cjk, join_texts
+from n2watch.transcription.joining import is_cjk, join_texts, join_with_offsets
 
 
 @pytest.mark.parametrize(
@@ -79,6 +79,32 @@ def test_empty_texts_from_silent_chunks_add_nothing() -> None:
     assert join_texts(["Hello", "", "world", ""]) == "Hello world"
     assert join_texts(["", ""]) == ""
     assert join_texts([]) == ""
+
+
+@pytest.mark.parametrize(
+    "texts",
+    [
+        ["Hello world.", "Next one."],
+        ["我们今天", "去公园"],
+        ["我用", "iPhone", "，好吗"],
+        ["Hello ", "world"],
+        ["", "Hello", "", "world", ""],
+        [],
+    ],
+    ids=["english", "mandarin", "mixed", "space-already-there", "empty-texts", "nothing"],
+)
+def test_the_offsets_say_where_each_text_starts_in_the_joined_text(texts: list[str]) -> None:
+    """Search maps a match back to its segments with these (FR-12, AC-14)."""
+    joined, starts = join_with_offsets(texts)
+
+    assert joined == join_texts(texts)
+    assert len(starts) == len(texts)
+    for text, start in zip(texts, starts, strict=True):
+        assert joined[start : start + len(text)] == text
+
+
+def test_an_empty_text_starts_where_the_text_before_it_ends() -> None:
+    assert join_with_offsets(["Hello", "", "world"]) == ("Hello world", [0, 5, 6])
 
 
 @pytest.mark.parametrize(

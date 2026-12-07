@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Destination } from "@/features/notifications/destinations-api";
 import { NotificationsPage } from "@/features/notifications/notifications-page";
+import { TimeZoneProvider } from "@/shared/lib/time-zone";
 
 // WI-016 C9: the Notifications page in each of its states, from the person's
 // side, with the API replaced by a stub that keeps the destinations in memory.
@@ -30,6 +31,7 @@ function destination(
     enabled: true,
     credential_hint: "Webhook ending …uvwx",
     created_at: "2026-12-08T09:00:00Z",
+    last_delivery: null,
     ...changes,
   };
 }
@@ -92,7 +94,9 @@ function renderPage() {
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <NotificationsPage />
+      <TimeZoneProvider timeZone="Asia/Singapore">
+        <NotificationsPage />
+      </TimeZoneProvider>
     </QueryClientProvider>,
   );
 }
@@ -411,5 +415,53 @@ describe("a destination's actions", () => {
     expect(await screen.findByText("Removed Work Slack.")).toBeTruthy();
     await waitFor(() => expect(screen.queryByText("Work Slack")).toBeNull());
     expect(screen.getByText("Family chat")).toBeTruthy();
+  });
+});
+
+describe("each destination's latest summary (WI-022 C8, UX-017)", () => {
+  it("says when the last summary was sent, in the user's time zone", async () => {
+    serve([
+      destination("1", "Team", {
+        last_delivery: { sent: true, at: "2026-12-07T12:00:00Z", reason: null },
+      }),
+    ]);
+    renderPage();
+
+    const item = itemWith(await textOf("Team"));
+    expect(
+      within(item).getByText(
+        "On: new summaries are sent here. Last one sent Mon 7 Dec, 20:00.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("says that the last summary was not sent, and the platform's reason", async () => {
+    serve([
+      destination("1", "Team", {
+        last_delivery: {
+          sent: false,
+          at: "2026-12-07T12:00:00Z",
+          reason: "Slack refused the message (HTTP 404): “no_service”.",
+        },
+      }),
+    ]);
+    renderPage();
+
+    const item = itemWith(await textOf("Team"));
+    expect(
+      within(item).getByText(
+        "The latest summary was not sent: N2Watch gave up Mon 7 Dec, 20:00. Slack refused the message (HTTP 404): “no_service”.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("says when nothing has been sent yet", async () => {
+    serve([destination("1", "Team")]);
+    renderPage();
+
+    const item = itemWith(await textOf("Team"));
+    expect(
+      within(item).getByText("On: new summaries are sent here. None sent yet."),
+    ).toBeTruthy();
   });
 });

@@ -1,7 +1,7 @@
 """The worker processes, and the work of each job stage: the one place a stage is given its work.
 
 Run as `python -m n2watch.worker_main ROLE`, where ROLE is
-  general        discovery, no-op and summary jobs (compose service `worker`);
+  general        discovery, no-op, summary and delivery jobs (compose service `worker`);
   transcription  `process_video` jobs, which download and transcribe (compose
                  service `transcription-worker`, in the asr/ environment).
 
@@ -9,7 +9,10 @@ Run as `python -m n2watch.worker_main ROLE`, where ROLE is
 stream and its own number of jobs at once (spec §17.3, ADR-0013), so a job
 waits in its stage's stream until a process of the right role runs. A process
 checks at start-up that it can do its stages' work, and refuses to start,
-naming what is missing, rather than fail every job later.
+naming what is missing, rather than fail every job later. Deliveries are sent
+only by a worker given the notification key, which reads destinations'
+credentials (spec §17.7); the transcription worker, which handles downloaded
+media, never has it.
 """
 
 import asyncio
@@ -38,6 +41,8 @@ from n2watch.download.youtube import YtDlpAudioSource
 from n2watch.jobs.lifecycle import stop_on_signals
 from n2watch.jobs.tables import JobStage
 from n2watch.jobs.worker import StageWorker, do_nothing, serve_stages
+from n2watch.notifications.credentials import CredentialCipher
+from n2watch.notifications.deliveries import deliver, enqueue_deliveries
 from n2watch.pipeline.summary_stage import summary_work
 from n2watch.pipeline.transcription_stage import transcription_work, youtube_audio
 from n2watch.summaries.service import SummaryModelNotConfigured, chat_model_from_settings
@@ -60,13 +65,25 @@ class WorkerCannotStart(Exception):
 def general_stages(
     sessions: async_sessionmaker[AsyncSession], settings: JobSettings
 ) -> list[StageWorker]:
-    """Discovery and no-op jobs, and summaries once a summary model is configured (ADR-0006)."""
-    stages = [
-        StageWorker(JobStage.NOOP, do_nothing),
-        StageWorker(
-            JobStage.DISCOVERY, partial(run_sync, sessions, settings, upload_sources(settings))
-        ),
-    ]
+    """The general worker's stages: no-op, discovery, and deliveries and summaries once configured.
+
+    Deliveries need the notification key (WI-016), summaries a summary model
+    (ADR-0006). A video discovery finds again that is summarised already gets the
+    deliveries it lacks, for followers who came since (FR-08).
+    """
+    discover = partial(
+        run_sync,
+        sessions,
+        settings,
+        upload_sources(settings),
+        on_video_saved=enqueue_deliveries,
+    )
+    stages = [StageWorker(JobStage.NOOP, do_nothing), StageWorker(JobStage.DISCOVERY, discover)]
+    if settings.notification_key is not None:
+        cipher = CredentialCipher(settings.notification_key)
+        stages.append(StageWorker(JobStage.DELIVERY, partial(deliver, sessions, settings, cipher)))
+    else:
+        logger.warning("deliveries wait: N2WATCH_NOTIFICATION_KEY is not set")
     try:
         chat_model = chat_model_from_settings(settings)
     except SummaryModelNotConfigured as error:
