@@ -77,7 +77,7 @@ Risky work item (the access rule over user data): the failure tests (C2, C3) wer
 - No `url` column on `channels`: the YouTube address is built from the channel ID when a response needs it (spec §10 is a starting point, not final DDL).
 - `initial_sync_completed_at` is on the subscription now, so that the page shows "Waiting for first sync" honestly until M2 slice 4 sets it. `last_successful_discovery_at` is left to discovery (M2 slice 3).
 - A channel added by its ID has no name until discovery or someone adds it by handle; the page shows the ID and "Name not known yet".
-- yt-dlp is pinned without extras: a channel lookup needs no JavaScript runtime. The download slice decides on `[default,deno]`.
+- yt-dlp was pinned without extras, since a channel lookup needs no JavaScript runtime. The download slice (WI-011) pinned the same version with `[default,deno]`; after merging there is one pin, with the extras, shared by both.
 - `channel_not_found` answers 422 (what was pasted cannot be followed); `youtube_unavailable` answers 502 (YouTube failed, later may work).
 - The lookup asks yt-dlp for the channel page only (`playlist_items: "0"`), so that a channel with Live or Shorts tabs is not fetched once per tab. Read in yt-dlp's source; not run against YouTube.
 - Removal keeps one confirmation and offers pausing; it has no undo, because re-adding would be a new subscription and, from M2 slice 4, a new initial sync. Pause and resume are immediate and each other's undo.
@@ -100,11 +100,11 @@ Risky work item (the access rule over user data): the failure tests (C2, C3) wer
 
 ## Evidence
 
-Run in this session after the last change, on the branch merged with m1-integration:
+Run in this session after the last change:
 
-- `make check`: exit 0. "All checks passed!" (Ruff); "Contracts: 1 kept, 0 broken." (import-linter); "Success: no issues found in 94 source files" (mypy); "486 passed" (pytest); Vitest "Tests 69 passed (69)".
-- `make browser-test`: "58 passed", "3 skipped" (checks that belong to the other width).
-- `make screenshots`: "21 passed", exit 0.
+- `make check`, after merging m1-integration with WI-011: exit 0. "All checks passed!" (Ruff); "Contracts: 1 kept, 0 broken." (import-linter); "Success: no issues found in 107 source files" (mypy); "489 passed, 2 skipped" (pytest; the two skipped are WI-011's FFmpeg tests, which need FFmpeg on the machine); Vitest "Tests 69 passed (69)".
+- `make browser-test`, after merging WI-012 and before WI-011 (which changes no page): "58 passed", "3 skipped" (checks that belong to the other width).
+- `make screenshots`, at the same point: "21 passed", exit 0.
 - `make criteria`: AC-01 is no longer listed.
 - Mutation check: removing the user filter from the subscription queries in `channels/service.py` made 6 cross-user tests fail; restored.
 
@@ -150,4 +150,4 @@ Screenshots (phone and desktop, light and dark): `frontend/screenshots/channels-
 - UX-008: row density on a phone, for the owner.
 - `last_successful_discovery_at` on subscriptions with discovery (M2 slice 3).
 - Run the resolver against real handles, `/c/` and `/user/` links once, when YouTube access is allowed, and record what yt-dlp returns.
-- yt-dlp extras (`[default,deno]`) with the download slice (M3 slice 3).
+- `browser-test.sh` gives the throwaway stack its own PostgreSQL password but not a Redis one, so it fails until `make install` has added `N2WATCH_REDIS_PASSWORD` to `.env` (found here after merging WI-008; not changed in this slice).
