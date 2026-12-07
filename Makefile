@@ -35,6 +35,7 @@ install: ## Install locked dependencies, the git hooks and a local .env
 		echo "N2WATCH_REDIS_PASSWORD=$$(openssl rand -hex 24)" >> .env; \
 		echo "Added a random Redis password to .env."; \
 	fi
+	@chmod 600 .env  # it holds passwords: readable by its owner only
 
 check: format-check lint types test ## Format check, lint, types, tests and API types: run before every commit
 	scripts/api-types.sh --check
