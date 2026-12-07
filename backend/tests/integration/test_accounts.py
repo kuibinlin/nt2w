@@ -9,11 +9,9 @@ import io
 from collections.abc import Iterator
 from http import HTTPStatus
 
-import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
-from sqlalchemy import create_engine, insert, text, update
+from sqlalchemy import create_engine, insert, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from n2watch.accounts import create_admin
@@ -28,95 +26,31 @@ from n2watch.accounts.sessions import SESSION_COOKIE
 from n2watch.accounts.tables import User, UserRole, UserStatus
 from n2watch.core.database import create_database_engine
 from n2watch.core.settings import Settings
-from n2watch.main import create_app
 from tests.conftest import CapturedLogs
+from tests.integration.accounts_support import (
+    PASSWORD,
+    account_settings,
+    add_user,
+    app_client,
+    create_administrator,
+    me_with,
+    run_sql,
+    set_status,
+    sign_in,
+    without_request_id,
+)
 
-PASSWORD = "correct horse battery staple"
 FAILURE_LIMIT = 3
 
 
 @pytest.fixture
 def settings(migrated_database_url: str) -> Settings:
-    # The cheapest hashing the bounds allow, so that the tests stay fast.
-    return Settings(
-        database_url=SecretStr(migrated_database_url),
-        password_hash_time_cost=2,
-        password_hash_memory_kib=19_456,
-        password_hash_parallelism=1,
-        login_failure_limit=FAILURE_LIMIT,
-    )
+    return account_settings(migrated_database_url, login_failure_limit=FAILURE_LIMIT)
 
 
 @pytest.fixture
 def client(settings: Settings) -> Iterator[TestClient]:
-    # https, so that the client keeps and sends the Secure cookie.
-    with TestClient(create_app(settings), base_url="https://testserver") as test_client:
-        yield test_client
-
-
-def create_administrator(
-    settings: Settings, username: str = "root", email: str = "root@example.org"
-) -> None:
-    async def create() -> None:
-        engine = create_database_engine(settings)
-        try:
-            async with AsyncSession(engine) as session:
-                await create_first_administrator(
-                    session, PasswordHasher(settings), username, email, PASSWORD
-                )
-        finally:
-            await engine.dispose()
-
-    asyncio.run(create())
-
-
-def add_user(settings: Settings, username: str, status: UserStatus) -> None:
-    """A regular account in the given state (administration builds these in M1 slice 6)."""
-    engine = create_engine(settings.database_url.get_secret_value())
-    with engine.begin() as connection:
-        connection.execute(
-            insert(User).values(
-                username=username,
-                email=f"{username}@example.org",
-                password_hash=asyncio.run(PasswordHasher(settings).hash(PASSWORD)),
-                role=UserRole.USER,
-                status=status,
-            )
-        )
-    engine.dispose()
-
-
-def run_sql(settings: Settings, statement: str) -> None:
-    engine = create_engine(settings.database_url.get_secret_value())
-    with engine.begin() as connection:
-        connection.execute(text(statement))
-    engine.dispose()
-
-
-def set_status(settings: Settings, username: str, status: UserStatus) -> None:
-    engine = create_engine(settings.database_url.get_secret_value())
-    with engine.begin() as connection:
-        connection.execute(update(User).where(User.username == username).values(status=status))
-    engine.dispose()
-
-
-def sign_in(
-    client: TestClient, username: str = "root", password: str = PASSWORD
-) -> httpx2.Response:
-    return client.post("/auth/login", json={"username": username, "password": password})
-
-
-def me_with(client: TestClient, token: str | None) -> httpx2.Response:
-    """GET /me holding exactly this session token, whatever the client kept."""
-    client.cookies.clear()
-    headers = {"cookie": f"{SESSION_COOKIE}={token}"} if token else {}
-    return client.get("/me", headers=headers)
-
-
-def without_request_id(response: httpx2.Response) -> dict[str, object]:
-    body: dict[str, object] = response.json()
-    body.pop("request_id")
-    return body
+    yield from app_client(settings)
 
 
 # C1: the first administrator
