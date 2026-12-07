@@ -7,6 +7,7 @@ from datetime import timedelta
 import httpx2
 from fastapi import Depends, FastAPI
 
+from n2watch.accounts import admin_routes
 from n2watch.accounts import routes as accounts_routes
 from n2watch.accounts.login_attempts import LoginAttempts
 from n2watch.accounts.passwords import PasswordHasher
@@ -64,6 +65,10 @@ def create_app(
     app.state.login_attempts = LoginAttempts(
         settings.login_failure_limit, timedelta(minutes=settings.login_failure_window_minutes)
     )
+    # The same sliding window, with one key for every request for an account.
+    app.state.registration_attempts = LoginAttempts(
+        settings.registration_limit, timedelta(minutes=settings.registration_window_minutes)
+    )
     app.state.channel_resolver = channel_resolver or YtDlpChannelResolver(
         settings.channel_lookup_timeout_seconds
     )
@@ -76,6 +81,7 @@ def create_app(
     install_problem_handlers(app)
     app.include_router(health_routes.router)
     app.include_router(accounts_routes.router)
+    app.include_router(admin_routes.router)
     app.include_router(channels_routes.router)
     app.include_router(notifications_routes.router)
     return app

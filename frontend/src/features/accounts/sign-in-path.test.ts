@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { safeNextPath, signInPathFor } from "@/features/accounts/sign-in-path";
+import {
+  changePasswordPathFor,
+  safeNextPath,
+  signInPathFor,
+} from "@/features/accounts/sign-in-path";
 
 // WI-006 C12: after signing in, a person returns only to a page of this site.
 
@@ -40,5 +44,14 @@ describe("signInPathFor", () => {
       "/login?next=%2Fvideos%2Fabc%3Ft%3D42",
     );
     expect(signInPathFor("/")).toBe("/login");
+  });
+});
+
+describe("changePasswordPathFor", () => {
+  it("carries the page in the address, and never another site", () => {
+    expect(changePasswordPathFor("/admin")).toBe(
+      "/change-password?next=%2Fadmin",
+    );
+    expect(changePasswordPathFor("//evil.example/")).toBe("/change-password");
   });
 });

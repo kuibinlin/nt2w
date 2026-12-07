@@ -1,6 +1,7 @@
 /**
- * Where a person goes to sign in, and where they return afterwards (design
- * brief T9: a link from a notification lands on its video after sign-in).
+ * Where a person goes to sign in or to choose a new password, and where they
+ * return afterwards (design brief T9: a link from a notification lands on its
+ * video after sign-in).
  */
 
 /** Set by the proxy on every page request: the path and query the browser asked for. */
@@ -32,8 +33,22 @@ export function safeNextPath(next: string | null | undefined): string {
 }
 
 export function signInPathFor(next: string): string {
+  return withNext("/login", next);
+}
+
+export function changePasswordPathFor(next: string): string {
+  return withNext("/change-password", next);
+}
+
+/** Pages anyone may open without a session: the proxy lets them through. */
+export const PUBLIC_PAGES: ReadonlySet<string> = new Set([
+  "/login",
+  "/register",
+]);
+
+function withNext(page: string, next: string): string {
   const safeNext = safeNextPath(next);
   return safeNext === "/"
-    ? "/login"
-    : `/login?next=${encodeURIComponent(safeNext)}`;
+    ? page
+    : `${page}?next=${encodeURIComponent(safeNext)}`;
 }

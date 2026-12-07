@@ -1,5 +1,5 @@
 #!/bin/sh
-# Browser tests and screenshots of the pages (WI-004, WI-006).
+# Browser tests and screenshots of the pages (WI-004, WI-006, WI-010).
 #
 #   scripts/browser-test.sh               the browser tests in frontend/e2e/, axe included
 #   scripts/browser-test.sh screenshots   screenshots into frontend/screenshots/
@@ -39,6 +39,8 @@ export N2WATCH_SESSION_COOKIE_SECURE=false
 # A made-up account that exists only in this throwaway stack.
 export N2WATCH_BROWSER_TEST_USERNAME=browser-test
 export N2WATCH_BROWSER_TEST_PASSWORD=browser-test-password
+# Open, so that the Request an account page can be tested (WI-010).
+export N2WATCH_SELF_REGISTRATION=true
 
 clean_up() {
   docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true
