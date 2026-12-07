@@ -5,7 +5,8 @@ import { useState } from "react";
 
 import type { Account } from "@/features/admin/accounts";
 import { administer } from "@/features/admin/administer";
-import { formatDate } from "@/features/admin/dates";
+import { formatDate } from "@/shared/lib/formatting";
+import { useTimeZone } from "@/shared/lib/time-zone";
 import { Button } from "@/shared/ui/button";
 import { Spinner } from "@/shared/ui/spinner";
 
@@ -46,6 +47,7 @@ function WaitingAccount({
   onDecided: (decision: string) => void;
 }) {
   const router = useRouter();
+  const timeZone = useTimeZone();
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -79,7 +81,7 @@ function WaitingAccount({
           {account.email}
         </p>
         <p className="text-sm text-muted-foreground">
-          Asked on {formatDate(account.created_at)}
+          Asked on {formatDate(account.created_at, timeZone)}
         </p>
         {failure && (
           <p role="alert" className="mt-2 text-sm text-destructive">

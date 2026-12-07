@@ -2,10 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import {
   contentLang,
+  formatCalendarDate,
+  formatDate,
   formatDuration,
+  formatMoment,
   formatTimestamp,
+  localDate,
   publishedLabel,
 } from "@/shared/lib/formatting";
+
+const SINGAPORE = "Asia/Singapore";
 
 // WI-018 C6: times, dates and languages as the pages write them.
 
@@ -47,25 +53,25 @@ describe("publishedLabel", () => {
   ) => ({ published_at, publication_date });
 
   it("says how long ago, then the date", () => {
-    expect(publishedLabel(published("2026-12-08T11:30:00Z", ""), now)).toBe(
-      "Less than an hour ago",
-    );
-    expect(publishedLabel(published("2026-12-08T09:00:00Z", ""), now)).toBe(
-      "3 hours ago",
-    );
-    expect(publishedLabel(published("2026-12-07T10:00:00Z", ""), now)).toBe(
-      "yesterday",
-    );
-    expect(publishedLabel(published("2026-12-04T12:00:00Z", ""), now)).toBe(
-      "4 days ago",
-    );
-    expect(publishedLabel(published("2026-11-20T12:00:00Z", ""), now)).toMatch(
-      /20 Nov 2026/,
-    );
+    expect(
+      publishedLabel(published("2026-12-08T11:30:00Z", ""), now, SINGAPORE),
+    ).toBe("Less than an hour ago");
+    expect(
+      publishedLabel(published("2026-12-08T09:00:00Z", ""), now, SINGAPORE),
+    ).toBe("3 hours ago");
+    expect(
+      publishedLabel(published("2026-12-07T10:00:00Z", ""), now, SINGAPORE),
+    ).toBe("yesterday");
+    expect(
+      publishedLabel(published("2026-12-04T12:00:00Z", ""), now, SINGAPORE),
+    ).toBe("4 days ago");
+    expect(
+      publishedLabel(published("2026-11-20T12:00:00Z", ""), now, SINGAPORE),
+    ).toMatch(/20 Nov 2026/);
   });
 
   it("gives a video known only by its date that date, whatever the time zone", () => {
-    expect(publishedLabel(published(null, "2026-12-05"), now)).toBe(
+    expect(publishedLabel(published(null, "2026-12-05"), now, SINGAPORE)).toBe(
       "5 Dec 2026",
     );
   });

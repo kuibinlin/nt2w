@@ -198,9 +198,15 @@ describe("the schedule", () => {
         /Next check: .*20:00\. These are the standard times until you save your own\./,
       ),
     ).toBeTruthy();
+    // WI-021: the user's own zone (UX-055), with the way to change it.
     expect(
-      screen.getByText("Times are in N2Watch’s time zone, Asia/Singapore."),
+      screen.getByText(/^Times are in your time zone, Asia\/Singapore\./),
     ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Change it in Settings" })
+        .getAttribute("href"),
+    ).toBe("/settings");
     const times = within(screen.getByRole("list", { name: "Check times" }))
       .getAllByLabelText(/Check time/)
       .map((input) => (input as HTMLInputElement).value);

@@ -86,37 +86,6 @@ export function isUnfinished(status: Progress) {
   return status === "pending" || status === "running";
 }
 
-/** The local date in the user's time zone, as YYYY-MM-DD, `daysAgo` days before now. */
-export function localDate(timezone: string, daysAgo = 0, now = new Date()) {
-  // en-CA writes dates as YYYY-MM-DD.
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(
-    now,
-  );
-  const date = new Date(`${today}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() - daysAgo);
-  return date.toISOString().slice(0, 10);
-}
-
-/** "5 Dec 2026", for a YYYY-MM-DD date as it is, in no time zone. */
-export function formatDate(isoDate: string) {
-  return new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "medium",
-    timeZone: "UTC",
-  }).format(new Date(`${isoDate}T00:00:00Z`));
-}
-
-/** "Mon 7 Dec, 20:00", for a moment, in the user's time zone. */
-export function formatMoment(moment: string, timezone: string) {
-  return new Intl.DateTimeFormat("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: timezone,
-  }).format(new Date(moment));
-}
-
 // The API's own wording for these is written for people (WI-019).
 const explainedCodes = new Set<ProblemCode>([
   "subscription_paused",

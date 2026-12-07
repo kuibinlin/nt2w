@@ -16,10 +16,12 @@ import { summaryPreview } from "@/features/library/summary-text";
 export function VideoListItem({
   video,
   now,
+  timeZone,
   showSummary,
 }: {
   video: Video;
   now: Date;
+  timeZone: string;
   showSummary: boolean;
 }) {
   return (
@@ -30,7 +32,7 @@ export function VideoListItem({
             {channelName(video)}
           </span>
           <span aria-hidden="true">·</span>
-          <span>{publishedLabel(video, now)}</span>
+          <span>{publishedLabel(video, now, timeZone)}</span>
         </p>
         <h2 className="text-base leading-snug font-semibold">
           <Link

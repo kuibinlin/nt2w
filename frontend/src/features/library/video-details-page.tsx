@@ -31,6 +31,7 @@ import { Button } from "@/shared/ui/button";
 import { ErrorState } from "@/shared/ui/error-state";
 import { LoadingState } from "@/shared/ui/loading-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
+import { useTimeZone } from "@/shared/lib/time-zone";
 
 // FR-10 names the third tab "Timestamped transcript"; on a phone its second
 // word is left to screen readers, so that the three tabs fit 320 px.
@@ -181,7 +182,8 @@ export function VideoDetailsPage({ videoId }: { videoId: string }) {
 }
 
 function VideoHeader({ video }: { video: VideoDetails }) {
-  const facts = [publishedLabel(video, new Date())];
+  const timeZone = useTimeZone();
+  const facts = [publishedLabel(video, new Date(), timeZone)];
   if (video.duration_seconds !== null) {
     facts.push(formatDuration(video.duration_seconds));
   }

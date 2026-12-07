@@ -1,6 +1,7 @@
-// How times, dates and languages of videos are written on the pages (the
-// library's and search's).
-// Dates are in the browser's time zone until users choose theirs (M4 slice 2).
+// How times, dates and languages are written on the pages. A moment is
+// written in the user's time zone (the one they chose on the Settings page,
+// from useTimeZone), so that every page, the server and the browser agree on
+// its date; a calendar date alone is written as it is.
 
 /**
  * The `lang` of a summary or transcript in this language (`en` or `zh`), or
@@ -28,18 +29,42 @@ export function formatDuration(totalSeconds: number): string {
   return hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
 }
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
-// A date without a time is a calendar date: written as it is, in no time zone.
-const calendarDateFormat = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
+/** "8 Dec 2026": the date of a moment, in the user's time zone. */
+export function formatDate(moment: string | Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone,
+  }).format(new Date(moment));
+}
+
+/** "5 Dec 2026", for a YYYY-MM-DD calendar date, written as it is, in no time zone. */
+export function formatCalendarDate(isoDate: string): string {
+  return formatDate(`${isoDate}T00:00:00Z`, "UTC");
+}
+
+/** "Mon 7 Dec, 20:00": a moment, in the user's time zone. */
+export function formatMoment(moment: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone,
+  }).format(new Date(moment));
+}
+
+/** Today's date in the user's time zone, `daysAgo` days back, as YYYY-MM-DD. */
+export function localDate(timeZone: string, daysAgo = 0, now = new Date()) {
+  // en-CA writes dates as YYYY-MM-DD.
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(now);
+  const date = new Date(`${today}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - daysAgo);
+  return date.toISOString().slice(0, 10);
+}
+
 const relativeFormat = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -53,9 +78,10 @@ const DAY_MS = 24 * HOUR_MS;
 export function publishedLabel(
   video: { published_at: string | null; publication_date: string },
   now: Date,
+  timeZone: string,
 ): string {
   if (video.published_at === null) {
-    return calendarDateFormat.format(new Date(video.publication_date));
+    return formatCalendarDate(video.publication_date);
   }
   const published = new Date(video.published_at);
   const ageMs = now.getTime() - published.getTime();
@@ -66,5 +92,5 @@ export function publishedLabel(
   if (ageMs < 7 * DAY_MS) {
     return relativeFormat.format(-Math.floor(ageMs / DAY_MS), "day");
   }
-  return dateFormat.format(published);
+  return formatDate(published, timeZone);
 }

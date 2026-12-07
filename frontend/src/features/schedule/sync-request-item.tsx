@@ -8,13 +8,12 @@ import {
 } from "lucide-react";
 
 import {
-  formatDate,
-  formatMoment,
   isUnfinished,
   type Progress,
   type SyncRequest,
   type SyncRun,
 } from "@/features/schedule/schedule-api";
+import { formatCalendarDate, formatMoment } from "@/shared/lib/formatting";
 import { Badge } from "@/shared/ui/badge";
 
 const STATUS: Record<
@@ -63,8 +62,8 @@ function title(request: SyncRequest) {
   if (from_date === null || to_date === null) return "Check";
   const dates =
     from_date === to_date
-      ? formatDate(from_date)
-      : `${formatDate(from_date)} to ${formatDate(to_date)}`;
+      ? formatCalendarDate(from_date)
+      : `${formatCalendarDate(from_date)} to ${formatCalendarDate(to_date)}`;
   return `Check of ${dates}`;
 }
 

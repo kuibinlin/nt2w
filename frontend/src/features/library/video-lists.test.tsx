@@ -7,6 +7,7 @@ import { FeedPage } from "@/features/library/feed-page";
 import type { Video } from "@/features/library/library-api";
 import { followHistory } from "@/shared/testing/search-params-stub";
 import { VideosPage } from "@/features/library/videos-page";
+import { TimeZoneProvider } from "@/shared/lib/time-zone";
 
 vi.mock("next/navigation", () => import("@/shared/testing/search-params-stub"));
 
@@ -81,7 +82,9 @@ function renderPage(page: ReactNode) {
     defaultOptions: { queries: { retry: false } },
   });
   render(
-    <QueryClientProvider client={queryClient}>{page}</QueryClientProvider>,
+    <QueryClientProvider client={queryClient}>
+      <TimeZoneProvider timeZone="Asia/Singapore">{page}</TimeZoneProvider>
+    </QueryClientProvider>,
   );
 }
 

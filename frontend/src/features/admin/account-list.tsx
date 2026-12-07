@@ -6,7 +6,8 @@ import { useState } from "react";
 
 import type { Account } from "@/features/admin/accounts";
 import { administer } from "@/features/admin/administer";
-import { formatDate } from "@/features/admin/dates";
+import { formatDate } from "@/shared/lib/formatting";
+import { useTimeZone } from "@/shared/lib/time-zone";
 import { TemporaryPassword } from "@/features/admin/temporary-password";
 import type { components } from "@/shared/api/schema";
 import {
@@ -74,6 +75,7 @@ function AccountRow({ account, isYou }: { account: Account; isYou: boolean }) {
     null,
   );
   const name = account.username;
+  const timeZone = useTimeZone();
 
   async function act(action: AccountAction) {
     setConfirming(null);
@@ -113,7 +115,7 @@ function AccountRow({ account, isYou }: { account: Account; isYou: boolean }) {
           <AccountBadges account={account} />
           <p className="mt-1 text-sm text-muted-foreground">
             {account.last_login_at
-              ? `Last signed in on ${formatDate(account.last_login_at)}`
+              ? `Last signed in on ${formatDate(account.last_login_at, timeZone)}`
               : "Never signed in"}
           </p>
         </div>

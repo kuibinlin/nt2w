@@ -3,6 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { XIcon } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { cn } from "cn";
@@ -10,13 +11,13 @@ import { z } from "zod";
 
 import {
   failureMessage,
-  formatMoment,
   saveSchedule,
   scheduleKey,
   type Schedule,
 } from "@/features/schedule/schedule-api";
 import { ApiError } from "@/shared/api/request";
 import { fieldError } from "@/shared/api/problem";
+import { formatMoment } from "@/shared/lib/formatting";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -175,7 +176,13 @@ export function AutomaticChecksForm({ schedule }: { schedule: Schedule }) {
       >
         <legend className="text-sm font-medium">When</legend>
         <p id="schedule-zone" className="text-sm text-muted-foreground">
-          Times are in N2Watch&rsquo;s time zone, {schedule.timezone}.
+          Times are in your time zone, {schedule.timezone}.{" "}
+          <Link
+            href="/settings"
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Change it in Settings
+          </Link>
         </p>
         <div className="grid gap-2 sm:grid-cols-2">
           {(

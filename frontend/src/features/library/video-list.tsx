@@ -15,6 +15,7 @@ import { EmptyState } from "@/shared/ui/empty-state";
 import { ErrorState } from "@/shared/ui/error-state";
 import { LoadingState } from "@/shared/ui/loading-state";
 import { Spinner } from "@/shared/ui/spinner";
+import { useTimeZone } from "@/shared/lib/time-zone";
 
 type VideoPages = UseInfiniteQueryResult<
   InfiniteData<{ items: Video[]; next_cursor: string | null }>
@@ -57,6 +58,7 @@ export function VideoList({
   if (videos.length === 0) return empty;
   // Read once per render, so that every item's age is counted from the same moment.
   const now = new Date();
+  const timeZone = useTimeZone();
 
   return (
     <>
@@ -66,6 +68,7 @@ export function VideoList({
             key={video.youtube_video_id}
             video={video}
             now={now}
+            timeZone={timeZone}
             showSummary={showSummaries}
           />
         ))}

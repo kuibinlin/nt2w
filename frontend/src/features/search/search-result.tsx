@@ -11,6 +11,7 @@ import {
   formatTimestamp,
   publishedLabel,
 } from "@/shared/lib/formatting";
+import { useTimeZone } from "@/shared/lib/time-zone";
 import { Button } from "@/shared/ui/button";
 
 /** Places shown before the person asks for the rest of a video's. */
@@ -29,6 +30,7 @@ export function SearchResult({
   video: SearchVideo;
   now: Date;
 }) {
+  const timeZone = useTimeZone();
   const [showingAll, setShowingAll] = useState(false);
   const places = showingAll
     ? video.places
@@ -44,7 +46,7 @@ export function SearchResult({
             {video.channel.name ?? video.channel.youtube_channel_id}
           </span>
           <span aria-hidden="true">·</span>
-          <span>{publishedLabel(video, now)}</span>
+          <span>{publishedLabel(video, now, timeZone)}</span>
         </p>
         <h3 className="text-base leading-snug font-semibold">
           <Link

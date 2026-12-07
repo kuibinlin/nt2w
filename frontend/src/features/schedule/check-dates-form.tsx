@@ -11,13 +11,13 @@ import {
   channelChoicesKey,
   failureMessage,
   fetchChannelChoices,
-  localDate,
   requestSync,
   syncRequestsKey,
   type AcceptedSyncRequest,
 } from "@/features/schedule/schedule-api";
 import { ApiError } from "@/shared/api/request";
 import { fieldError } from "@/shared/api/problem";
+import { localDate } from "@/shared/lib/formatting";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";

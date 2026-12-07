@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SearchVideo } from "@/features/search/search-api";
 import { SearchPage } from "@/features/search/search-page";
 import { followHistory } from "@/shared/testing/search-params-stub";
+import { TimeZoneProvider } from "@/shared/lib/time-zone";
 
 vi.mock("next/navigation", () => import("@/shared/testing/search-params-stub"));
 
@@ -100,7 +101,9 @@ function renderPage() {
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <SearchPage />
+      <TimeZoneProvider timeZone="Asia/Singapore">
+        <SearchPage />
+      </TimeZoneProvider>
     </QueryClientProvider>,
   );
 }

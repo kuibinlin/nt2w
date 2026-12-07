@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Transcript, VideoDetails } from "@/features/library/library-api";
 import { followHistory } from "@/shared/testing/search-params-stub";
 import { VideoDetailsPage } from "@/features/library/video-details-page";
+import { TimeZoneProvider } from "@/shared/lib/time-zone";
 
 vi.mock("next/navigation", () => import("@/shared/testing/search-params-stub"));
 
@@ -101,7 +102,9 @@ function renderPage(tab?: string) {
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <VideoDetailsPage videoId={VIDEO_ID} />
+      <TimeZoneProvider timeZone="Asia/Singapore">
+        <VideoDetailsPage videoId={VIDEO_ID} />
+      </TimeZoneProvider>
     </QueryClientProvider>,
   );
 }
