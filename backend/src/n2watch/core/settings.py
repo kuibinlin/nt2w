@@ -8,6 +8,7 @@ code is given a Settings object.
 import tempfile
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import (
     Field,
@@ -86,6 +87,12 @@ class Settings(BaseSettings):
     summary_timeout_seconds: int = Field(default=600, ge=10, le=7200)
     """How long one reply from the model may take."""
 
+    default_timezone: ZoneInfo = ZoneInfo("Asia/Singapore")
+    """Every user's time zone until users can choose their own (spec §2; roadmap M4 slice 2).
+
+    An IANA name. A first sync covers three calendar dates in it (FR-04).
+    """
+
     @field_validator("database_url")
     @classmethod
     def _must_be_a_psycopg_postgres_address(cls, value: SecretStr) -> SecretStr:
@@ -158,6 +165,16 @@ class JobSettings(Settings):
 
     download_abandoned_folder_hours: int = Field(default=24, ge=1, le=30 * 24)
     """A job folder older than this was left by a worker that was killed; the sweep removes it."""
+
+    # Discovery (FR-06, OD-09).
+    discovery_include_shorts: bool = False
+    """Discover YouTube Shorts too. Off by default (OD-09)."""
+
+    discovery_timeout_seconds: int = Field(default=30, ge=1, le=300)
+    """How long YouTube may stay silent while a channel's feed or pages are read."""
+
+    discovery_history_max_videos: int = Field(default=200, ge=10, le=5000)
+    """The most videos read from one channel tab in one run; a run needing more fails, visibly."""
 
     @model_validator(mode="after")
     def _abandoned_folders_must_outlast_a_job(self) -> JobSettings:

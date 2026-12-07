@@ -31,18 +31,17 @@ async def find_uploads(
     or fails. An upload listed by several sources is taken from the first.
 
     Raises:
-        SourceUnavailable: no source could give a complete list.
+        SourceUnavailable: no source could give a complete list; it names each source's reason.
     """
     found: dict[str, Upload] = {}
+    reasons: list[str] = []
     for source in sources:
+        source_name = type(source).__name__
         try:
             listing = await source.uploads_since(youtube_channel_id, window.start)
         except SourceUnavailable as failure:
-            logger.warning(
-                "upload source failed; trying the next",
-                source=type(source).__name__,
-                reason=str(failure),
-            )
+            logger.warning("upload source failed", source=source_name, reason=str(failure))
+            reasons.append(f"{source_name}: {failure}")
             continue
         for upload in listing.uploads:
             found.setdefault(upload.youtube_video_id, upload)
@@ -52,7 +51,8 @@ async def find_uploads(
                 for upload in found.values()
                 if is_eligible(upload, window, include_shorts=include_shorts)
             ]
-    raise SourceUnavailable("no source could list the channel's uploads back to the window's start")
+        reasons.append(f"{source_name}: its list does not reach back to the window's start")
+    raise SourceUnavailable("; ".join(reasons))
 
 
 def is_eligible(upload: Upload, window: SyncWindow, *, include_shorts: bool) -> bool:

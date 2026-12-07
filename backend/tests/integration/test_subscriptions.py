@@ -9,6 +9,7 @@ import asyncio
 import uuid
 from http import HTTPStatus
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx2
 from fastapi.testclient import TestClient
@@ -220,6 +221,9 @@ def test_c4_following_the_same_channel_twice_in_any_form_is_refused(
     assert channel_ids_listed(first) == [CHANNEL_ID]
 
 
+TIMEZONE = ZoneInfo("Asia/Singapore")
+
+
 def test_c4_two_users_adding_a_new_channel_at_the_same_moment_make_one_channel(
     two_users: TwoUsers, api_settings: Settings, channel_resolver: FakeChannelResolver
 ) -> None:
@@ -231,9 +235,11 @@ def test_c4_two_users_adding_a_new_channel_at_the_same_moment_make_one_channel(
                 AsyncSession(engine, expire_on_commit=False) as other,
             ):
                 await asyncio.gather(
-                    service.follow_channel(one, channel_resolver, two_users.first.id, CHANNEL_ID),
                     service.follow_channel(
-                        other, channel_resolver, two_users.second.id, CHANNEL_ID
+                        one, channel_resolver, two_users.first.id, CHANNEL_ID, TIMEZONE
+                    ),
+                    service.follow_channel(
+                        other, channel_resolver, two_users.second.id, CHANNEL_ID, TIMEZONE
                     ),
                 )
         finally:
