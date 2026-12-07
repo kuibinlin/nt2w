@@ -56,7 +56,7 @@ Goal: a discovered video becomes an aligned transcript and a summary, once.
 
 | # | Slice | Delivers | Blocked by | Status |
 |---|---|---|---|---|
-| 1 | Port the pure pipeline from Dongle | Chunking at quiet points, text and token reconciliation, sentence grouping, with their tests, in integer milliseconds. Needs no model (spec §19.3, §19.6, §19.12; AC-25, AC-26, AC-30) | | In progress (WI-005) |
+| 1 | Port the pure pipeline from Dongle | Chunking at quiet points, text and token reconciliation, sentence grouping, with their tests, in integer milliseconds. Needs no model (spec §19.3, §19.6, §19.12; AC-25, AC-26, AC-30) | | In review (WI-005) |
 | 2 | English and mixed-language rules | Chunk joining, full-stop rule, maximum segment length, per-chunk language (spec §19.7; AC-27, AC-28) | OD-17 | Not started |
 | 3 | Download stage | Checks before download, error classes, job folder, clean-up (spec §19.8) | OD-15 | Not started |
 | 4 | Transcription worker | Models loaded once, heartbeat during inference, SIGTERM release, truncation flag, alignment failure handling (FR-09; AC-10, AC-23, AC-29, AC-31) | OD-01, OD-03, OD-14, OD-18 | Not started |
