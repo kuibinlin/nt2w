@@ -20,7 +20,7 @@ export function ChannelsPage() {
         <FollowChannelForm
           onFollowed={(subscription) =>
             setAnnouncement(
-              `Now following ${channelLabel(subscription)}. Waiting for its first sync.`,
+              `Now following ${channelLabel(subscription)}. Its videos will appear in your feed after its first sync.`,
             )
           }
         />
@@ -34,7 +34,7 @@ export function ChannelsPage() {
       </div>
       <SubscriptionList
         onAnnounce={setAnnouncement}
-        onAddFirst={() => document.getElementById("channel")?.focus()}
+        focusFollowField={() => document.getElementById("channel")?.focus()}
       />
     </div>
   );

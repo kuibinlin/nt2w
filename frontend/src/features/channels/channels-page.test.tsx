@@ -146,17 +146,15 @@ describe("the list of followed channels", () => {
     ).toBeTruthy();
   });
 
-  it("when empty, says what will appear and takes the person to the field", async () => {
+  it("when empty, says what will appear and leaves the form above as the one action", async () => {
     serve([]);
     renderPage();
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Add your first channel" }),
-    );
+    await screen.findByRole("heading", { name: "No channels yet" });
 
-    expect(document.activeElement).toBe(
-      screen.getByLabelText("Channel link, handle or ID"),
-    );
+    expect(
+      screen.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["Follow channel"]);
   });
 
   it("says plainly when the list could not be loaded, and tries again", async () => {
@@ -191,10 +189,12 @@ describe("the list of followed channels", () => {
       "Waiting for first sync",
     );
     expect(itemWith("UCcxxxxxxxxxxxxxxxxxxxxx").textContent).toContain(
-      "Its name will appear after the first sync.",
+      "Name not known yet",
     );
     const paused = itemWith("Paused Channel");
-    expect(paused.textContent).toContain("Paused: not checked for new videos");
+    expect(paused.textContent).toContain(
+      "Paused: hidden from your feed and search, and not checked",
+    );
     expect(within(paused).getByRole("button", { name: "Resume" })).toBeTruthy();
     const synced = itemWith("Synced Channel");
     expect(synced.textContent).toContain("First sync finished 7 Dec 2026");
@@ -242,7 +242,7 @@ describe("following a channel", () => {
 
     expect(
       await screen.findByText(
-        "Now following Added Channel. Waiting for its first sync.",
+        "Now following Added Channel. Its videos will appear in your feed after its first sync.",
       ),
     ).toBeTruthy();
     expect(await screen.findByText("Added Channel")).toBeTruthy();
@@ -303,7 +303,7 @@ describe("pausing and removing", () => {
 
     expect(
       await screen.findByText(
-        "Paused Example Channel. It stays in your list and is not checked for new videos.",
+        "Paused Example Channel. Its videos are hidden from your feed and search until you resume it.",
       ),
     ).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
@@ -324,7 +324,7 @@ describe("pausing and removing", () => {
       name: "Remove Example Channel?",
     });
     expect(question.textContent).toContain(
-      "Summaries of its new videos will no longer reach you.",
+      "Its videos leave your feed and search, and new ones are no longer summarised for you. Pausing hides them too, but keeps the channel in your list so that resuming brings them back.",
     );
     expect(document.activeElement).toBe(
       within(question).getByRole("button", { name: "Keep channel" }),
@@ -335,14 +335,41 @@ describe("pausing and removing", () => {
 
     expect(
       await screen.findByText(
-        "Paused Example Channel. It stays in your list and is not checked for new videos.",
+        "Paused Example Channel. Its videos are hidden from your feed and search until you resume it.",
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("group")).toBeNull();
     expect(requests("DELETE")).toHaveLength(0);
   });
 
-  it("removes the channel when the person confirms", async () => {
+  it("removes the channel when the person confirms, and keeps the keyboard in the list", async () => {
+    serve([
+      subscription("a", "Example Channel"),
+      subscription("b", "Other Channel"),
+    ]);
+    renderPage();
+
+    fireEvent.click(
+      within(await waitFor(() => itemWith("Example Channel"))).getByRole(
+        "button",
+        { name: "Remove" },
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove channel" }));
+
+    expect(
+      await screen.findByText("Stopped following Example Channel."),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getAllByRole("listitem")).toHaveLength(1),
+    );
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Following" }),
+    );
+    expect(requests("DELETE")[0]?.[0]).toBe("/api/subscriptions/a");
+  });
+
+  it("after removing the last channel, takes the keyboard to the field", async () => {
     serve([subscription("a", "Example Channel")]);
     renderPage();
 
@@ -350,10 +377,11 @@ describe("pausing and removing", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove channel" }));
 
     expect(
-      await screen.findByText("Stopped following Example Channel."),
+      await screen.findByRole("heading", { name: "No channels yet" }),
     ).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole("listitem")).toBeNull());
-    expect(requests("DELETE")[0]?.[0]).toBe("/api/subscriptions/a");
+    expect(document.activeElement).toBe(
+      screen.getByLabelText("Channel link, handle or ID"),
+    );
   });
 
   it("keeps the channel when the person changes their mind", async () => {
@@ -364,7 +392,9 @@ describe("pausing and removing", () => {
     fireEvent.click(screen.getByRole("button", { name: "Keep channel" }));
 
     expect(screen.queryByRole("group")).toBeNull();
-    expect(screen.getByText("Example Channel")).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Remove" }),
+    );
     expect(requests("DELETE")).toHaveLength(0);
   });
 
@@ -380,6 +410,29 @@ describe("pausing and removing", () => {
 
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Changing this channel did not work. Try again. If it keeps failing, give an administrator the reference abc123.",
+    );
+  });
+
+  it("shows only the failure of the latest action", async () => {
+    serve([subscription("a", "Example Channel")]);
+    renderPage();
+    await screen.findByText("Example Channel");
+    fetchMock.mockResolvedValueOnce(
+      json(500, { code: "internal_error", request_id: "pause1" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await screen.findByRole("alert");
+    fetchMock.mockResolvedValueOnce(
+      json(500, { code: "internal_error", request_id: "remove1" }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove channel" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(
+        "Removing this channel did not work. Try again. If it keeps failing, give an administrator the reference remove1.",
+      ),
     );
   });
 });

@@ -40,14 +40,16 @@ test("C10: a channel followed by its ID appears at once, waiting for its first s
   await follow(page, `https://www.youtube.com/channel/${channelId}`);
 
   await expect(page.getByRole("status").first()).toHaveText(
-    `Now following ${channelId}. Waiting for its first sync.`,
+    `Now following ${channelId}. Its videos will appear in your feed after its first sync.`,
   );
   const row = rowOf(page, channelId);
   await expect(row).toContainText("Waiting for first sync");
   await expect(page.getByLabel("Channel link, handle or ID")).toHaveValue("");
 
   await row.getByRole("button", { name: "Pause" }).click();
-  await expect(row).toContainText("Paused: not checked for new videos");
+  await expect(row).toContainText(
+    "Paused: hidden from your feed and search, and not checked",
+  );
   await row.getByRole("button", { name: "Resume" }).click();
   await expect(row).toContainText("Waiting for first sync");
 

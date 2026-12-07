@@ -18,7 +18,9 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });
 
 /** Where the channel stands, in words; never a progress that was not measured. */
 function syncStatus(subscription: Subscription) {
-  if (!subscription.enabled) return "Paused: not checked for new videos";
+  if (!subscription.enabled) {
+    return "Paused: hidden from your feed and search, and not checked";
+  }
   if (subscription.initial_sync_completed_at === null) {
     return "Waiting for first sync";
   }
@@ -31,7 +33,8 @@ function syncStatus(subscription: Subscription) {
 /**
  * One followed channel: its name, its sync status, and pause, resume and
  * remove. Removing asks once, says what is lost, and offers pausing instead
- * (design brief, principle 6).
+ * (design brief, principle 6). After each action the keyboard focus stays on
+ * a control of this row, so nobody is sent back to the top of the page.
  */
 export function SubscriptionItem({
   subscription,
@@ -44,6 +47,8 @@ export function SubscriptionItem({
 }) {
   const queryClient = useQueryClient();
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
+  const toggleButton = useRef<HTMLButtonElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
   const label = channelLabel(subscription);
 
   const refreshList = () =>
@@ -51,24 +56,31 @@ export function SubscriptionItem({
   const setEnabled = useMutation({
     mutationFn: (enabled: boolean) =>
       setSubscriptionEnabled(subscription.id, enabled),
+    // Only the latest action's failure is shown.
+    onMutate: () => remove.reset(),
     onSuccess: async (updated) => {
       setConfirmingRemoval(false);
+      toggleButton.current?.focus();
       onAnnounce(
         updated.enabled
           ? `Resumed ${label}.`
-          : `Paused ${label}. It stays in your list and is not checked for new videos.`,
+          : `Paused ${label}. Its videos are hidden from your feed and search until you resume it.`,
       );
       await refreshList();
     },
   });
   const remove = useMutation({
     mutationFn: () => removeSubscription(subscription.id),
+    onMutate: () => setEnabled.reset(),
     onSuccess: async () => {
       onRemoved(`Stopped following ${label}.`);
       await refreshList();
     },
   });
-  const failure = setEnabled.error ?? remove.error;
+  const failure = setEnabled.error
+    ? failureMessage(setEnabled.error, "Changing this channel")
+    : remove.error && failureMessage(remove.error, "Removing this channel");
+  // Not `disabled` while busy: a disabled button drops the keyboard focus.
   const isBusy = setEnabled.isPending || remove.isPending;
 
   return (
@@ -82,19 +94,25 @@ export function SubscriptionItem({
         </div>
         <div className="flex shrink-0 gap-2">
           <Button
+            ref={toggleButton}
             variant="outline"
             className="h-11 md:h-9"
-            disabled={isBusy}
-            onClick={() => setEnabled.mutate(!subscription.enabled)}
+            aria-disabled={isBusy}
+            onClick={() => {
+              if (!isBusy) setEnabled.mutate(!subscription.enabled);
+            }}
           >
             {subscription.enabled ? "Pause" : "Resume"}
           </Button>
           <Button
+            ref={removeButton}
             variant="outline"
             className="h-11 md:h-9"
-            disabled={isBusy}
+            aria-disabled={isBusy}
             aria-expanded={confirmingRemoval}
-            onClick={() => setConfirmingRemoval(true)}
+            onClick={() => {
+              if (!isBusy) setConfirmingRemoval(true);
+            }}
           >
             Remove
           </Button>
@@ -122,15 +140,15 @@ export function SubscriptionItem({
           isBusy={isBusy}
           onRemove={() => remove.mutate()}
           onPause={() => setEnabled.mutate(false)}
-          onKeep={() => setConfirmingRemoval(false)}
+          onKeep={() => {
+            setConfirmingRemoval(false);
+            removeButton.current?.focus();
+          }}
         />
       )}
       {failure && (
         <p role="alert" className="mt-2 text-sm text-destructive">
-          {failureMessage(
-            failure,
-            remove.error ? "Removing this channel" : "Changing this channel",
-          )}
+          {failure}
         </p>
       )}
     </li>
@@ -145,9 +163,7 @@ function ChannelName({ subscription }: { subscription: Subscription }) {
         <p className="font-mono text-sm font-medium [overflow-wrap:anywhere]">
           {youtube_channel_id}
         </p>
-        <p className="text-sm text-muted-foreground">
-          Its name will appear after the first sync.
-        </p>
+        <p className="text-sm text-muted-foreground">Name not known yet</p>
       </>
     );
   }
@@ -185,17 +201,19 @@ function RemovalConfirmation({
       className="mt-3 rounded-md bg-muted p-3"
     >
       <p className="text-sm [overflow-wrap:anywhere]">
-        Stop following <span lang="">{label}</span>? Summaries of its new videos
-        will no longer reach you.
+        Stop following <span lang="">{label}</span>? Its videos leave your feed
+        and search, and new ones are no longer summarised for you.
         {canPause &&
-          " Pausing keeps it in your list without checking it for new videos."}
+          " Pausing hides them too, but keeps the channel in your list so that resuming brings them back."}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
           variant="destructive"
           className="h-11 md:h-9"
-          disabled={isBusy}
-          onClick={onRemove}
+          aria-disabled={isBusy}
+          onClick={() => {
+            if (!isBusy) onRemove();
+          }}
         >
           Remove channel
         </Button>
@@ -203,15 +221,17 @@ function RemovalConfirmation({
           <Button
             variant="outline"
             className="h-11 md:h-9"
-            disabled={isBusy}
-            onClick={onPause}
+            aria-disabled={isBusy}
+            onClick={() => {
+              if (!isBusy) onPause();
+            }}
           >
             Pause instead
           </Button>
         )}
         <Button
           ref={keepButton}
-          variant="ghost"
+          variant="outline"
           className="h-11 md:h-9"
           onClick={onKeep}
         >

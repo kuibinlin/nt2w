@@ -17,14 +17,14 @@ import { Spinner } from "@/shared/ui/spinner";
 
 /**
  * The channels the signed-in user follows, newest first, a page at a time.
- * `onAddFirst` takes the person to the field that adds one.
+ * `focusFollowField` moves the keyboard to the field that adds a channel.
  */
 export function SubscriptionList({
   onAnnounce,
-  onAddFirst,
+  focusFollowField,
 }: {
   onAnnounce: (message: string) => void;
-  onAddFirst: () => void;
+  focusFollowField: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const subscriptions = useInfiniteQuery({
@@ -61,19 +61,18 @@ export function SubscriptionList({
         icon={<TvIcon />}
         title="No channels yet"
         description="Follow a channel and summaries of its new videos will appear in your feed."
-        action={
-          <Button size="lg" variant="outline" onClick={onAddFirst}>
-            Add your first channel
-          </Button>
-        }
+        // The form above the list is the action that fills it.
+        action={null}
       />
     );
   }
 
   function announceRemoval(message: string) {
     onAnnounce(message);
-    // The row and its buttons are gone; keep the keyboard in the list.
-    heading.current?.focus();
+    // The row and its buttons are gone. Keep the keyboard in the list without
+    // scrolling the page; when the list is now empty, go to the field instead.
+    if (items.length === 1) focusFollowField();
+    else heading.current?.focus({ preventScroll: true });
   }
 
   return (
