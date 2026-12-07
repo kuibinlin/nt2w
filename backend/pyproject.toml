@@ -5,6 +5,7 @@ description = "Self-hosted, multi-user YouTube monitoring: the API, and later th
 requires-python = "==3.15.*"
 dependencies = [
     "alembic==1.20.1",
+    "cryptography==51.0.1",
     "fastapi==0.165.2",
     "httpx2==2.18.0",
     "psycopg[binary]==3.3.9",
@@ -101,7 +102,7 @@ containers = ["n2watch"]
 layers = [
     "openapi | worker_main",
     "main | all_tables",
-    "asr | channels | health | summaries",
+    "asr | channels | health | notifications | summaries",
     "discovery",
     "download | jobs | videos",
     "transcription",
