@@ -1,10 +1,11 @@
 """Store a video's transcript whole or not at all, and read it back (FR-10, spec §17.5).
 
 The canonical transcript is the ordered segment sequence; the readable full text
-is derived from it in the same step. Both functions work in the caller's
+is derived from it in the same step. The functions work in the caller's
 transaction and never commit, so that the transcription worker commits the
 transcript together with its job's completion and the next stage's outbox event
-(spec §17.3).
+(spec §17.3). They apply no access rule: they are for the pipeline, which acts
+for no user.
 """
 
 import uuid
@@ -30,8 +31,59 @@ class Transcript:
     aligner_model: str
 
 
+@dataclass(frozen=True)
+class StoredVideo:
+    """What the pipeline needs to know of a video before it works on it."""
+
+    youtube_video_id: str
+    title: str | None  # as YouTube gives it; untrusted text
+    transcript_complete: bool
+
+
 class VideoNotFound(Exception):
     """No video has this ID."""
+
+
+async def read_video(session: AsyncSession, video_id: uuid.UUID) -> StoredVideo | None:
+    """The video's YouTube ID, title and whether its transcript is complete, or None if there is no such video."""
+    row = (
+        await session.execute(
+            select(Video.youtube_video_id, Video.title, Video.transcript_status).where(
+                Video.id == video_id
+            )
+        )
+    ).one_or_none()
+    if row is None:
+        return None
+    return StoredVideo(
+        youtube_video_id=row.youtube_video_id,
+        title=row.title,
+        transcript_complete=row.transcript_status == TranscriptStatus.COMPLETE,
+    )
+
+
+async def store_first_transcript(
+    session: AsyncSession, video_id: uuid.UUID, transcript: Transcript
+) -> bool:
+    """Store the video's transcript unless it has a complete one already, which it keeps; True if stored.
+
+    The normal path of the pipeline (FR-08): a video is transcribed once.
+    Replacing a complete transcript is an explicit reprocess, an administrative
+    action that calls `store_transcript` itself. The check is made under the
+    video's row lock, so two writers cannot both find it incomplete.
+
+    Raises:
+        AlignmentError, VideoNotFound: as `store_transcript`.
+    """
+    status = await session.scalar(
+        select(Video.transcript_status).where(Video.id == video_id).with_for_update()
+    )
+    if status is None:
+        raise VideoNotFound(video_id)
+    if status == TranscriptStatus.COMPLETE:
+        return False
+    await store_transcript(session, video_id, transcript)
+    return True
 
 
 async def store_transcript(
@@ -95,7 +147,6 @@ async def store_transcript(
 async def read_transcript(session: AsyncSession, video_id: uuid.UUID) -> Transcript | None:
     """The video's complete transcript with its segments in order, or None if it has none yet.
 
-    Applies no access rule: it is for the pipeline, which acts for no user.
     TODO(M4 slice 1): the Video details page reads transcripts through the
     access rule of M1 slice 7, in its query, not through this function.
     """

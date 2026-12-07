@@ -21,10 +21,13 @@ from n2watch.transcription.reconciliation import AlignmentError, TimedToken, is_
 from n2watch.transcription.segments import Segment, build_segments
 from n2watch.videos.tables import TranscriptSegment, TranscriptStatus, Video
 from n2watch.videos.transcripts import (
+    StoredVideo,
     Transcript,
     VideoNotFound,
     read_full_transcript,
     read_transcript,
+    read_video,
+    store_first_transcript,
     store_transcript,
 )
 
@@ -595,5 +598,44 @@ def test_c5_a_transcript_for_a_missing_video_is_refused(migrated_database_url: s
         async with AsyncSession(engine) as session:
             stored_rows = await session.scalar(select(TranscriptSegment.id).limit(1))
         assert stored_rows is None
+
+    run(migrated_database_url, scenario)
+
+
+# --- WI-017: the pipeline's normal path stores a transcript once ---------------------------
+
+
+def test_wi017_c1_a_first_transcript_is_stored_and_a_complete_one_is_kept(
+    migrated_database_url: str,
+) -> None:
+    async def scenario(engine: AsyncEngine) -> None:
+        video_id = await add_video(engine)
+        async with AsyncSession(engine) as session, session.begin():
+            assert await store_first_transcript(session, video_id, OLD) is True
+        async with AsyncSession(engine) as session, session.begin():
+            assert await store_first_transcript(session, video_id, NEW) is False
+
+        assert await read(engine, video_id) == OLD
+
+        with pytest.raises(VideoNotFound):
+            async with AsyncSession(engine) as session, session.begin():
+                await store_first_transcript(session, uuid.uuid4(), NEW)
+
+    run(migrated_database_url, scenario)
+
+
+def test_wi017_a_videos_state_is_read_for_the_pipeline(migrated_database_url: str) -> None:
+    async def scenario(engine: AsyncEngine) -> None:
+        video_id = await add_video(engine)
+        async with AsyncSession(engine) as session:
+            before = await read_video(session, video_id)
+        await store(engine, video_id, OLD)
+        async with AsyncSession(engine) as session:
+            after = await read_video(session, video_id)
+            missing = await read_video(session, uuid.uuid4())
+
+        assert before == StoredVideo("AAAAAAAAAAA", title=None, transcript_complete=False)
+        assert after == StoredVideo("AAAAAAAAAAA", title=None, transcript_complete=True)
+        assert missing is None
 
     run(migrated_database_url, scenario)
