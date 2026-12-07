@@ -450,7 +450,7 @@ describe("each destination's latest summary (WI-022 C8, UX-017)", () => {
     const item = itemWith(await textOf("Team"));
     expect(
       within(item).getByText(
-        "The last summary, Mon 7 Dec, 20:00, was not sent. Slack refused the message (HTTP 404): “no_service”.",
+        "The latest summary was not sent: N2Watch gave up Mon 7 Dec, 20:00. Slack refused the message (HTTP 404): “no_service”.",
       ),
     ).toBeTruthy();
   });

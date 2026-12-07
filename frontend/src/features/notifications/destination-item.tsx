@@ -180,8 +180,8 @@ function LastFailure({
   if (lastDelivery === null || lastDelivery.sent) return null;
   return (
     <p className="mt-1 text-sm [overflow-wrap:anywhere] text-destructive">
-      The last summary, {formatMoment(lastDelivery.at, timeZone)}, was not sent.{" "}
-      {lastDelivery.reason}
+      The latest summary was not sent: N2Watch gave up{" "}
+      {formatMoment(lastDelivery.at, timeZone)}. {lastDelivery.reason}
     </p>
   );
 }
