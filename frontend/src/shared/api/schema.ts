@@ -316,6 +316,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/search": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Search */
+    get: operations["search_search_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/subscriptions": {
     parameters: {
       query?: never;
@@ -521,6 +538,22 @@ export interface components {
       new_password: string;
     };
     /**
+     * Place
+     * @description Where the search was said: one segment, or a few in a row when it ran across them.
+     */
+    Place: {
+      /** End Ms */
+      end_ms: number;
+      /** Playback Url */
+      playback_url: string;
+      /** Segment Index */
+      segment_index: number;
+      /** Start Ms */
+      start_ms: number;
+      /** Text */
+      text: components["schemas"]["Run"][];
+    };
+    /**
      * Platform
      * @enum {string}
      */
@@ -568,9 +601,16 @@ export interface components {
       | "already_subscribed"
       | "notifications_not_configured"
       | "too_many_tests"
+      | "search_timed_out"
       | "bad_request"
       | "validation_failed"
       | "internal_error";
+    /**
+     * PublicationPrecision
+     * @description How much of a video's publication YouTube told us (ADR-0011).
+     * @enum {string}
+     */
+    PublicationPrecision: "exact" | "date";
     /**
      * Registration
      * @description Whether people may ask for an account.
@@ -591,6 +631,59 @@ export interface components {
     /** RoleChange */
     RoleChange: {
       role: components["schemas"]["UserRole"];
+    };
+    /** Run */
+    Run: {
+      /** Highlighted */
+      highlighted: boolean;
+      /** Text */
+      text: string;
+    };
+    /** SearchChannel */
+    SearchChannel: {
+      /** Name */
+      name: string | null;
+      /** Youtube Channel Id */
+      youtube_channel_id: string;
+    };
+    /** SearchResults */
+    SearchResults: {
+      /** Next Cursor */
+      next_cursor: string | null;
+      /** Query */
+      query: string;
+      /** Videos */
+      videos: components["schemas"]["SearchVideo"][];
+    };
+    /** SearchVideo */
+    SearchVideo: {
+      channel: components["schemas"]["SearchChannel"];
+      /** Language */
+      language: string | null;
+      /** Occurrence Count */
+      occurrence_count: number;
+      /** Places */
+      places: components["schemas"]["Place"][];
+      /**
+       * Publication Date
+       * Format: date
+       */
+      publication_date: string;
+      publication_precision: components["schemas"]["PublicationPrecision"];
+      /** Published At */
+      published_at: string | null;
+      /** Summary Excerpt */
+      summary_excerpt: components["schemas"]["Run"][] | null;
+      /** Summary Language */
+      summary_language: string | null;
+      /** Title */
+      title: components["schemas"]["Run"][] | null;
+      /** Title Matches */
+      title_matches: boolean;
+      /** Youtube Url */
+      youtube_url: string;
+      /** Youtube Video Id */
+      youtube_video_id: string;
     };
     /** SignInRequest */
     SignInRequest: {
@@ -1303,6 +1396,46 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DestinationTestResult"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  search_search_get: {
+    parameters: {
+      query: {
+        /** @description A word or phrase, matched literally. */
+        q: string;
+        /** @description A followed channel's YouTube ID. */
+        channel?: string | null;
+        from?: string | null;
+        to?: string | null;
+        cursor?: string | null;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: {
+        n2watch_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SearchResults"];
         };
       };
       /** @description An error, as RFC 9457 problem details */

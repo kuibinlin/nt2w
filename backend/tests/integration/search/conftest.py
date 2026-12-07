@@ -6,6 +6,7 @@ The text is synthetic. Segments are ten seconds apart, the first at 0 ms.
 import itertools
 import uuid
 from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
@@ -30,14 +31,26 @@ TIMEZONE = ZoneInfo("Asia/Singapore")
 _video_numbers = itertools.count()
 
 
+@asynccontextmanager
+async def database(database_url: str) -> AsyncIterator[AsyncEngine]:
+    """An engine for one piece of work, in the running event loop."""
+    engine = create_database_engine(Settings(database_url=SecretStr(database_url)))
+    try:
+        yield engine
+    finally:
+        await engine.dispose()
+
+
 @dataclass
 class Library:
-    engine: AsyncEngine
+    """The test's database, and the user who searches it."""
+
+    database_url: str
     user_id: uuid.UUID
 
     async def add_channel(self, name: str = "A channel") -> uuid.UUID:
         youtube_channel_id = "UC" + uuid.uuid4().hex[:22]
-        async with self.engine.begin() as connection:
+        async with database(self.database_url) as engine, engine.begin() as connection:
             channel_id: uuid.UUID | None = await connection.scalar(
                 insert(Channel)
                 .values(id=uuid.uuid4(), youtube_channel_id=youtube_channel_id, name=name)
@@ -60,7 +73,11 @@ class Library:
         """A video; with a transcript, its segments are stored as the transcription stage stores them."""
         youtube_video_id = f"v{next(_video_numbers):010d}"
         exact = published_at is not None
-        async with AsyncSession(self.engine) as session, session.begin():
+        async with (
+            database(self.database_url) as engine,
+            AsyncSession(engine) as session,
+            session.begin(),
+        ):
             video_id: uuid.UUID | None = await session.scalar(
                 insert(Video)
                 .values(
@@ -113,7 +130,10 @@ class Library:
         after: ListPosition | None = None,
         timeout_ms: int = 10_000,
     ) -> list[VideoResult]:
-        async with AsyncSession(self.engine, expire_on_commit=False) as session:
+        async with (
+            database(self.database_url) as engine,
+            AsyncSession(engine, expire_on_commit=False) as session,
+        ):
             return await find_videos(
                 session,
                 self.user_id,
@@ -126,9 +146,5 @@ class Library:
 
 
 @pytest.fixture
-async def library(migrated_database_url: str) -> AsyncIterator[Library]:
-    engine = create_database_engine(Settings(database_url=SecretStr(migrated_database_url)))
-    try:
-        yield Library(engine, uuid.uuid4())
-    finally:
-        await engine.dispose()
+def library(migrated_database_url: str) -> Library:
+    return Library(migrated_database_url, uuid.uuid4())

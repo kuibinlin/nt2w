@@ -48,6 +48,7 @@ class ProblemCode(StrEnum):
     ALREADY_SUBSCRIBED = "already_subscribed"
     NOTIFICATIONS_NOT_CONFIGURED = "notifications_not_configured"
     TOO_MANY_TESTS = "too_many_tests"
+    SEARCH_TIMED_OUT = "search_timed_out"
     BAD_REQUEST = "bad_request"
     VALIDATION_FAILED = "validation_failed"
     INTERNAL_ERROR = "internal_error"

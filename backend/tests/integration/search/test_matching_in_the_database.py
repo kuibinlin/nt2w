@@ -13,7 +13,7 @@ from sqlalchemy import text
 from n2watch.core.pagination import ListPosition
 from n2watch.search.matching import TextRun
 from n2watch.search.service import SearchTimedOut, VideoResult
-from tests.integration.search.conftest import Library
+from tests.integration.search.conftest import Library, database
 
 
 def highlighted(runs: tuple[TextRun, ...] | None) -> list[str]:
@@ -299,7 +299,7 @@ async def test_c6_a_search_that_runs_past_its_time_limit_stops(library: Library)
     release = asyncio.Event()
 
     async def hold_the_videos_table() -> None:
-        async with library.engine.begin() as connection:
+        async with database(library.database_url) as engine, engine.begin() as connection:
             await connection.execute(text("LOCK TABLE videos IN ACCESS EXCLUSIVE MODE"))
             locked.set()
             await release.wait()

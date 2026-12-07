@@ -120,6 +120,13 @@ class Settings(BaseSettings):
     notification_tests_per_hour: int = Field(default=10, ge=1, le=100)
     """Test messages one user may send in an hour, across all their destinations."""
 
+    # Search (FR-12, spec §17.6, WI-020).
+    search_timeout_ms: int = Field(default=5000, ge=100, le=60_000)
+    """How long one search may run in the database before it is stopped and the user asked to narrow it.
+
+    The bound on searches too short for the trigram indexes (spec §17.6).
+    """
+
     @field_validator("notification_key")
     @classmethod
     def _must_be_a_fernet_key(cls, value: SecretStr | None) -> SecretStr | None:

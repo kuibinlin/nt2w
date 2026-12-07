@@ -125,6 +125,7 @@ services:
       N2WATCH_NOTIFICATION_KEY: ${N2WATCH_NOTIFICATION_KEY:?run make install to add it to .env}
       N2WATCH_NOTIFICATION_TIMEOUT_SECONDS: ${N2WATCH_NOTIFICATION_TIMEOUT_SECONDS:-10}
       N2WATCH_NOTIFICATION_TESTS_PER_HOUR: ${N2WATCH_NOTIFICATION_TESTS_PER_HOUR:-10}
+      N2WATCH_SEARCH_TIMEOUT_MS: ${N2WATCH_SEARCH_TIMEOUT_MS:-5000}
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:

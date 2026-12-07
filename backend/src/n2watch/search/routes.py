@@ -1,0 +1,92 @@
+"""Searching the transcripts, titles and summaries of the videos the signed-in user may see (spec section 11)."""
+
+from datetime import date
+from http import HTTPStatus
+from typing import Annotated
+
+from fastapi import APIRouter, Query
+
+from n2watch.accounts.sessions import CurrentUser
+from n2watch.core.dependencies import AppSettings, DatabaseSession
+from n2watch.core.pagination import (
+    InvalidCursor,
+    ListPosition,
+    decode_cursor,
+    encode_cursor,
+)
+from n2watch.core.problems import ProblemCode, ProblemError
+from n2watch.search import service
+from n2watch.search.schemas import SearchResults, SearchVideo
+
+router = APIRouter(tags=["search"])
+
+DEFAULT_PAGE_SIZE = 20
+MAX_PAGE_SIZE = 50
+"""Smaller than other lists': each video carries its places and their text."""
+
+
+@router.get("/search")
+async def search(
+    user: CurrentUser,
+    session: DatabaseSession,
+    settings: AppSettings,
+    q: Annotated[str, Query(description="A word or phrase, matched literally.")],
+    channel: Annotated[
+        str | None, Query(description="A followed channel's YouTube ID.", max_length=64)
+    ] = None,
+    published_from: Annotated[date | None, Query(alias="from")] = None,
+    published_to: Annotated[date | None, Query(alias="to")] = None,
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
+) -> SearchResults:
+    try:
+        text = service.search_text(q)
+    except service.EmptySearch:
+        raise _refused("Type a word or phrase to search for.") from None
+    except service.SearchTooLong:
+        raise _refused(
+            f"Search for at most {service.MAX_QUERY_CHARACTERS} characters: a shorter phrase "
+            "finds the same places."
+        ) from None
+    if published_from and published_to and published_from > published_to:
+        raise _refused("The start date is after the end date.")
+    try:
+        after = decode_cursor(cursor) if cursor is not None else None
+    except InvalidCursor:
+        raise ProblemError(
+            HTTPStatus.BAD_REQUEST,
+            ProblemCode.BAD_REQUEST,
+            "This place in the results is not valid. Search again from the start.",
+        ) from None
+
+    try:
+        # One more than a page, to learn whether another page follows.
+        videos = await service.find_videos(
+            session,
+            user.id,
+            service.Search(text, channel, published_from, published_to),
+            settings.default_timezone,
+            limit + 1,
+            after,
+            settings.search_timeout_ms,
+        )
+    except service.SearchTimedOut:
+        raise ProblemError(
+            HTTPStatus.SERVICE_UNAVAILABLE,
+            ProblemCode.SEARCH_TIMED_OUT,
+            "This search took too long. Try a longer phrase, or narrow it to one channel "
+            "or a few dates.",
+        ) from None
+
+    page = videos[:limit]
+    next_cursor = None
+    if len(videos) > limit:
+        last = page[-1]
+        next_cursor = encode_cursor(ListPosition(last.publication_time, last.id))
+    return SearchResults(
+        query=text, videos=[SearchVideo.of(video) for video in page], next_cursor=next_cursor
+    )
+
+
+def _refused(detail: str) -> ProblemError:
+    return ProblemError(HTTPStatus.UNPROCESSABLE_CONTENT, ProblemCode.VALIDATION_FAILED, detail)
