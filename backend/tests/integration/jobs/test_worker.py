@@ -14,8 +14,10 @@ from n2watch.jobs.tables import JobStatus, ProcessingJob
 from n2watch.jobs.worker import SaveResult, register_job_task, run_job
 from tests.integration.jobs.harness import (
     age_lease,
+    age_publication,
     enqueue_noop_job,
     load_job,
+    load_outbox_event,
     make_due,
     running_worker,
     wait_for_status,
@@ -214,6 +216,7 @@ async def test_wi014_ac31_a_stopping_worker_claims_no_new_job(
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
     job_id = await enqueue_noop_job(sessions)
+    await age_publication(sessions, job_id)  # its message was sent, and is this one
     work = BlockingWork()
     stop = asyncio.Event()
     stop.set()
@@ -223,6 +226,8 @@ async def test_wi014_ac31_a_stopping_worker_claims_no_new_job(
     assert not work.started.is_set()
     job = await load_job(sessions, job_id)
     assert (job.status, job.attempts, job.fencing_token) == (JobStatus.QUEUED, 0, 0)
+    # The message is acknowledged on return, so another worker gets a new one at once.
+    assert (await load_outbox_event(sessions, job_id)).published_at is None
 
 
 async def test_wi014_c4_a_job_from_the_stream_holds_a_slot_of_the_process_until_it_ends(

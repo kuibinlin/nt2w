@@ -179,6 +179,20 @@ async def release_job(session: AsyncSession, lease: Lease) -> None:
     await _rearm_event(session, job.id, available_at=func.now())
 
 
+async def resend_job(session: AsyncSession, job_id: uuid.UUID) -> None:
+    """Send a waiting job's message again: a stopping worker received it, but will not run it.
+
+    Its message is acknowledged when the worker returns, so without this the
+    job would wait for `rearm_unanswered_events` (spec §19.9, AC-31).
+    """
+    still_waiting = select(ProcessingJob.id).where(
+        ProcessingJob.id == job_id, ProcessingJob.status.in_(WAITING_STATUSES)
+    )
+    await session.execute(
+        update(OutboxEvent).where(OutboxEvent.job_id.in_(still_waiting)).values(published_at=None)
+    )
+
+
 async def reclaim_expired_leases(session: AsyncSession, settings: JobSettings) -> int:
     """Take back jobs whose worker stopped beating, counting the lost attempt. Returns how many.
 

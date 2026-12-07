@@ -43,6 +43,7 @@ from n2watch.jobs.service import (
     extend_lease,
     fail_job,
     release_job,
+    resend_job,
 )
 
 SaveResult = Callable[[AsyncSession], Awaitable[None]]
@@ -121,11 +122,14 @@ async def run_job(
     """Claim the job, do its work under a heartbeat, and save the outcome if the lease still holds.
 
     If `stop` is set while the work runs, the work is cancelled and the job
-    given back without using up the attempt.
+    given back without using up the attempt; if it is set already, the job is
+    not claimed and its message is sent again for another worker.
     """
     log = logger.bind(job_id=str(job_id))
     if stop is not None and stop.is_set():
-        log.info("job not claimed: the worker is stopping")
+        async with sessions.begin() as session:
+            await resend_job(session, job_id)
+        log.info("job not claimed and its message sent again: the worker is stopping")
         return
     async with sessions.begin() as session:
         lease = await claim_job(session, job_id, settings)
