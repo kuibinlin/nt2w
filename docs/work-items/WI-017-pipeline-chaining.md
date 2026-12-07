@@ -72,15 +72,15 @@ Failure cases to test: crash or interruption (lost lease before the commit, a st
 
 ## Done checklist
 
-- [ ] Every criterion has a passing test (or a dated manual check), recorded in `docs/traceability.md` for `AC-` criteria
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] Dependencies added are pinned and recorded; nothing unlisted was added without asking
-- [ ] No secret, credential or transcript text in logs, fixtures or commits
-- [ ] A schema change is in the migration and builds from empty
-- [ ] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done; findings handled
-- [ ] What was not verified is stated
+- [x] Every criterion has a passing test, recorded in `docs/traceability.md` for `AC-` criteria, except AC-09 (not verified, stated)
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [x] Dependencies added are pinned and recorded; nothing unlisted was added without asking (Ollama is spec-listed and pinned by digest; Debian's FFmpeg is not yet pinned to a package version, stated)
+- [x] No secret, credential or transcript text in logs, fixtures or commits
+- [x] A schema change is in the migration and builds from empty
+- [x] Specification, ADRs, open decisions and code agree
+- [x] Independent review done; findings handled
+- [x] What was not verified is stated
 
 ## Not verified
 
@@ -95,4 +95,22 @@ Failure cases to test: crash or interruption (lost lease before the commit, a st
 
 ## Evidence
 
+Run in this session, 2026-12-08, on commit 74cd3ee (the last code change; later commits are documents):
+
+- `make check`: exit 0. Ruff "All checks passed!"; import-linter "Contracts: 1 kept, 0 broken."; mypy "Success: no issues found in 236 source files"; pytest "1381 passed"; Vitest "Test Files 20 passed (20)", "Tests 205 passed (205)".
+- `make stack-test`: "stack-test passed" (C1, WI-006 C9, C4, C5, C6; C6 now also checks the `asr` and `ollama` profiles' images and health checks without building them).
+- `docker build --check --target asr --build-context asr-project=./asr backend`: "Check complete, no warnings found." The default `app` target builds without the `asr-project` context.
+- Ollama 0.40.21 started offline with all capabilities dropped and `no-new-privileges`; `ollama list` answered within about a second (no model).
+- Mutation checks, each caught by a failing test, then reverted: no summary job queued with the transcript; a stored summary not reused; deliveries not queued with the summary; deliveries not queued when a summary is reused; discovery's callback not called; no stream bound; claims not checking the stage; no rediscovery bound; rediscovery not queueing the summary; no save retry.
+- Reviews: change-reviewer, reliability-reviewer and security-reviewer, on `git diff m1-integration HEAD`. Handled: the stage guard in the claim (C10's original assertion restored), the publish-only broker, one concurrency value per stage, the start-up test made independent of installed packages, the trimming departure recorded in §17.3 and ADR-0013, summaries queued again on rediscovery, the postponement clock, the save retry, Ollama on its own network, the notification-key test widened to the profiles.
+
 ## Follow-ups
+
+- **Run AC-09 and the first benchmark** (steps above); then pin Debian's `ffmpeg` version in `backend/Dockerfile` and confirm the Ollama index digest with the registry (`docs/dependency-baseline.md`).
+- **Library (WI-018's follow-ups):** a distinct failed-summary state needs an API value and a frontend label; mapping it to `failed` would hide a transcript the user can read and search, so the page shows "summarising" until then. A user-facing reason for a failed video needs a stored, user-worded reason on the job (M6 slice 2 shows the internal one to administrators).
+- **Confirmed for WI-018:** `process_video` succeeds only by storing a complete transcript (`store_first_transcript` in the completing transaction) or by finding one already complete (`_find_input`); there is no other successful path.
+- **Explicit reprocessing** (FR-08, administrative) for videos past the three-failure bounds of `process_video` and `summarise_video`.
+- **A follower who subscribes while a summary is being saved** may miss that video's delivery until a later check finds it again (reliability review, very rare): `enqueue_deliveries` could lock the video row first (WI-022's code).
+- **Ollama as a non-root user** needs its model folder owned by that user (an init step or a pre-created volume); until then it runs as root without capabilities on its own network (ADR-0013). Ollama also tries to reach ollama.com at start.
+- **Not yet tested:** a crash between commit and acknowledgement across a stage boundary, SIGTERM during a summary, and Redis restored empty with several stage streams (reliability review); the queue gate tests cover the single-stream cases.
+- **Trimming acknowledged entries** (`XTRIM … ACKED`): M6 slice 5.
