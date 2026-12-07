@@ -68,7 +68,9 @@ class SlackNotifier:
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     def message_request(self, text: str) -> PlatformRequest:
-        return PlatformRequest(httpx2.URL(self._url()), {"text": text, "mrkdwn": False})
+        # Plain text, and no previews: the first link in the text is not always ours to show.
+        body = {"text": text, "mrkdwn": False, "unfurl_links": False, "unfurl_media": False}
+        return PlatformRequest(httpx2.URL(self._url()), body)
 
     def provider_says(self, response: httpx2.Response) -> str:
         # Slack answers a refusal with a short code in plain text: "invalid_payload", "no_service".

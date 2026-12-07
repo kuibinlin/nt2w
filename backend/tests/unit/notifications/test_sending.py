@@ -78,7 +78,11 @@ async def test_c4_each_platform_is_sent_one_post_to_its_own_host_over_https(plat
 def test_c4_the_requests_go_where_each_platform_documents() -> None:
     telegram = NOTIFIERS["telegram"].message_request("hello")
     assert str(telegram.url) == f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-    assert telegram.body == {"chat_id": "-1001234567890", "text": "hello"}
+    assert telegram.body == {
+        "chat_id": "-1001234567890",
+        "text": "hello",
+        "link_preview_options": {"is_disabled": True},
+    }
     assert str(NOTIFIERS["slack"].message_request("hello").url) == SLACK_URL
     assert str(NOTIFIERS["google_chat"].message_request("hello").url) == GOOGLE_CHAT_URL
 

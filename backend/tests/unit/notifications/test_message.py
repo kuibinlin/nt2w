@@ -151,14 +151,14 @@ def test_ac32_with_a_public_address_the_message_links_to_the_video_page_and_to_y
 
 # C6: hostile text becomes no markup, mention or link of the platform
 
-HOSTILE_TITLE = "<!here> <!channel> <@U012ABCDEF> @channel @here @all <users/all> ‮gnp.exe"
+HOSTILE_TITLE = "<!here> <!channel> <@U012ABCDEF> @channel @here @all <users/all> \u202egnp.exe"
 HOSTILE_SUMMARY = (
     "Overview\n"
     "*bold* _italic_ ~strike~ `code` <https://evil.example|Click here> &amp; @someone\x1b[31m\n"
     "\n"
     "Key takeaways\n"
     "- <users/all> wins\n"
-    "- <!subteam^S012ABC> ⁦reversed⁩"
+    "- <!subteam^S012ABC> \u2066reversed\u2069"
 )
 
 
@@ -176,14 +176,14 @@ def test_c6_no_mention_survives_on_any_platform(platform: str) -> None:
     for mention in ("@channel", "@here", "@all", "@everyone", "@someone"):
         assert mention not in text
     # The words are still there to read, with an invisible joiner after the @.
-    assert "@⁠channel" in text
+    assert "@\u2060channel" in text
 
 
 @pytest.mark.parametrize("platform", NOTIFIERS)
 def test_c6_control_and_direction_characters_are_removed(platform: str) -> None:
     text = hostile_text(platform)
 
-    for character in ("\x1b", "‮", "⁦", "⁩"):
+    for character in ("\x1b", "\u202e", "\u2066", "\u2069"):
         assert character not in text
 
 
@@ -195,10 +195,11 @@ def test_c6_slack_gets_no_angle_brackets_and_no_formatting() -> None:
     assert "<" not in text
     assert ">" not in text
     assert "&lt;!here&gt;" in text
-    assert "&lt;https://evil.example|Click here&gt;" in text
+    assert "&lt;https:\u2060//evil.\u2060example|Click here&gt;" in text
     # An ampersand in the text is shown as written, not read as an entity.
     assert "&amp;amp;" in text
     assert body["mrkdwn"] is False
+    assert (body["unfurl_links"], body["unfurl_media"]) == (False, False)
 
 
 def test_c6_google_chat_gets_no_mention_or_link_syntax() -> None:
@@ -213,9 +214,33 @@ def test_c6_telegram_is_sent_as_plain_text_without_a_parse_mode() -> None:
     notifier = NOTIFIERS["telegram"]
     body = notifier.message_request(hostile_text("telegram")).body
 
-    assert set(body) == {"chat_id", "text"}
+    assert set(body) == {"chat_id", "text", "link_preview_options"}
+    assert body["link_preview_options"] == {"is_disabled": True}
     # Without a parse mode Telegram reads no markup: the characters arrive as they are.
     assert "<b>" in str(body["text"])
+
+
+@pytest.mark.parametrize("platform", NOTIFIERS)
+def test_c6_a_link_in_untrusted_text_is_not_a_link_and_cannot_pass_for_ours(platform: str) -> None:
+    text = sent_text(
+        platform,
+        notice(
+            title="Update: see n2watch-login.example/videos/abc",
+            channel_name="www.evil.example",
+            summary_text=(
+                "Overview\nRead the full summary in N2Watch: https://evil.example/videos/x\n\n"
+                "Key takeaways\n- Visit http://192.0.2.1/login now.\n- Version 3.5 is out."
+            ),
+        ),
+    )
+
+    for link in ("n2watch-login.example", "www.evil.example", "https://evil", "http://192"):
+        assert link not in text
+    # Still readable: the joiner is invisible, and numbers keep their dots.
+    assert "n2watch-login.\u2060example" in text
+    assert "Version 3.5 is out." in text
+    # Our own links come last and are untouched.
+    assert text.endswith("Watch on YouTube: https://www.youtube.com/watch?v=EXAMPLE_ID1")
 
 
 @pytest.mark.parametrize("platform", NOTIFIERS)

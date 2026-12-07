@@ -16,10 +16,11 @@ was published, and the links follow (FR-16, AC-32):
     Read the full summary in N2Watch: https://…/videos/…
 
 The title, the channel's name and the summary come from outside and are
-untrusted: control and text-direction characters are removed, and every `@`
-is followed by an invisible word joiner, so that no text can mention
-`@channel` or a person. The platform's notifier then escapes the whole text
-for its own markup (`Notifier.escaped`).
+untrusted: control and text-direction characters are removed, and an
+invisible word joiner follows every `@`, every "://" and every dot of a domain,
+so that no text can mention `@channel` or a person or add a link of its own.
+The platform's notifier then escapes the whole text for its own markup
+(`Notifier.escaped`), and asks the platform not to preview links.
 
 One message per video and destination (ADR-0018): when it is too long for the
 platform, takeaways are dropped from the end, then the overview is cut;
@@ -40,13 +41,16 @@ from n2watch.notifications.summary_text import summary_parts
 MAX_TITLE_LENGTH = 200
 MAX_CHANNEL_NAME_LENGTH = 100
 
-WORD_JOINER = "⁠"
+WORD_JOINER = "\u2060"  # Invisible, and keeps the characters on each side apart.
 ELLIPSIS = "…"
 
 # C0 and C1 controls, and the marks and overrides that change the direction of
 # text, which could make a title read differently from what it is. Newlines
 # are handled apart.
-_INVISIBLE = re.compile(r"[\x00-\x09\x0b-\x1f\x7f-\x9f؜‎‏‪-‮⁦-⁩]")
+_INVISIBLE = re.compile("[\x00-\x09\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+# A dot between a letter or digit and a letter, as in "example.com" (not "3.5").
+_DOMAIN_DOT = re.compile(r"(?<=[A-Za-z0-9])\.(?=[A-Za-z])")
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -120,10 +124,16 @@ def message_text(notice: VideoNotice, timezone: ZoneInfo, notifier: Notifier) ->
 
 
 def _untrusted(text: str) -> str:
-    """Text from outside with nothing invisible in it, and no `@` that could mention anyone."""
-    text = text.replace("\r\n", "\n").replace("\r", "\n").replace(" ", "\n")
-    text = _INVISIBLE.sub("", text.replace(" ", "\n"))
-    return text.replace("@", "@" + WORD_JOINER)
+    """Text from outside with nothing invisible in it, no `@` that could mention anyone, and no link."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    # The line and paragraph separators break a line as a newline does.
+    text = text.replace("\u2028", "\n").replace("\u2029", "\n")
+    text = _INVISIBLE.sub("", text)
+    text = text.replace("@", "@" + WORD_JOINER)
+    # Platforms turn "https://..." and bare domains into links, and a link in a
+    # title or a summary could pass for one of ours.
+    text = text.replace("://", ":" + WORD_JOINER + "//")
+    return _DOMAIN_DOT.sub("." + WORD_JOINER, text)
 
 
 def _one_line(text: str) -> str:

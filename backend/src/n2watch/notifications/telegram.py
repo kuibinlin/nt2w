@@ -72,7 +72,13 @@ class TelegramNotifier:
 
     def message_request(self, text: str) -> PlatformRequest:
         url = httpx2.URL(f"https://{HOST}/bot{self.bot_token}/sendMessage")
-        return PlatformRequest(url, {"chat_id": self.chat_id, "text": text})
+        # No preview: the first link in the text is not always ours to show.
+        body = {
+            "chat_id": self.chat_id,
+            "text": text,
+            "link_preview_options": {"is_disabled": True},
+        }
+        return PlatformRequest(url, body)
 
     def provider_says(self, response: httpx2.Response) -> str:
         # Telegram answers {"ok": false, "description": "Bad Request: chat not found"}.
