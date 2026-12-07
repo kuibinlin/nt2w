@@ -1,6 +1,6 @@
 # WI-018: A user reads the videos of the channels they follow, and nothing else: the access rule, the Feed, Videos and Video details pages
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M1 (slice 7) and M4 (slice 1), built as one vertical item
 - **Requirements:** FR-01 (authorisation in every operation, video details and transcript retrieval named), FR-02 (shared content, isolated user data; OD-08 the visibility rule), FR-10 (Summary, Full transcript and Timestamped transcript tabs, MM:SS or HH:MM:SS, copy, a playback link per segment), FR-14 (the link, without the lead-in until M4 slice 2)
 - **Spec sections:** §3, §6 (FR-10), §8 (FR-14), §10, §11 (Feed, Videos, Video details; `GET /videos`, `GET /videos/{id}`, `GET /videos/{id}/transcript`), §12 (Interface), §13 (AC-18), §17.2
@@ -12,7 +12,7 @@ A signed-in user opens the Feed and sees, newest first, the videos of the last s
 
 ## In scope
 
-- **The access rule**, once: `video_is_visible_to(user_id)` in `backend/src/n2watch/channels/service.py`, a SQLAlchemy condition true for a video whose channel the user follows with an enabled subscription while their account is active. Every query in this item that returns videos, transcripts or summaries has it in its `WHERE`.
+- **The access rule**, once: `video_is_visible_to(user_id, video_channel_id)` in `backend/src/n2watch/channels/service.py`, a SQLAlchemy condition true for a video whose channel the user follows with an enabled subscription while their account is active. Every query in this item that returns videos, transcripts or summaries has it in its `WHERE`.
 - **The two-user library fixture**, `two_user_library` in `backend/tests/integration/conftest.py`: the two users of `two_users`, a channel both follow, one each follows alone, and one nobody follows, with videos in each processing state, transcripts and summaries; and `assert_answered_as_missing`, which checks that a request for something not the user's is answered exactly as one for something that does not exist.
 - **A `library` feature** (backend): `GET /feed` (the last seven days, cursor-paginated), `GET /videos` (all, cursor-paginated, `channel` filter), `GET /videos/{youtube_video_id}` (metadata, processing state, summary), `GET /videos/{youtube_video_id}/transcript` (full text and timestamped segments with their playback links). Videos are named by their YouTube ID (ADR-0002); a malformed ID is "not found".
 - **The processing state** a user sees, derived from the transcript's status, the video's `process_video` job and its summary: queued, transcribing, summarising, ready, failed.
@@ -53,7 +53,7 @@ Failure cases to test: wrong user (AC-18, C1, C2) · paused, removed, suspended 
 
 ## Approach
 
-**Where the rule lives.** Who may see a video follows from subscriptions, which the `channels` feature owns, so the rule is a public function of `channels/service.py`, the module other features may import (ADR-0003). It is a condition, not a list of IDs: an `EXISTS` over the user's enabled subscription to the video's channel, joined to the user's row to require an active account, correlated with `videos` in whatever query uses it. A caller writes `.where(video_is_visible_to(user.id))` in the query that reads what it returns, so nothing is filtered after the fact, and a count or a search built on the same query counts only what the user may see. The session check already refuses suspended accounts; the account condition makes the rule complete for callers with no session, such as notification delivery (M5 slice 2).
+**Where the rule lives.** Who may see a video follows from subscriptions, which the `channels` feature owns, so the rule is a public function of `channels/service.py`, the module other features may import (ADR-0003). It is a condition, not a list of IDs: the video's channel is among the channels the user follows with an enabled subscription, from a subquery joined to the user's row to require an active account. The caller names the channel column of the video row its query reads, `.where(video_is_visible_to(user.id, Video.channel_id))`, so that the rule never relies on SQLAlchemy correlating it to some `videos` in the outer query: an `EXISTS` that did so let everything through when the query started from transcript segments or used an aliased `videos` (found in review; a test now covers it). The caller puts it in the query that reads what it returns, so nothing is filtered after the fact, and a count or a search built on the same query counts only what the user may see. The session check already refuses suspended accounts; the account condition makes the rule complete for callers with no session, such as notification delivery (M5 slice 2).
 
 **Paused hides.** FR-02 and OD-08 say "active subscriptions only", and the Channels page already tells people that pausing hides a channel's videos from feed and search. Pausing and removing therefore hide every video of the channel, seen or not; resuming shows them again. Nothing is deleted.
 
@@ -77,20 +77,61 @@ Failure cases to test: wrong user (AC-18, C1, C2) · paused, removed, suspended 
 
 ## Progress
 
-2026-12-08: started.
+2026-12-08: built as planned. Failure tests first (`test_library_access.py` failed at import before the rule existed), then the rule, the `library` service and routes, the pages and their tests, and browser tests against seeded content. Done-check: three reviews (below); their findings changed the rule's signature (it names the video's channel column) and twelve things on the pages (UX-023 to UX-034).
+
+### Decisions taken (under the owner's delegation; owner to confirm)
+
+- **The feed is the last seven days** (`FEED_PERIOD`), by publication, so that it ends ("You are caught up", design brief person 1) and the Videos page holds the rest. The specification says only "recent summaries" (§11).
+- **Paused hides everything of the channel**, already-read videos included, and resuming shows it again (FR-02 "active subscriptions only", OD-08; the Channels page already says so). Nothing is deleted.
+- **The rule also requires an active account**, though sessions of other accounts are refused already: notification delivery (M5 slice 2) will use the rule with no session.
+- **Videos whose processing has not finished are visible**, with their state where the content would be (design brief T4); OD-08's "processed videos" is read as the videos the system processes, not only finished ones.
+- **The readable transcript is returned in paragraphs of five segments**, joined with WI-007's rule, so the words are exactly the stored full text's (tested); the stored `full_transcript` is unchanged. FR-10 asks for paragraphs; time gaps could make better breaks later.
+- **The newest summary is shown** when a video has several (another model or configuration).
+- **A failed video's reason is not shown**: the job's `last_error` is internal (it can hold paths). The page says that processing failed and that an administrator can see why.
+- **`library` is an import layer of its own above the features line** (`backend/pyproject.toml`), like `discovery` above `videos`: it reads channels, summaries, jobs and videos together. Search can join it on that line.
+- **The playback link is built on the server** (`videos/playback.py`), as the specification's search response does, so that M4 slice 2 adds the user's lead-in in one place.
+- The Feed's navigation item is current on `/videos` and every video page. The Videos page is titled "All videos", as the links to it say.
+- **Shared history is visible to a new follower** (C1): following a channel shows the videos already processed for it, whenever they were published. In a small deployment this tells a new follower that someone else follows, or followed, that channel. FR-02 allows reusing shared content; whether this inference is acceptable is for the owner to confirm (security review, low).
+- **A summary is shown as headings, paragraphs and lists**, read line by line from the model's plain text (`summary-text.ts`), never as HTML. The Feed shows its first part (the overview) without the heading.
+- **Content `lang` is `zh`, not `zh-Hans`**: the script is not stored (the ASR language code is `zh`), and the styles key on `:lang(zh)`. The rule's examples name `zh-Hans`; a stored script would allow it later.
+- **The third tab reads "Timestamped" on a phone** and "Timestamped transcript" (FR-10) on wider screens and to screen readers, so that three tabs fit 320 px.
+- **The tab panels stay mounted**, hidden while not chosen, so that each tab keeps its scroll place (T5). A transcript is fetched once a video has one, whichever tab is open, as before.
+- The Feed page's former reading sample is gone; the shell's reading-text browser test (WI-004 C4) now measures a real summary and transcript from the seed, and its skip-link test expects the Feed's first link, "All videos".
 
 ## Done checklist
 
-- [ ] Every criterion has a passing test, recorded in `docs/traceability.md` for `AC-` criteria
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] A second user cannot see what is not theirs
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] Pages were looked at: screenshots at phone and desktop widths, light and dark
-- [ ] No secret, credential or transcript text in logs, fixtures or commits
-- [ ] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done; findings handled
-- [ ] What was not verified is stated
+- [x] Every criterion has a passing test, recorded in `docs/traceability.md` for `AC-` criteria
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] A second user cannot see what is not theirs
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [x] Pages were looked at: screenshots at phone and desktop widths, light and dark
+- [x] No secret, credential or transcript text in logs, fixtures or commits
+- [x] Specification, ADRs, open decisions and code agree
+- [x] Independent review done; findings handled
+- [x] What was not verified is stated
 
 ## Evidence
 
+All run in this session after the last code change, on branch `wi-018-access-rule-library` (up to date with `m1-integration` at 6f91180).
+
+- `make check`: exit 0. "176 files already formatted", "All checks passed!", "Contracts: 1 kept, 0 broken.", "Success: no issues found in 176 source files", "1038 passed in 79.51s (0:01:19)", Vitest "Test Files 16 passed (16)", "Tests 150 passed (150)", "All matched files use Prettier code style!", API types regenerated and unchanged.
+- `make browser-test`: exit 0, "112 passed (15.3s)", "3 skipped" (the width-specific tests of `shell.spec.ts`, each skipped in the other project).
+- `make screenshots`: exit 0, "45 passed (10.6s)". Looked at: Feed list and empty (phone light), Video details summary (phone light, desktop dark), timestamps (phone dark), failed (desktop light), not found (phone light), Chinese (phone light).
+- Mutation checks (the rule changed by hand, tests run, change undone): rule removed from the lists, 7 failed; from the transcript, 2 failed; `enabled` dropped, 2 failed; the account condition dropped, 1 failed; the rule as an auto-correlated `EXISTS` (the first version), `test_c1_the_rule_holds_in_a_query_that_starts_from_transcript_segments` failed.
+- AC-18: `backend/tests/integration/test_library_access.py::test_ac18_*` and `frontend/e2e/library.spec.ts` "C7, AC-18"; recorded in `docs/traceability.md`.
+- Reviews:
+  - security-reviewer: no exploitable finding. Medium (latent): the rule failed open if a caller's query did not have the plain `videos` table in its FROM (segments, an alias). Fixed: the rule takes the video's channel column and uses a self-contained subquery; a test reads segments through an aliased `videos`. Low: shared history tells a new follower that someone else follows the channel; recorded as a decision for the owner. Missing tests added: pending and rejected accounts, 401 on every route for an inactive account, a made-up cursor at a hidden video's place, the filter by a paused channel.
+  - change-reviewer: ready after small fixes. Fixed: the Feed's date-only videos tested; the test recipe renamed `SeededVideo` (it shared a name with the service's `LibraryVideo`); the filter reads every page of subscriptions; a "no channels" empty state; the search-params stub moved to `frontend/src/shared/testing/`; the `zh` and tab-label choices recorded above. The rule's failure mode as for security.
+  - ux-reviewer: twelve findings, recorded as UX-023 to UX-034 in `docs/ux/findings.md`; eleven fixed (UX-023, severity 3, among them), UX-033 (no preview on All videos) left open for the owner.
+
+Not verified: the rule's query plans on a large database (no index on the sort expression yet); real model summaries against the summary reader (tested on the prompt's format and its likely variants); a real screen reader (axe and accessible names only); the worker's `find_input` path, so that `process_video` cannot succeed without a complete transcript, is not wired yet.
+
 ## Follow-ups
+
+- Search (M4 slices 3 to 6) and notification delivery (M5 slice 2) use `video_is_visible_to(user_id, <the video row's channel column>)` and the `two_user_library` fixture. A notifications module importing `channels.service` may need its import layer reviewed.
+- The lead-in and the user's time zone: M4 slice 2, in `videos/playback.py` and the date labels.
+- Marking feed items as seen (design brief, person 1): per-user read state.
+- A user-facing reason for a failed video, and a failed-summary state: M3 slice 7.
+- Per-segment language, and the script (`zh-Hans`/`zh-Hant`) for `lang`.
+- An expression index for the lists' sort time when feeds grow (M4 slice 6 or M6 slice 5).
+- Owner to confirm: the decisions above, especially shared history for new followers, and UX-033.
