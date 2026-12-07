@@ -79,7 +79,7 @@ See ADR-0003 (layout) and ADR-0004 (one migration). The frontend forwards `/api/
 - [x] No secret, credential or transcript text in logs, fixtures or commits (gitleaks over the whole history: no leaks)
 - [x] The migration builds from empty and downgrades back
 - [x] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done; findings handled
+- [x] Independent review done; findings handled
 - [x] What was not verified is stated
 
 ## Evidence
@@ -97,6 +97,22 @@ All on 2026-12-07, on macOS (Apple Silicon) with Rancher Desktop's Docker engine
 - C13: 33 of 33 criteria listed; with a scratch test naming AC-14, 32, and AC-14 gone.
 - C14 (local): uv, Python, Node and pnpm versions match; `pre-commit run --all-files` passes; gitleaks over the whole history "no leaks found"; `make check` and `make stack-test` as above.
 
+### Independent review
+
+Two reviewers, fresh context: `change-reviewer` ("ready after small fixes") and `security-reviewer` (three findings, none critical). Every finding was checked against the code; all were real or reasonable hardening and were fixed:
+
+- **The /api forwarder could leave the API's host** (both reviewers). `new URL(path, api)` read `/api//169.254.169.254/…`, `/api/\\host/…` and a tab-split path as another host; Next.js blocked the plain forms only as a side effect of its routing. Now only the path and query are set on a copy of the API address (`apiAddressFor` in `frontend/src/proxy.ts`), with tests in `frontend/src/proxy.test.ts`. The old code was run against the same paths and went to `169.254.169.254` and `evil.example`.
+- **A password containing `@` or `:` could appear in the start-up error** (security). SQLAlchemy's `ValueError` on the "port" is now caught too; two cases added to `test_settings.py`.
+- **FastAPI's `/docs`, `/redoc` and `/openapi.json` were reachable through `/api`** (security): CDN scripts on the app's origin and a public list of routes. Turned off; `backend/tests/unit/test_app.py`.
+- **The timeout test could pass without the timeout** (change). It now uses a local socket that accepts and never answers, and asserts the time is at least the timeout.
+- **Settings docstrings claimed `.env.example` listed every setting** (change). Both addresses are now in `.env.example`, documented as set by compose.
+- **Pieces nothing used** (change): pytest-asyncio and its settings, Alembic's post-write hook, `.gitignore` entries for absent tools, the `next start` script. Removed. `Base` stays: `migrations/env.py` uses its metadata.
+- **The stack test compared Docker timestamps as text** (change): replaced by a check that `api` depends on `migrate` completing successfully. It now also prints the end of the log when install or start-up fails.
+- **`make db-reset` named the volume by hand** (change): now `docker compose down --volumes`, which follows the project name.
+- **Two names for the frontend** (`n2watch-web`, "Web application"), and an unexplained test switch in `migrations/env.py` (change): fixed.
+
+After the fixes: `make check` passed (Ruff, import-linter, mypy "no issues found in 15 source files", pytest 14 passed, ESLint, `tsc`, Vitest 11 passed) and `make stack-test` passed.
+
 ## Not verified
 
 - CI on GitHub (C14): needs a push.
@@ -109,3 +125,5 @@ All on 2026-12-07, on macOS (Apple Silicon) with Rancher Desktop's Docker engine
 - TLS and access from beyond this machine: no roadmap slice yet.
 - httpx2 replaces httpx in the tests; choose the backend's outgoing HTTP client when the first outgoing call is written (spec §18.1 lists httpx).
 - Remove the ESLint peer exceptions in `frontend/pnpm-workspace.yaml` when the bundled plugins declare ESLint 10.
+- Private service networks (spec §17.1): every service shares Compose's default network, so the frontend can reach PostgreSQL and, later, Redis and Ollama. Split the networks when Redis arrives (M2 slice 1).
+- The API sees the frontend container as every request's client address. The accounts slice (M1 slice 5) must take the client address from a trusted forwarded header before it rate-limits logins.
