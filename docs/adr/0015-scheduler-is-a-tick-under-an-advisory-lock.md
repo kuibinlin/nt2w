@@ -21,7 +21,7 @@ FR-05 asks for per-user check times or intervals in the user's time zone, persis
 
 ## Decision
 
-The scheduler is `python -m n2watch.scheduler_main`, one compose service from the backend image. Every `N2WATCH_SCHEDULER_TICK_SECONDS` (default 60) it runs one tick: a single transaction that takes the transaction-scoped advisory lock, claims due schedules, advances each past now, and writes the sync requests, runs, discovery jobs and outbox events for them, or, if another scheduler holds the lock, does nothing. Schedules are rows in `schedules`: daily check times in the user's time zone, or an interval in minutes, with `next_run_at`. Missed checks coalesce into one, which covers the gap from each subscription's watermark.
+The scheduler is `python -m n2watch.scheduler_main`, one compose service from the backend image. Every `N2WATCH_SCHEDULER_TICK_SECONDS` (default 60) it runs one tick: a single transaction that takes the transaction-scoped advisory lock, claims due schedules, advances each past now, and writes the sync requests, runs, discovery jobs and outbox events for them, or, if another scheduler holds the lock, does nothing. Schedules are rows in `schedules`: daily check times in the user's time zone, or an interval in minutes, with `next_run_at`. Missed checks coalesce into one, which covers the gap from each subscription's watermark. Runs of different users on one channel share a discovery job when their windows are the same (every check on time has the same three-date lookback); a catch-up has a job of its own, so that its long walk cannot fail anyone else's check. A subscription whose first sync failed has its first sync started again at its user's next check.
 
 ## Consequences
 
@@ -29,7 +29,7 @@ The scheduler is `python -m n2watch.scheduler_main`, one compose service from th
 - Two schedulers can run without harm (a second one idles), so a restart or an accidental replica never doubles runs; there is no leader to elect or fail over.
 - A crash mid-tick rolls back everything it wrote; the next tick, a minute later, does it again.
 - A tick is a short transaction: no YouTube is asked in it; discovery runs in the worker.
-- DST: a daily time a clock change skips runs when the clock passes it; one it repeats runs once, at its first occurrence (unit-tested).
+- DST: a daily time a clock change skips is read with the offset before the change, so London's skipped 01:30 runs at 02:30 BST; a time the change repeats runs once, at its first occurrence (unit-tested).
 - Cron expressions, if ever wanted, would be a new kind of schedule row and a next-time function; nothing else changes.
 
 ## How we will know it was wrong
