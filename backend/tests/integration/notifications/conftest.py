@@ -136,7 +136,7 @@ class Library:
 
 async def add_user(sessions: Sessions, username: str) -> uuid.UUID:
     async with sessions.begin() as session:
-        user_id = await session.scalar(
+        user_id: uuid.UUID | None = await session.scalar(
             insert(User)
             .values(
                 username=username,
@@ -159,7 +159,7 @@ async def follow(
 ) -> uuid.UUID:
     """A subscription; with a window, its first sync run is on record as discovery leaves it."""
     async with sessions.begin() as session:
-        subscription_id = await session.scalar(
+        subscription_id: uuid.UUID | None = await session.scalar(
             insert(Subscription)
             .values(user_id=user_id, channel_id=channel_id)
             .returning(Subscription.id)
