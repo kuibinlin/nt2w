@@ -50,7 +50,10 @@ clean_up() {
 trap clean_up EXIT
 
 echo "Starting a stack of its own"
-if ! docker compose up --build --detach --wait >/dev/null 2>&1; then
+# Only the frontend and the API, with what they depend on. No worker, dispatcher
+# or scheduler: following a channel queues its first sync, and a worker would
+# then ask YouTube about made-up channels. Nothing here may reach YouTube.
+if ! docker compose up --build --detach --wait frontend api >/dev/null 2>&1; then
   docker compose logs --tail 40 >&2
   echo "browser-test FAILED: the stack did not start" >&2
   exit 1
