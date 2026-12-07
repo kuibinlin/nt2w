@@ -1,4 +1,4 @@
-"""Fixtures for the queue tests: a migrated database, its sessions, and a Redis stream of their own."""
+"""Fixtures for the queue tests: a migrated database, its sessions, and Redis streams of their own."""
 
 import uuid
 from collections.abc import AsyncIterator
@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.core.database import create_database_engine
 from n2watch.core.settings import JobSettings
+from n2watch.jobs.broker import job_stream
+from n2watch.jobs.tables import JobStage
 
 
 def job_settings_for(database_url: str, redis_url: str) -> JobSettings:
@@ -38,9 +40,15 @@ async def sessions(job_settings: JobSettings) -> AsyncIterator[async_sessionmake
 
 
 @pytest.fixture
-def stream() -> str:
-    """A stream name no other test uses, so that tests share one Redis safely."""
+def stream_prefix() -> str:
+    """A prefix for stream names no other test uses, so that tests share one Redis safely."""
     return f"test-jobs-{uuid.uuid4().hex}"
+
+
+@pytest.fixture
+def stream(stream_prefix: str) -> str:
+    """The stream the dispatcher sends this test's no-op jobs to."""
+    return job_stream(JobStage.NOOP, stream_prefix)
 
 
 @pytest.fixture

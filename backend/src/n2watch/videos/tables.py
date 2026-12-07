@@ -2,8 +2,9 @@
 
 A video's transcript is its ordered segments plus, on the video's row, the
 readable full text derived from them, its language, the truncated flag and the
-models that made it. Only the columns transcript storage needs are here yet;
-discovery (M2 slice 3) adds the rest of section 10's `videos` columns beside them.
+models that made it. Only the columns transcript storage and the summary need
+are here yet; discovery (M2 slice 3) adds the rest of section 10's `videos`
+columns beside them.
 """
 
 import uuid
@@ -44,6 +45,7 @@ class Video(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     youtube_video_id: Mapped[str] = mapped_column(unique=True)
+    title: Mapped[str | None]  # as YouTube gives it; untrusted text
     # The language heard over the most audio, as `en` or `zh`; None if unknown or not supported.
     language: Mapped[str | None]
     # Derived from the segments when they are stored; never edited on its own (FR-10).

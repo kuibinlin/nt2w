@@ -1,8 +1,11 @@
-"""The Redis stream that carries job messages, through Taskiq's RedisStreamBroker (OD-05, ADR-0005).
+"""The Redis streams that carry job messages, through Taskiq's RedisStreamBroker (OD-05, ADR-0005).
 
 A message is a job's ID and nothing else. Redis only wakes a worker; the job's
 row in PostgreSQL decides whether it runs. So Redis may lose, repeat or
 redeliver a message: the job is delayed, never run twice at once and never lost.
+
+Each job stage has a stream of its own (spec §18.3, ADR-0013), so that a
+worker reads only the jobs it can run, and a slow stage never holds up another.
 """
 
 import uuid
@@ -13,7 +16,7 @@ from taskiq_redis import RedisStreamBroker
 
 from n2watch.core.settings import JobSettings
 
-JOB_STREAM = "n2watch:jobs"
+JOB_STREAM_PREFIX = "n2watch:jobs"
 CONSUMER_GROUP = "n2watch-workers"
 RUN_JOB_TASK = "n2watch.run_job"
 
@@ -22,8 +25,13 @@ RUN_JOB_TASK = "n2watch.run_job"
 REDIS_TIMEOUT_SECONDS = 5
 
 
-def create_broker(settings: JobSettings, stream: str = JOB_STREAM) -> RedisStreamBroker:
-    """A broker for publishing to, and reading from, the job stream (tests give each their own)."""
+def job_stream(stage: str, prefix: str = JOB_STREAM_PREFIX) -> str:
+    """The stream that carries the messages of one stage's jobs (tests give each their own prefix)."""
+    return f"{prefix}:{stage}"
+
+
+def create_broker(settings: JobSettings, stream: str) -> RedisStreamBroker:
+    """A broker that reads from `stream`, and publishes to whichever stream `publish_job` is given."""
     return RedisStreamBroker(
         url=settings.redis_url.get_secret_value(),
         queue_name=stream,
@@ -45,7 +53,10 @@ def create_broker(settings: JobSettings, stream: str = JOB_STREAM) -> RedisStrea
     )
 
 
-async def publish_job(broker: AsyncBroker, job_id: uuid.UUID) -> None:
-    """Add a message for the job to the stream. Raises SendTaskError if Redis does not take it."""
-    kicker: AsyncKicker[[str], None] = AsyncKicker(RUN_JOB_TASK, broker, labels={})
+async def publish_job(broker: AsyncBroker, job_id: uuid.UUID, stream: str) -> None:
+    """Add a message for the job to `stream`. Raises SendTaskError if Redis does not take it."""
+    # RedisStreamBroker adds a message to the stream its `queue_name` label names.
+    kicker: AsyncKicker[[str], None] = AsyncKicker(
+        RUN_JOB_TASK, broker, labels={"queue_name": stream}
+    )
     await kicker.kiq(str(job_id))

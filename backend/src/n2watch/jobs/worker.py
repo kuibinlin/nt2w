@@ -1,9 +1,11 @@
 """The worker: receives job messages from Redis through Taskiq and runs each job under a lease.
 
-Run as `python -m n2watch.jobs.worker` (compose service `worker`). For each
-message it claims the job in PostgreSQL, does the work while a heartbeat keeps
-the lease, and commits the outcome, with the work's result, only while the
-lease is still its own. Taskiq acknowledges the message after that commit, so
+A worker process runs the stages it is given (`serve_stages`); the pipeline
+says which work each stage does and which process runs it
+(`n2watch.pipeline.workers`). Each stage has its own stream and its own limit
+on the jobs it runs at once. For each message the worker claims the job in
+PostgreSQL, does the work while a heartbeat keeps the lease, and commits the
+outcome, with the work's result, only while the lease is still its own. Taskiq acknowledges the message after that commit, so
 a worker that dies before it leaves the message pending. A message for a job
 that is finished, running elsewhere or not yet due is acknowledged and
 dropped: the job's row, not the message, says when it must run again, and the
@@ -16,8 +18,9 @@ would take longer than Docker waits.
 
 import asyncio
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager, suppress
+from dataclasses import dataclass
 from typing import Any
 
 import structlog
@@ -30,18 +33,18 @@ from taskiq.acks import AcknowledgeType
 from taskiq.receiver import Receiver
 from taskiq_redis import RedisStreamBroker
 
-from n2watch.core.database import create_database_engine
-from n2watch.core.logging import configure_logging
-from n2watch.core.settings import JobSettings, load_job_settings
-from n2watch.jobs.broker import RUN_JOB_TASK, create_broker
-from n2watch.jobs.lifecycle import ALIVE_EVERY_SECONDS, mark_alive, stop_on_signals
+from n2watch.core.settings import JobSettings
+from n2watch.jobs.broker import JOB_STREAM_PREFIX, RUN_JOB_TASK, create_broker, job_stream
+from n2watch.jobs.lifecycle import ALIVE_EVERY_SECONDS, mark_alive
 from n2watch.jobs.service import (
+    JobPostponed,
     Lease,
     LeaseLost,
     claim_job,
     complete_job,
     extend_lease,
     fail_job,
+    postpone_job,
     release_job,
     resend_job,
 )
@@ -62,8 +65,8 @@ stops it at its next await. A thread is not stopped by that: it runs on, and
 fencing keeps its writes out. Work that blocks for long sets a stop flag of its
 own when it is cancelled and checks it as it goes (the transcription stage does)."""
 
-# Jobs one worker process runs at the same time. A no-op job needs no tuning;
-# the pipeline stages get a setting each (spec §17.3).
+# Jobs of one stage a worker process runs at the same time, unless the stage
+# has a setting of its own (spec §17.3): the pipeline stages that use a model do.
 MAX_CONCURRENT_JOBS = 10
 
 # Wait before reconnecting after Redis went away, so a long outage is not a busy loop.
@@ -79,6 +82,15 @@ logger = structlog.stdlib.get_logger(__name__)
 async def do_nothing(lease: Lease) -> SaveResult | None:
     """The work of a no-op job (WI-008): none. The job is still claimed, leased and completed."""
     return None
+
+
+@dataclass(frozen=True)
+class StageWorker:
+    """One stage a worker process runs: its work, and how many of its jobs may run at once."""
+
+    stage: str
+    work: Work
+    concurrent_jobs: int = MAX_CONCURRENT_JOBS
 
 
 class WorkerJobs:
@@ -165,6 +177,9 @@ async def run_job(
         return
 
     error = working.exception()
+    if isinstance(error, JobPostponed):
+        await _postpone(sessions, settings, lease, error, log)
+        return
     if error is not None:
         await _fail(sessions, settings, lease, error, log)
         return
@@ -207,6 +222,23 @@ async def _fail(
     log.warning("job attempt failed", error_type=type(error).__name__, exc_info=error)
 
 
+async def _postpone(
+    sessions: async_sessionmaker[AsyncSession],
+    settings: JobSettings,
+    lease: Lease,
+    reason: JobPostponed,
+    log: structlog.stdlib.BoundLogger,
+) -> None:
+    """Make the job wait without using up the attempt (`postpone_job`)."""
+    try:
+        async with sessions.begin() as session:
+            await postpone_job(session, lease, reason, settings)
+    except LeaseLost:
+        log.warning("job lost to another worker before its outcome was saved; outcome discarded")
+        return
+    log.info("job postponed", reason=str(reason))
+
+
 async def _give_back(
     sessions: async_sessionmaker[AsyncSession], lease: Lease, log: structlog.stdlib.BoundLogger
 ) -> None:
@@ -246,12 +278,13 @@ def register_job_task(
     settings: JobSettings,
     work: Work = do_nothing,
     stop: asyncio.Event | None = None,
+    concurrent_jobs: int = MAX_CONCURRENT_JOBS,
 ) -> WorkerJobs:
     """Give the broker the task that every job message names (tests pass work of their own).
 
-    Returns the process's running jobs, for shutdown to wait on.
+    Returns the running jobs, for shutdown to wait on.
     """
-    jobs = WorkerJobs(MAX_CONCURRENT_JOBS)
+    jobs = WorkerJobs(concurrent_jobs)
 
     async def run_job_message(job_id: str) -> None:
         async with jobs.slot():
@@ -267,14 +300,45 @@ async def work_until_stopped(
     settings: JobSettings,
     work: Work,
     stop: asyncio.Event,
+    concurrent_jobs: int = MAX_CONCURRENT_JOBS,
 ) -> None:
     """Run jobs until `stop` is set, then wait while the jobs still running give themselves back."""
-    jobs = register_job_task(broker, sessions, settings, work, stop)
-    await receive_jobs(broker, stop)
+    jobs = register_job_task(broker, sessions, settings, work, stop, concurrent_jobs)
+    await receive_jobs(broker, stop, concurrent_jobs)
     await jobs.wait_until_idle(SHUTDOWN_WAIT_SECONDS)
 
 
-async def receive_jobs(broker: AsyncBroker, stop: asyncio.Event) -> None:
+async def serve_stages(
+    settings: JobSettings,
+    sessions: async_sessionmaker[AsyncSession],
+    stages: Sequence[StageWorker],
+    stop: asyncio.Event,
+    stream_prefix: str = JOB_STREAM_PREFIX,
+) -> None:
+    """Run each stage's jobs from its own stream until `stop` is set, and report the process alive.
+
+    One broker and receiver per stage, so that a stage waiting for a free slot
+    (one transcription at a time) never holds messages another stage could run.
+    """
+    brokers = [create_broker(settings, job_stream(stage.stage, stream_prefix)) for stage in stages]
+    try:
+        await asyncio.gather(
+            *(
+                work_until_stopped(
+                    broker, sessions, settings, stage.work, stop, stage.concurrent_jobs
+                )
+                for broker, stage in zip(brokers, stages, strict=True)
+            ),
+            _report_alive(brokers[0], stop),
+        )
+    finally:
+        for broker in brokers:
+            await broker.shutdown()
+
+
+async def receive_jobs(
+    broker: AsyncBroker, stop: asyncio.Event, concurrent_jobs: int = MAX_CONCURRENT_JOBS
+) -> None:
     """Run jobs from the stream until `stop` is set.
 
     When Redis goes away, or comes back without its data and so without the
@@ -286,7 +350,7 @@ async def receive_jobs(broker: AsyncBroker, stop: asyncio.Event) -> None:
     while not stop.is_set():
         receiver = Receiver(
             broker,
-            max_async_tasks=MAX_CONCURRENT_JOBS,
+            max_async_tasks=concurrent_jobs,
             # Acknowledge once the task has returned, that is after run_job
             # committed the outcome (there is no result backend to wait for).
             ack_type=AcknowledgeType.WHEN_SAVED,
@@ -311,30 +375,3 @@ async def _report_alive(broker: RedisStreamBroker, stop: asyncio.Event) -> None:
             pass  # not alive: the file grows old and the health check says so
         with suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), ALIVE_EVERY_SECONDS)
-
-
-async def _serve(settings: JobSettings) -> None:
-    engine = create_database_engine(settings)
-    sessions = async_sessionmaker(engine, expire_on_commit=False)
-    broker = create_broker(settings)
-    stop = stop_on_signals()
-    logger.info("worker started")
-    try:
-        await asyncio.gather(
-            work_until_stopped(broker, sessions, settings, do_nothing, stop),
-            _report_alive(broker, stop),
-        )
-    finally:
-        await broker.shutdown()
-        await engine.dispose()
-        logger.info("worker stopped")
-
-
-def main() -> None:
-    settings = load_job_settings()
-    configure_logging(settings)
-    asyncio.run(_serve(settings))
-
-
-if __name__ == "__main__":
-    main()

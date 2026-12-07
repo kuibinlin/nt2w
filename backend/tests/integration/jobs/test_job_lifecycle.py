@@ -1,4 +1,4 @@
-"""WI-008 C1, C2, C3 and C5, and WI-014's release and permanent failure: a job's life in PostgreSQL, from enqueue to its outcome.
+"""WI-008 C1, C2, C3 and C5, WI-014's release and permanent failure, WI-017's postponement: a job's life in PostgreSQL.
 
 These tests call the service functions directly, with real PostgreSQL; the
 tests in test_queue_gate.py run the same rules through Redis and Taskiq.
@@ -6,13 +6,15 @@ tests in test_queue_gate.py run the same rules through Redis and Taskiq.
 
 import asyncio
 import uuid
+from datetime import timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.core.settings import JobSettings
 from n2watch.jobs.service import (
+    JobPostponed,
     Lease,
     LeaseLost,
     PermanentJobError,
@@ -21,6 +23,7 @@ from n2watch.jobs.service import (
     enqueue_job,
     extend_lease,
     fail_job,
+    postpone_job,
     rearm_unanswered_events,
     reclaim_expired_leases,
     release_job,
@@ -348,6 +351,89 @@ async def test_wi014_c5_a_stale_worker_cannot_release_the_job(
     with pytest.raises(LeaseLost):
         async with sessions.begin() as session:
             await release_job(session, stale)
+
+    job = await load_job(sessions, job_id)
+    assert (job.status, job.attempts) == (JobStatus.RUNNING, 2)
+
+
+async def test_wi017_a_job_names_its_video_and_its_lease_carries_it(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    video_id = uuid.uuid4()
+    async with sessions.begin() as session:
+        job_id = await enqueue_job(
+            session, JobStage.SUMMARISE_VIDEO, f"summarise_video:{video_id}", video_id=video_id
+        )
+    assert job_id is not None
+
+    lease = await _claim_or_fail(sessions, job_id, job_settings)
+
+    assert lease.video_id == video_id
+    assert (await load_job(sessions, job_id)).video_id == video_id
+
+
+async def test_wi017_c4_a_postponed_job_waits_without_using_an_attempt(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    settings = job_settings.model_copy(update={"job_postpone_minutes": 60})
+    job_id = await enqueue_noop_job(sessions)
+    lease = await _claim_or_fail(sessions, job_id, settings)
+
+    async with sessions.begin() as session:
+        await postpone_job(session, lease, JobPostponed("the stream is live"), settings)
+        database_now = await session.scalar(select(func.now()))
+
+    job = await load_job(sessions, job_id)
+    event = await load_outbox_event(sessions, job_id)
+    assert (job.status, job.attempts, job.lease_expires_at) == (JobStatus.RETRY_WAIT, 0, None)
+    assert job.last_error == "JobPostponed: the stream is live"
+    assert database_now is not None
+    # Between half the configured wait and all of it, with its message due then.
+    waited_minutes = (job.available_at - database_now).total_seconds() / 60
+    assert 30 <= waited_minutes <= 60
+    assert (event.available_at, event.published_at) == (job.available_at, None)
+    assert await _claim(sessions, job_id, settings) is None  # not before it is due
+
+    await make_due(sessions, job_id)
+    next_lease = await _claim_or_fail(sessions, job_id, settings)
+    assert next_lease.attempt == 1
+
+
+async def test_wi017_c4_a_job_postponed_for_longer_than_the_limit_fails_for_good(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    settings = job_settings.model_copy(update={"job_postpone_max_hours": 24})
+    job_id = await enqueue_noop_job(sessions)
+    async with sessions.begin() as session:
+        await session.execute(
+            update(ProcessingJob)
+            .where(ProcessingJob.id == job_id)
+            .values(created_at=func.now() - timedelta(hours=25))
+        )
+    lease = await _claim_or_fail(sessions, job_id, settings)
+
+    async with sessions.begin() as session:
+        await postpone_job(session, lease, JobPostponed("the stream is live"), settings)
+
+    job = await load_job(sessions, job_id)
+    assert (job.status, job.attempts) == (JobStatus.FAILED, 1)
+    assert job.last_error == ("postponed for more than 24 hours; JobPostponed: the stream is live")
+    assert job.finished_at is not None
+
+
+async def test_wi017_c4_a_stale_worker_cannot_postpone_the_job(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    job_id = await enqueue_noop_job(sessions)
+    stale = await _claim_or_fail(sessions, job_id, job_settings)
+    await age_lease(sessions, job_id)
+    await _reclaim(sessions, job_settings)
+    await make_due(sessions, job_id)
+    await _claim_or_fail(sessions, job_id, job_settings)
+
+    with pytest.raises(LeaseLost):
+        async with sessions.begin() as session:
+            await postpone_job(session, stale, JobPostponed("the stream is live"), job_settings)
 
     job = await load_job(sessions, job_id)
     assert (job.status, job.attempts) == (JobStatus.RUNNING, 2)

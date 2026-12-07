@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.core.settings import JobSettings
 from n2watch.jobs.broker import RUN_JOB_TASK, create_broker
-from n2watch.jobs.service import Lease, claim_job, reclaim_expired_leases
+from n2watch.jobs.service import JobPostponed, Lease, claim_job, reclaim_expired_leases
 from n2watch.jobs.tables import JobStatus, ProcessingJob
 from n2watch.jobs.worker import SaveResult, register_job_task, run_job
 from tests.integration.jobs.harness import (
@@ -98,7 +98,7 @@ async def test_c4_the_heartbeat_extends_the_lease_while_the_work_runs(
 
 
 async def test_c5_a_job_whose_work_always_fails_ends_failed_after_the_last_attempt(
-    sessions: Sessions, job_settings: JobSettings, stream: str
+    sessions: Sessions, job_settings: JobSettings, stream: str, stream_prefix: str
 ) -> None:
     attempts_seen: list[int] = []
 
@@ -109,7 +109,7 @@ async def test_c5_a_job_whose_work_always_fails_ends_failed_after_the_last_attem
     job_id = await enqueue_noop_job(sessions)
     async with running_worker(job_settings, sessions, stream, always_fails):
         job = await wait_for_status(
-            sessions, job_id, JobStatus.FAILED, dispatch=(job_settings, stream)
+            sessions, job_id, JobStatus.FAILED, dispatch=(job_settings, stream_prefix)
         )
 
     assert attempts_seen == [1, 2, 3]
@@ -250,3 +250,18 @@ async def test_wi014_c4_a_job_from_the_stream_holds_a_slot_of_the_process_until_
     await jobs.wait_until_idle(timeout_seconds=10)
     assert running.done()
     await broker.shutdown()
+
+
+async def test_wi017_c4_work_that_postpones_its_job_uses_no_attempt(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    job_id = await enqueue_noop_job(sessions)
+
+    async def not_yet(lease: Lease) -> SaveResult | None:
+        raise JobPostponed("the stream is live")
+
+    await run_job(sessions, job_settings, job_id, not_yet)
+
+    job = await load_job(sessions, job_id)
+    assert (job.status, job.attempts) == (JobStatus.RETRY_WAIT, 0)
+    assert job.last_error == "JobPostponed: the stream is live"

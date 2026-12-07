@@ -14,7 +14,9 @@ class JobStage(StrEnum):
     NOOP = "noop"
     """Does nothing: proves the queue (WI-008)."""
     PROCESS_VIDEO = "process_video"
-    """Downloads a video's audio and transcribes it (WI-014; OD-35: one job does both)."""
+    """Downloads a video's audio and transcribes it (WI-014; OD-35: one job does both); its `video_id` says which."""
+    SUMMARISE_VIDEO = "summarise_video"
+    """Writes the summary of a video's completed transcript; queued by `process_video` (WI-017)."""
 
 
 class JobStatus(StrEnum):
@@ -45,6 +47,12 @@ class ProcessingJob(Base):
     job_key: Mapped[str] = mapped_column(Text)
     """What the job is for; only one job per key may be active (queued, running or waiting)."""
     stage: Mapped[str] = mapped_column(Text)
+    video_id: Mapped[uuid.UUID | None]
+    """The video a pipeline stage works on; empty for jobs that are not about one video.
+
+    No foreign key: the jobs package stands on its own, and the dispatcher
+    loads no other feature's tables.
+    """
     status: Mapped[str] = mapped_column(Text, default=JobStatus.QUEUED)
     attempts: Mapped[int] = mapped_column(default=0)
     """Claims so far; a lease that expired counts as one."""

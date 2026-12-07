@@ -151,6 +151,20 @@ class JobSettings(Settings):
     job_redelivery_seconds: int = Field(default=900, ge=60, le=86400)
     """How long a job's message may go unanswered before it is sent again."""
 
+    # Postponement (ADR-0013): a job that cannot run yet, such as a live stream, waits.
+    job_postpone_minutes: int = Field(default=60, ge=1, le=24 * 60)
+    """How long a postponed job waits before it is tried again (between half of it and all of it)."""
+
+    job_postpone_max_hours: int = Field(default=7 * 24, ge=1, le=90 * 24)
+    """A job still postponed this long after it was queued fails for good instead."""
+
+    # How many jobs of a stage one worker process runs at once (spec §17.3, ADR-0013).
+    transcription_concurrent_jobs: int = Field(default=1, ge=1, le=4)
+    """process_video jobs per transcription worker; the models serve one at a time (ADR-0008)."""
+
+    summary_concurrent_jobs: int = Field(default=1, ge=1, le=16)
+    """summarise_video jobs per worker; keep within what the summary model's server runs in parallel."""
+
     # The download stage (spec sections 17.3 and 19.8).
     download_folder: Path = Path(tempfile.gettempdir()) / "n2watch-jobs"
     """Each job's working folder is made here and removed when the job ends."""

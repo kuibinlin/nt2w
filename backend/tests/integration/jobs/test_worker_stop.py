@@ -29,12 +29,12 @@ EXIT_TIMEOUT_SECONDS = 20
 
 
 async def test_ac31_sigterm_during_a_job_returns_it_to_the_queue_and_another_worker_completes_it(
-    sessions: Sessions, job_settings: JobSettings, stream: str, tmp_path: Path
+    sessions: Sessions, job_settings: JobSettings, stream: str, stream_prefix: str, tmp_path: Path
 ) -> None:
     job_id = await enqueue_noop_job(sessions)
-    broker = create_broker(job_settings, stream)
+    broker = create_broker(job_settings, stream_prefix)
     try:
-        await dispatch_once(sessions, broker, job_settings)
+        await dispatch_once(sessions, broker, job_settings, stream_prefix)
     finally:
         await broker.shutdown()
 
@@ -65,6 +65,6 @@ async def test_ac31_sigterm_during_a_job_returns_it_to_the_queue_and_another_wor
 
     async with running_worker(job_settings, sessions, stream):
         done = await wait_for_status(
-            sessions, job_id, JobStatus.SUCCEEDED, dispatch=(job_settings, stream)
+            sessions, job_id, JobStatus.SUCCEEDED, dispatch=(job_settings, stream_prefix)
         )
     assert (done.attempts, done.fencing_token) == (1, 2)

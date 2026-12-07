@@ -55,14 +55,17 @@ async def wait_for_status(
     *,
     dispatch: tuple[JobSettings, str] | None = None,
 ) -> ProcessingJob:
-    """Wait until the job has `status`, running a dispatcher pass on each try when asked."""
+    """Wait until the job has `status`, running a dispatcher pass on each try when asked.
+
+    `dispatch` is the settings and the stream prefix the dispatcher publishes under.
+    """
 
     async def has_status() -> bool:
         if dispatch is not None:
-            settings, stream = dispatch
-            broker = create_broker(settings, stream)
+            settings, stream_prefix = dispatch
+            broker = create_broker(settings, stream_prefix)
             try:
-                await dispatch_once(sessions, broker, settings)
+                await dispatch_once(sessions, broker, settings, stream_prefix)
             finally:
                 await broker.shutdown()
         return (await load_job(sessions, job_id)).status == status

@@ -10,9 +10,11 @@ A worker's writes are fenced: they take effect only while its lease's fencing
 token is still the job's latest. A worker that lost its job, because its lease
 expired and the job was reclaimed, raises `LeaseLost` instead of writing.
 
-A job ends in one of three ways: it succeeds, it fails (retried after a delay
-until its attempts run out, or at once for good when the failure would recur),
-or its worker gives it back unfinished because it is stopping.
+A job ends an attempt in one of four ways: it succeeds; it fails (retried
+after a delay until its attempts run out, or at once for good when the failure
+would recur); it is postponed, because what it needs is not there yet, without
+using up the attempt; or its worker gives it back unfinished because it is
+stopping.
 """
 
 import random
@@ -51,6 +53,7 @@ class Lease:
     job_id: uuid.UUID
     fencing_token: int
     attempt: int
+    video_id: uuid.UUID | None  # the video the job is for, if it is about one
 
 
 class LeaseLost(Exception):
@@ -69,7 +72,21 @@ class PermanentJobError(Exception):
     """
 
 
-async def enqueue_job(session: AsyncSession, stage: JobStage, job_key: str) -> uuid.UUID | None:
+class JobPostponed(Exception):
+    """Raised by work that cannot be done yet, for a reason outside the job that will last a while.
+
+    For example a live stream whose recording is not available yet, or a
+    summary model the server does not have (ADR-0013). Retrying after the
+    usual short delays would use up the attempts in minutes, so the job waits
+    `N2WATCH_JOB_POSTPONE_MINUTES` instead, without using the attempt; once the
+    job is older than `N2WATCH_JOB_POSTPONE_MAX_HOURS` it fails for good, so
+    nothing waits forever (FR-08). The message says why, for administrators.
+    """
+
+
+async def enqueue_job(
+    session: AsyncSession, stage: JobStage, job_key: str, *, video_id: uuid.UUID | None = None
+) -> uuid.UUID | None:
     """Add a job and its outbox event to the caller's transaction.
 
     Returns the new job's ID, or None when the key already has an active job,
@@ -77,7 +94,13 @@ async def enqueue_job(session: AsyncSession, stage: JobStage, job_key: str) -> u
     """
     job_id: uuid.UUID | None = await session.scalar(
         insert(ProcessingJob)
-        .values(id=uuid.uuid4(), job_key=job_key, stage=stage, status=JobStatus.QUEUED)
+        .values(
+            id=uuid.uuid4(),
+            job_key=job_key,
+            stage=stage,
+            status=JobStatus.QUEUED,
+            video_id=video_id,
+        )
         .on_conflict_do_nothing(index_elements=["job_key"], index_where=ACTIVE_JOB_CONDITION)
         .returning(ProcessingJob.id)
     )
@@ -111,12 +134,17 @@ async def claim_job(
             heartbeat_at=func.now(),
             lease_expires_at=_seconds_from_now(settings.job_lease_seconds),
         )
-        .returning(ProcessingJob.fencing_token, ProcessingJob.attempts)
+        .returning(ProcessingJob.fencing_token, ProcessingJob.attempts, ProcessingJob.video_id)
     )
     row = claimed.one_or_none()
     if row is None:
         return None
-    return Lease(job_id=job_id, fencing_token=row.fencing_token, attempt=row.attempts)
+    return Lease(
+        job_id=job_id,
+        fencing_token=row.fencing_token,
+        attempt=row.attempts,
+        video_id=row.video_id,
+    )
 
 
 async def extend_lease(session: AsyncSession, lease: Lease, settings: JobSettings) -> bool:
@@ -159,6 +187,44 @@ async def fail_job(
     await _end_failed_attempt(
         session, job, description, settings, permanent=isinstance(error, PermanentJobError)
     )
+
+
+async def postpone_job(
+    session: AsyncSession, lease: Lease, reason: JobPostponed, settings: JobSettings
+) -> None:
+    """Make the job wait without using up this attempt, or fail it for good once it has waited too long.
+
+    The wait has jitter, as retries do, so that jobs postponed together (a bot
+    check on every download, say) do not all come back together.
+
+    Raises:
+        LeaseLost: the job is no longer this lease's; the transaction must not commit.
+    """
+    job = await _lock_held_job(session, lease)
+    description = f"{type(reason).__name__}: {reason}"[:LAST_ERROR_MAX_LENGTH]
+    waited_too_long = await session.scalar(
+        select(
+            ProcessingJob.created_at < _seconds_from_now(-settings.job_postpone_max_hours * 3600)
+        ).where(ProcessingJob.id == job.id)
+    )
+    if waited_too_long:
+        await _end_failed_attempt(
+            session,
+            job,
+            f"postponed for more than {settings.job_postpone_max_hours} hours; {description}",
+            settings,
+            permanent=True,
+        )
+        return
+
+    wait_seconds = settings.job_postpone_minutes * 60 * (1 + random.random()) / 2
+    retry_at = _seconds_from_now(wait_seconds)
+    job.status = JobStatus.RETRY_WAIT
+    job.attempts -= 1
+    job.available_at = retry_at
+    job.lease_expires_at = None
+    job.last_error = description
+    await _rearm_event(session, job.id, available_at=retry_at)
 
 
 async def release_job(session: AsyncSession, lease: Lease) -> None:

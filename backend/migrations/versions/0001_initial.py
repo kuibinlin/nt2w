@@ -120,6 +120,7 @@ def upgrade() -> None:
         sa.Column("id", sa.Uuid(), primary_key=True),
         sa.Column("job_key", sa.Text(), nullable=False),
         sa.Column("stage", sa.Text(), nullable=False),
+        sa.Column("video_id", sa.Uuid(), nullable=True),
         sa.Column("status", sa.Text(), nullable=False),
         sa.Column("attempts", sa.Integer(), nullable=False),
         sa.Column("fencing_token", sa.Integer(), nullable=False),
@@ -137,7 +138,9 @@ def upgrade() -> None:
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
-        sa.CheckConstraint("stage IN ('noop', 'process_video')", name="ck_processing_jobs_stage"),
+        sa.CheckConstraint(
+            "stage IN ('noop', 'process_video', 'summarise_video')", name="ck_processing_jobs_stage"
+        ),
         sa.CheckConstraint(
             "status IN ('queued', 'running', 'retry_wait', 'succeeded', 'failed')",
             name="ck_processing_jobs_status",
@@ -190,6 +193,7 @@ def upgrade() -> None:
         "videos",
         sa.Column("id", sa.Uuid(), primary_key=True),
         sa.Column("youtube_video_id", sa.String(), nullable=False, unique=True),
+        sa.Column("title", sa.String(), nullable=True),
         sa.Column("language", sa.String(), nullable=True),
         sa.Column("full_transcript", sa.String(), nullable=True),
         sa.Column("transcript_status", sa.String(16), nullable=False),

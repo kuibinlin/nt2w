@@ -6,7 +6,7 @@ Once a second it
    schedules their next attempt;
 2. re-arms the outbox events of jobs still waiting long after their message
    was published, in case Redis lost it;
-3. publishes every due outbox event to the job stream.
+3. publishes every due outbox event to the stream of its job's stage.
 
 Each step is its own short transaction. Rows are locked with SKIP LOCKED, so
 two dispatchers can run at once without sending the same event twice in one pass.
@@ -24,10 +24,10 @@ from taskiq.exceptions import SendTaskError
 from n2watch.core.database import create_database_engine
 from n2watch.core.logging import configure_logging
 from n2watch.core.settings import JobSettings, load_job_settings
-from n2watch.jobs.broker import create_broker, publish_job
+from n2watch.jobs.broker import JOB_STREAM_PREFIX, create_broker, job_stream, publish_job
 from n2watch.jobs.lifecycle import mark_alive, stop_on_signals
 from n2watch.jobs.service import rearm_unanswered_events, reclaim_expired_leases
-from n2watch.jobs.tables import OutboxEvent
+from n2watch.jobs.tables import OutboxEvent, ProcessingJob
 
 PASS_INTERVAL_SECONDS = 1
 PUBLISH_BATCH_SIZE = 100
@@ -36,20 +36,25 @@ logger = structlog.stdlib.get_logger(__name__)
 
 
 async def dispatch_once(
-    sessions: async_sessionmaker[AsyncSession], broker: AsyncBroker, settings: JobSettings
+    sessions: async_sessionmaker[AsyncSession],
+    broker: AsyncBroker,
+    settings: JobSettings,
+    stream_prefix: str = JOB_STREAM_PREFIX,
 ) -> None:
     """One pass: reclaim expired leases, re-arm unanswered events, publish what is due."""
     async with sessions.begin() as session:
         reclaimed = await reclaim_expired_leases(session, settings)
     async with sessions.begin() as session:
         rearmed = await rearm_unanswered_events(session, settings)
-    published = await publish_due_events(sessions, broker)
+    published = await publish_due_events(sessions, broker, stream_prefix)
     if reclaimed or rearmed or published:
         logger.info("dispatch pass", reclaimed=reclaimed, rearmed=rearmed, published=published)
 
 
 async def publish_due_events(
-    sessions: async_sessionmaker[AsyncSession], broker: AsyncBroker
+    sessions: async_sessionmaker[AsyncSession],
+    broker: AsyncBroker,
+    stream_prefix: str = JOB_STREAM_PREFIX,
 ) -> int:
     """Publish due outbox events, marking each published only once Redis has taken it.
 
@@ -59,16 +64,17 @@ async def publish_due_events(
     """
     published = 0
     async with sessions.begin() as session:
-        due_events = await session.scalars(
-            select(OutboxEvent)
+        due_events = await session.execute(
+            select(OutboxEvent, ProcessingJob.stage)
+            .join(ProcessingJob, ProcessingJob.id == OutboxEvent.job_id)
             .where(OutboxEvent.published_at.is_(None), OutboxEvent.available_at <= func.now())
             .order_by(OutboxEvent.available_at)
             .limit(PUBLISH_BATCH_SIZE)
-            .with_for_update(skip_locked=True)
+            .with_for_update(of=OutboxEvent, skip_locked=True)
         )
-        for event in due_events:
+        for event, stage in due_events:
             try:
-                await publish_job(broker, event.job_id)
+                await publish_job(broker, event.job_id, job_stream(stage, stream_prefix))
             except SendTaskError as error:
                 logger.warning(
                     "Redis did not take a job message; the rest wait for the next pass",
@@ -100,7 +106,8 @@ async def run_dispatcher(
 
 async def _serve(settings: JobSettings) -> None:
     engine = create_database_engine(settings)
-    broker = create_broker(settings)
+    # The dispatcher only publishes, to each job's own stream; it reads none.
+    broker = create_broker(settings, JOB_STREAM_PREFIX)
     stop = stop_on_signals()
     logger.info("dispatcher started")
     try:
