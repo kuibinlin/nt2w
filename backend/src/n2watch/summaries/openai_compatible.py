@@ -6,10 +6,22 @@ from http import HTTPStatus
 import httpx2
 from pydantic import BaseModel, Field, ValidationError
 
-from n2watch.summaries.chat_model import ChatMessage, ChatModelFailed, ChatModelUnavailable
+from n2watch.summaries.chat_model import (
+    ChatMessage,
+    ChatModelFailed,
+    ChatModelNotReady,
+    ChatModelUnavailable,
+)
 
 # A server that does not accept a connection in this time is not coming.
 CONNECT_TIMEOUT_SECONDS = 10.0
+
+# Answers that say the server is busy or slow: try again later.
+UNAVAILABLE_STATUSES = {HTTPStatus.REQUEST_TIMEOUT, HTTPStatus.TOO_MANY_REQUESTS}
+
+# Answers that say no request will succeed until the operator acts: the model
+# is not on the server (Ollama answers 404 until it is pulled), or access is refused.
+NOT_READY_STATUSES = {HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND}
 
 # Summaries should be faithful and the same on every run, not creative.
 TEMPERATURE = 0
@@ -77,9 +89,16 @@ class OpenAICompatibleChatModel:
                 raise ChatModelUnavailable(
                     f"the model server did not answer ({type(error).__name__})"
                 ) from error
+            except httpx2.RequestError as error:
+                # Any other failure to read the reply, such as a body that cannot be decoded.
+                raise ChatModelFailed(
+                    f"the reply could not be read ({type(error).__name__})"
+                ) from error
 
-        if response.status_code == HTTPStatus.TOO_MANY_REQUESTS or response.status_code >= 500:
+        if response.status_code in UNAVAILABLE_STATUSES or response.status_code >= 500:
             raise ChatModelUnavailable(f"the model server answered HTTP {response.status_code}")
+        if response.status_code in NOT_READY_STATUSES:
+            raise ChatModelNotReady(f"the model server answered HTTP {response.status_code}")
         if not response.is_success:
             raise ChatModelFailed(f"the model server answered HTTP {response.status_code}")
 

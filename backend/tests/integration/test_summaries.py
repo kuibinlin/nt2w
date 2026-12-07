@@ -1,7 +1,9 @@
 """WI-012: a video is summarised once per language and configuration, against a real PostgreSQL.
 
 The chat model is a fake at its seam; the table, its constraint and the
-transactions are real.
+transactions are real. `summarise` runs the three steps as the summary job will
+(find, write outside any transaction, store); the job's own lease and outbox
+come in M3 slice 7.
 """
 
 import asyncio
@@ -19,7 +21,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from n2watch.core.database import create_database_engine
 from n2watch.core.settings import Settings
 from n2watch.summaries.chat_model import ChatMessage, ChatModelUnavailable
-from n2watch.summaries.service import CompletedTranscript, summarise_video
+from n2watch.summaries.service import (
+    CompletedTranscript,
+    StoredSummary,
+    find_summary,
+    store_summary,
+    write_summary,
+)
 from n2watch.summaries.summarising import SummaryImpossible, configuration_key
 from n2watch.summaries.tables import Summary
 
@@ -64,9 +72,15 @@ def with_database(database_url: str, work: Callable[[AsyncEngine], Awaitable[Any
 
 async def summarise(
     engine: AsyncEngine, model: FakeChatModel, transcript: CompletedTranscript = TRANSCRIPT
-) -> Summary:
-    async with AsyncSession(engine, expire_on_commit=False) as session:
-        return await summarise_video(session, model, transcript)
+) -> StoredSummary:
+    async with AsyncSession(engine) as session:
+        async with session.begin():
+            existing = await find_summary(session, model, transcript)
+        if existing is not None:
+            return existing
+        summary_text = await write_summary(model, transcript)
+        async with session.begin():
+            return await store_summary(session, model, transcript, summary_text)
 
 
 async def stored_summaries(engine: AsyncEngine) -> list[tuple[uuid.UUID, str, str, str]]:
@@ -89,7 +103,12 @@ def test_c1_a_summary_is_stored_under_its_video_language_and_configuration(
 
         assert summary.summary_text == "A summary of the rain."
         assert await stored_summaries(engine) == [
-            (TRANSCRIPT.video_id, "en", configuration_key(model), "A summary of the rain.")
+            (
+                TRANSCRIPT.video_id,
+                "en",
+                configuration_key(model, TRANSCRIPT.segment_texts),
+                "A summary of the rain.",
+            )
         ]
 
     with_database(migrated_database_url, work)
@@ -236,5 +255,50 @@ def test_c2_another_configuration_or_language_is_another_variant(
                 .where(Summary.video_id == TRANSCRIPT.video_id)
             )
         assert count == 3
+
+    with_database(migrated_database_url, work)
+
+
+def test_c1_a_summary_stored_in_a_transaction_that_rolls_back_is_not_kept(
+    migrated_database_url: str,
+) -> None:
+    """The job stores the summary with its fenced completion; a worker that lost its lease
+    rolls that transaction back, and its summary goes with it."""
+
+    class LeaseLost(Exception):
+        pass
+
+    model = FakeChatModel()
+
+    async def work(engine: AsyncEngine) -> None:
+        async with AsyncSession(engine) as session:
+            with pytest.raises(LeaseLost):
+                async with session.begin():
+                    await store_summary(session, model, TRANSCRIPT, "A late summary.")
+                    raise LeaseLost
+        assert await stored_summaries(engine) == []
+
+    with_database(migrated_database_url, work)
+
+
+def test_c2_a_summary_of_a_replaced_transcript_is_not_reused(migrated_database_url: str) -> None:
+    """Spec §17.5: summaries are kept per transcript version too, so a summary written from
+    the old segments, even one stored late, is never taken for the new transcript's."""
+    model = FakeChatModel()
+    replaced = CompletedTranscript(
+        video_id=TRANSCRIPT.video_id,
+        title=TRANSCRIPT.title,
+        language="en",
+        segment_texts=["It rained all week.", "The reservoirs are nearly full."],
+    )
+
+    async def work(engine: AsyncEngine) -> None:
+        await summarise(engine, model)
+        async with AsyncSession(engine) as session:
+            assert await find_summary(session, model, replaced) is None
+
+        await summarise(engine, model, replaced)
+
+        assert model.calls == 2
 
     with_database(migrated_database_url, work)

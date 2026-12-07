@@ -12,6 +12,7 @@ from n2watch.summaries.chat_model import (
     ChatMessage,
     ChatModelError,
     ChatModelFailed,
+    ChatModelNotReady,
     ChatModelUnavailable,
 )
 from n2watch.summaries.openai_compatible import OpenAICompatibleChatModel
@@ -101,13 +102,22 @@ def test_c6_an_unreachable_or_slow_server_is_unavailable(error: Exception) -> No
         complete_against(answer)
 
 
-@pytest.mark.parametrize("status", [429, 500, 503])
+@pytest.mark.parametrize("status", [408, 429, 500, 503])
 def test_c6_a_busy_or_broken_server_is_unavailable(status: int) -> None:
     with pytest.raises(ChatModelUnavailable, match=str(status)):
         complete_against(lambda request: httpx2.Response(status, json={"error": "busy"}))
 
 
-@pytest.mark.parametrize("status", [400, 401, 404])
+@pytest.mark.parametrize("status", [401, 403, 404])
+def test_c6_a_server_refusing_every_request_is_not_ready(status: int) -> None:
+    """A model not pulled yet must not fail every video for good: not ready is a kind of unavailable."""
+    with pytest.raises(ChatModelNotReady, match=str(status)) as raised:
+        complete_against(lambda request: httpx2.Response(status, json={"error": "no such model"}))
+
+    assert isinstance(raised.value, ChatModelUnavailable)
+
+
+@pytest.mark.parametrize("status", [400, 413, 422])
 def test_c6_a_refused_request_has_failed(status: int) -> None:
     with pytest.raises(ChatModelFailed, match=str(status)):
         complete_against(lambda request: httpx2.Response(status, json={"error": "no such model"}))
@@ -154,3 +164,27 @@ def test_c6_errors_never_quote_the_prompt_or_the_reply() -> None:
         complete_against(answer)
 
     assert secret_words not in str(failed.value)
+
+
+def test_c6_a_redirect_is_not_followed() -> None:
+    """The transcript goes to the configured server only, never on to where it points."""
+    requests: list[httpx2.Request] = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        return httpx2.Response(307, headers={"location": "http://elsewhere.example/v1/chat"})
+
+    with pytest.raises(ChatModelFailed, match="307"):
+        complete_against(answer)
+
+    assert len(requests) == 1
+
+
+def test_c6_a_reply_that_cannot_be_decoded_has_failed() -> None:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
+            200, headers={"content-encoding": "gzip"}, content=b"not gzip at all"
+        )
+
+    with pytest.raises(ChatModelFailed, match="could not be read"):
+        complete_against(answer)

@@ -6,6 +6,7 @@ on each part, the notes are combined until they fit one prompt, and the summary
 is written from them.
 """
 
+import hashlib
 import json
 import math
 import unicodedata
@@ -36,16 +37,32 @@ PROMPT_ALLOWANCE_TOKENS = 1024
 NARROW_CHARACTERS_PER_TOKEN = 3
 
 
+# Hexadecimal digits of the transcript's SHA-256 kept in the key: 64 bits, so
+# two transcripts of one video practically never share a digest by chance.
+TRANSCRIPT_DIGEST_LENGTH = 16
+
+
 class SummaryImpossible(Exception):
     """This transcript cannot be summarised with this configuration; trying again unchanged will not help."""
 
 
-def configuration_key(chat_model: ChatModel) -> str:
-    """Everything besides the language that decides what a summary says; one summary is kept per key."""
-    return f"model={chat_model.name};prompt={PROMPT_REVISION};context={chat_model.context_tokens}"
+def configuration_key(chat_model: ChatModel, segment_texts: Sequence[str]) -> str:
+    """Everything besides the language that decides what a summary says; one summary is kept per key.
+
+    The transcript is in it as a digest of its text (spec §17.5, "transcript
+    version"), so a summary of a transcript that was since replaced is never
+    taken for the new one's.
+    """
+    transcript_digest = hashlib.sha256(
+        json.dumps(list(segment_texts), ensure_ascii=False).encode()
+    ).hexdigest()[:TRANSCRIPT_DIGEST_LENGTH]
+    return (
+        f"model={chat_model.name};prompt={PROMPT_REVISION};"
+        f"context={chat_model.context_tokens};transcript={transcript_digest}"
+    )
 
 
-async def write_summary(
+async def summarise(
     chat_model: ChatModel, title: str, language: str, segment_texts: Sequence[str]
 ) -> str:
     """Ask the model for the transcript's summary, in the transcript's language.
@@ -84,8 +101,10 @@ async def write_summary(
 def split_into_parts(texts: Sequence[str], budget_tokens: int) -> list[list[str]]:
     """Group consecutive texts, in order, into as few parts as fit the budget each.
 
-    Each text is costed as it appears in the prompt, JSON-escaped and quoted; the
-    quotes also cover the line breaks that join a part's texts.
+    Each text is costed as it appears in the prompt, JSON-escaped and quoted. For
+    a transcript part the quotes also cover the line breaks that join its texts;
+    for notes, sent as a JSON list, the separators between items fall within
+    PROMPT_ALLOWANCE_TOKENS.
 
     Raises:
         SummaryImpossible: one text alone does not fit.

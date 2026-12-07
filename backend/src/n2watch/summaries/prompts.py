@@ -12,9 +12,13 @@ from typing import Any
 
 from n2watch.summaries.chat_model import ChatMessage
 
-# Part of every summary's configuration key. Raise it whenever the instructions
-# here or the output limit in summarising.py change, so that new summaries are
-# new variants instead of mixing with old ones.
+# Part of every summary's configuration key, so that new summaries are new
+# variants instead of mixing with old ones. Raise it whenever anything that
+# shapes a summary changes, other than the model and its context (which are in
+# the key themselves): the instructions here, the output limit and the way a
+# transcript is split in summarising.py (MAX_OUTPUT_TOKENS,
+# PROMPT_ALLOWANCE_TOKENS, NARROW_CHARACTERS_PER_TOKEN), or TEMPERATURE in
+# openai_compatible.py.
 PROMPT_REVISION = 1
 
 # The languages a summary can be written in: the transcript's own (OD-13).

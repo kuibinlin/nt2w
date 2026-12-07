@@ -31,6 +31,7 @@ class ChatModel(Protocol):
 
         Raises:
             ChatModelUnavailable: the server could not be reached, timed out or was busy.
+            ChatModelNotReady: the server refuses every request, such as for a model it lacks.
             ChatModelFailed: the server answered, but without a usable, complete reply.
         """
         ...
@@ -42,6 +43,13 @@ class ChatModelError(Exception):
 
 class ChatModelUnavailable(ChatModelError):
     """Trying again later may work."""
+
+
+class ChatModelNotReady(ChatModelUnavailable):
+    """The server refuses every request (no such model, or not allowed) until the operator fixes it.
+
+    Not the fault of any one video: worth an alert, and a retry once it is fixed.
+    """
 
 
 class ChatModelFailed(ChatModelError):
