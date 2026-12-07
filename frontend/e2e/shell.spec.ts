@@ -225,7 +225,9 @@ test("C7: the skip link moves the keyboard past the navigation to the content", 
 
   // The Feed's first link, beside its heading (WI-018).
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: "All videos" })).toBeFocused();
+  await expect(
+    page.getByRole("link", { name: "All videos", exact: true }),
+  ).toBeFocused();
 });
 
 test("C8: nothing scrolls sideways at 320 px", async ({ page }, testInfo) => {

@@ -29,7 +29,7 @@ Milestones (section 14 of the spec): **M1** Foundation · **M2** Monitoring · *
 | AC-15 | `%`, `_` and punctuation are literal | FR-12 | M4 | |
 | AC-16 | Match at 154,400 ms → link at 151 s | FR-14 | M4 | |
 | AC-17 | Match at 2,000 ms → link at 0 s | FR-14 | M4 | |
-| AC-18 | Another user's unsubscribed video: no results, no access, no counts | FR-01, FR-02, FR-13 | M4 (access rule built in M1) | |
+| AC-18 | Another user's unsubscribed video: no results, no access, no counts | FR-01, FR-02, FR-13 | M4 (access rule built in M1) | Direct requests and lists (WI-018): `backend/tests/integration/test_library_access.py`: `test_ac18_a_video_of_a_channel_the_user_does_not_follow_is_answered_as_a_missing_one`, `test_ac18_a_malformed_video_id_is_answered_as_a_missing_one`, `test_ac18_lists_hold_only_videos_of_channels_the_user_follows`, `test_ac18_filtering_by_a_channel_the_user_does_not_follow_gives_an_empty_list`; `frontend/e2e/library.spec.ts`: `C7, AC-18: a video of a channel the person does not follow looks exactly like one that does not exist`. Search and its counts: M4 slice 5, with `video_is_visible_to` |
 | AC-19 | Two users, one processed video → reuse; independent deliveries | FR-02, FR-16 | M5 | |
 | AC-20 | Telegram succeeds, Slack fails → retry Slack only | FR-08, FR-16 | M5 | |
 | AC-21 | Restart containers → accounts, subscriptions, jobs, transcripts, summaries persist | FR-07, §12 | M6 | |

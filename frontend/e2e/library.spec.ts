@@ -159,7 +159,10 @@ test.describe("signed out", () => {
     }) => {
       await page.goto(path);
 
-      await expect(page).toHaveURL(`/login?next=${encodeURIComponent(path)}`);
+      // The feed is where signing in leads anyway, so it needs no `next`.
+      await expect(page).toHaveURL(
+        path === "/" ? "/login" : `/login?next=${encodeURIComponent(path)}`,
+      );
     });
   }
 });
