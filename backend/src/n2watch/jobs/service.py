@@ -1,0 +1,250 @@
+"""A job's life in PostgreSQL: enqueue, claim under a lease, beat, and end in success, retry or failure.
+
+Every function works inside the caller's transaction and never commits, so a
+job and its outbox event are written with the state change that caused them,
+and a worker's outcome is written with its result. Times come from
+PostgreSQL's clock (`now()`), so workers on different hosts agree on when a
+lease expires.
+
+A worker's writes are fenced: they take effect only while its lease's fencing
+token is still the job's latest. A worker that lost its job, because its lease
+expired and the job was reclaimed, raises `LeaseLost` instead of writing.
+"""
+
+import random
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
+
+from n2watch.core.settings import JobSettings
+from n2watch.jobs.tables import (
+    ACTIVE_JOB_CONDITION,
+    WAITING_STATUSES,
+    JobStage,
+    JobStatus,
+    OutboxEvent,
+    ProcessingJob,
+)
+
+# Jobs handled per dispatcher pass, so that one pass stays short.
+RECLAIM_BATCH_SIZE = 100
+
+# Enough to tell one error from another; the full traceback is in the logs.
+LAST_ERROR_MAX_LENGTH = 1000
+
+LEASE_EXPIRED = "lease expired"
+
+
+@dataclass(frozen=True)
+class Lease:
+    """A worker's claim on one attempt at a job."""
+
+    job_id: uuid.UUID
+    fencing_token: int
+    attempt: int
+
+
+class LeaseLost(Exception):
+    """The job is no longer this worker's: its lease expired and the job was reclaimed."""
+
+    def __init__(self, lease: Lease) -> None:
+        super().__init__(f"job {lease.job_id} is no longer held by attempt {lease.attempt}")
+
+
+async def enqueue_job(session: AsyncSession, stage: JobStage, job_key: str) -> uuid.UUID | None:
+    """Add a job and its outbox event to the caller's transaction.
+
+    Returns the new job's ID, or None when the key already has an active job,
+    in which case nothing is added: that job will do the work.
+    """
+    job_id: uuid.UUID | None = await session.scalar(
+        insert(ProcessingJob)
+        .values(id=uuid.uuid4(), job_key=job_key, stage=stage, status=JobStatus.QUEUED)
+        .on_conflict_do_nothing(index_elements=["job_key"], index_where=ACTIVE_JOB_CONDITION)
+        .returning(ProcessingJob.id)
+    )
+    if job_id is None:
+        return None
+    await session.execute(insert(OutboxEvent).values(job_id=job_id))
+    return job_id
+
+
+async def claim_job(
+    session: AsyncSession, job_id: uuid.UUID, settings: JobSettings
+) -> Lease | None:
+    """Take the job for one attempt, if it is waiting and due.
+
+    One conditional update, so that of two workers claiming at once only one
+    succeeds. Returns None for a job that is running, finished, not yet due or
+    unknown: a duplicate or early message, which the caller drops.
+    """
+    claimed = await session.execute(
+        update(ProcessingJob)
+        .where(
+            ProcessingJob.id == job_id,
+            ProcessingJob.status.in_(WAITING_STATUSES),
+            ProcessingJob.available_at <= func.now(),
+        )
+        .values(
+            status=JobStatus.RUNNING,
+            attempts=ProcessingJob.attempts + 1,
+            fencing_token=ProcessingJob.fencing_token + 1,
+            claimed_at=func.now(),
+            heartbeat_at=func.now(),
+            lease_expires_at=_seconds_from_now(settings.job_lease_seconds),
+        )
+        .returning(ProcessingJob.fencing_token, ProcessingJob.attempts)
+    )
+    row = claimed.one_or_none()
+    if row is None:
+        return None
+    return Lease(job_id=job_id, fencing_token=row.fencing_token, attempt=row.attempts)
+
+
+async def extend_lease(session: AsyncSession, lease: Lease, settings: JobSettings) -> bool:
+    """Beat: push the lease's expiry forward. False when the job is no longer this lease's."""
+    extended = await session.execute(
+        update(ProcessingJob)
+        .where(*_held_by(lease))
+        .values(
+            heartbeat_at=func.now(),
+            lease_expires_at=_seconds_from_now(settings.job_lease_seconds),
+        )
+        .returning(ProcessingJob.id)
+    )
+    return extended.one_or_none() is not None
+
+
+async def complete_job(session: AsyncSession, lease: Lease) -> None:
+    """Mark the job succeeded, in the transaction that writes its result.
+
+    Raises:
+        LeaseLost: the job is no longer this lease's; the transaction must not commit.
+    """
+    job = await _lock_held_job(session, lease)
+    job.status = JobStatus.SUCCEEDED
+    job.finished_at = func.now()
+    job.lease_expires_at = None
+    job.last_error = None
+
+
+async def fail_job(
+    session: AsyncSession, lease: Lease, error: BaseException, settings: JobSettings
+) -> None:
+    """End this attempt in failure: retry after a delay, or fail for good after the last attempt.
+
+    Raises:
+        LeaseLost: the job is no longer this lease's; the transaction must not commit.
+    """
+    job = await _lock_held_job(session, lease)
+    description = f"{type(error).__name__}: {error}"[:LAST_ERROR_MAX_LENGTH]
+    await _end_failed_attempt(session, job, description, settings)
+
+
+async def reclaim_expired_leases(session: AsyncSession, settings: JobSettings) -> int:
+    """Take back jobs whose worker stopped beating, counting the lost attempt. Returns how many.
+
+    Rows another transaction has locked, such as a worker saving its outcome
+    right now, are skipped and looked at again on the next pass.
+    """
+    expired = await session.scalars(
+        select(ProcessingJob)
+        .where(
+            ProcessingJob.status == JobStatus.RUNNING,
+            ProcessingJob.lease_expires_at < func.now(),
+        )
+        .limit(RECLAIM_BATCH_SIZE)
+        .with_for_update(skip_locked=True)
+    )
+    jobs = list(expired)
+    for job in jobs:
+        await _end_failed_attempt(session, job, LEASE_EXPIRED, settings)
+    return len(jobs)
+
+
+async def rearm_unanswered_events(session: AsyncSession, settings: JobSettings) -> int:
+    """Send again the messages of jobs still waiting long after their message was published.
+
+    Redis may have lost the message (a restart without its data, or the last
+    second before a crash, which AOF does not keep). A duplicate costs nothing:
+    the claim lets only one message run the job. Returns how many were re-armed.
+    """
+    still_waiting = select(ProcessingJob.id).where(
+        ProcessingJob.status.in_(WAITING_STATUSES),
+        ProcessingJob.available_at <= func.now(),
+    )
+    rearmed = await session.execute(
+        update(OutboxEvent)
+        .where(
+            OutboxEvent.published_at < _seconds_from_now(-settings.job_redelivery_seconds),
+            OutboxEvent.job_id.in_(still_waiting),
+        )
+        .values(published_at=None)
+        .returning(OutboxEvent.job_id)
+    )
+    return len(rearmed.all())
+
+
+def retry_delay_seconds(
+    attempt: int, *, base_seconds: int, max_seconds: int, jitter: float
+) -> float:
+    """The wait after failed attempt `attempt` (1, 2, …): doubling from the base, capped, with jitter.
+
+    `jitter` is a number in [0, 1). The delay falls between half the capped
+    value and the whole of it, so jobs that failed together do not all come back
+    together.
+    """
+    doubling: int = 2 ** (attempt - 1)
+    capped = min(max_seconds, base_seconds * doubling)
+    return capped * (1 + jitter) / 2
+
+
+async def _end_failed_attempt(
+    session: AsyncSession, job: ProcessingJob, description: str, settings: JobSettings
+) -> None:
+    job.last_error = description
+    job.lease_expires_at = None
+    if job.attempts >= settings.job_max_attempts:
+        job.status = JobStatus.FAILED
+        job.finished_at = func.now()
+        return
+
+    delay_seconds = retry_delay_seconds(
+        job.attempts,
+        base_seconds=settings.job_retry_base_seconds,
+        max_seconds=settings.job_retry_max_seconds,
+        jitter=random.random(),
+    )
+    retry_at = _seconds_from_now(delay_seconds)
+    job.status = JobStatus.RETRY_WAIT
+    job.available_at = retry_at
+    await session.execute(
+        update(OutboxEvent)
+        .where(OutboxEvent.job_id == job.id)
+        .values(available_at=retry_at, published_at=None)
+    )
+
+
+async def _lock_held_job(session: AsyncSession, lease: Lease) -> ProcessingJob:
+    """Lock the job for the rest of the transaction, if this lease still holds it."""
+    job = await session.scalar(select(ProcessingJob).where(*_held_by(lease)).with_for_update())
+    if job is None:
+        raise LeaseLost(lease)
+    return job
+
+
+def _held_by(lease: Lease) -> tuple[ColumnElement[bool], ...]:
+    return (
+        ProcessingJob.id == lease.job_id,
+        ProcessingJob.fencing_token == lease.fencing_token,
+        ProcessingJob.status == JobStatus.RUNNING,
+    )
+
+
+def _seconds_from_now(seconds: float) -> ColumnElement[datetime]:
+    return func.now() + timedelta(seconds=seconds)

@@ -1,8 +1,9 @@
-"""A real PostgreSQL for integration tests, started once per test run, and two signed-in users.
+"""A real PostgreSQL and a real Redis for integration tests, started once per test run, and two signed-in users.
 
-The server runs the same image as compose.yaml, read from that file so that the
-two cannot drift. Each test that asks for `empty_database_url` gets a database
-of its own, created for it and dropped afterwards.
+The servers run the same images as compose.yaml, read from that file so that
+they cannot drift. Each test that asks for `empty_database_url` or
+`migrated_database_url` gets a database of its own, created for it and dropped
+afterwards.
 
 `two_users` gives a test two ordinary accounts, each signed in to the same
 running API, for the cross-user tests every resource needs (spec section 17.2):
@@ -28,6 +29,7 @@ from sqlalchemy import create_engine, insert, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 from testcontainers.community.postgres import PostgresContainer
+from testcontainers.community.redis import RedisContainer
 
 from n2watch.accounts import service as accounts
 from n2watch.accounts.passwords import PasswordHasher
@@ -43,18 +45,31 @@ COMPOSE_FILE = Path(__file__).resolve().parents[3] / "compose.yaml"
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
 
 
-def _compose_postgres_image() -> str:
-    match = re.search(r"^\s*image:\s*(postgres:\S+)\s*$", COMPOSE_FILE.read_text(), re.MULTILINE)
+def compose_image(name: str) -> str:
+    """The pinned image compose.yaml uses for `name`, such as postgres or redis."""
+    pattern = rf"^\s*image:\s*({name}:\S+)\s*$"
+    match = re.search(pattern, COMPOSE_FILE.read_text(), re.MULTILINE)
     if match is None:
-        raise RuntimeError(f"No postgres image found in {COMPOSE_FILE}")
+        raise RuntimeError(f"No {name} image found in {COMPOSE_FILE}")
     return match.group(1)
 
 
 @pytest.fixture(scope="session")
 def postgres_server_url() -> Iterator[str]:
     """The address of the test server's default database, as an administrator."""
-    with PostgresContainer(_compose_postgres_image(), driver="psycopg") as postgres:
+    with PostgresContainer(compose_image("postgres"), driver="psycopg") as postgres:
         yield postgres.get_connection_url()
+
+
+@pytest.fixture(scope="session")
+def redis_server_url() -> Iterator[str]:
+    """The address of a Redis shared by the test run; tests keep apart by stream name."""
+    with RedisContainer(compose_image("redis")) as redis:
+        yield redis_address(redis)
+
+
+def redis_address(redis: RedisContainer) -> str:
+    return f"redis://{redis.get_container_host_ip()}:{redis.get_exposed_port(redis.port)}/0"
 
 
 @pytest.fixture
