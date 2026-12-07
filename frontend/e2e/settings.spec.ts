@@ -12,7 +12,10 @@ import { SIGNED_OUT } from "./session";
 // in the browser (answerSave), after checking what the page sent.
 
 const SAVED_NOW =
-  /^Settings saved\. Times are in Asia\/Singapore, and links start 3 seconds before the moment\.$/;
+  /^Settings saved\. Times are in Singapore \(GMT\+8\), and links start 3 seconds before the moment\.$/;
+// London's offset depends on the date, and browsers write GMT+0 either way.
+const LONDON = String.raw`London \(GMT(\+0|\+1)?\)`;
+const DEVICE_IN_LONDON = new RegExp(`^This device is set to ${LONDON}\\.$`);
 
 /** Answer a save here, as the API would, and keep what the page sent. */
 async function answerSave(page: Page) {
@@ -70,13 +73,13 @@ test.describe("on a device in another time zone", () => {
     const sent = await answerSave(page);
     await page.goto("/settings");
 
-    await expect(
-      page.getByText("This device is set to Europe/London."),
-    ).toBeVisible();
+    await expect(page.getByText(DEVICE_IN_LONDON)).toBeVisible();
     await page.getByRole("button", { name: "Use London" }).click();
     await expect(page.getByLabel("Your time zone")).toHaveValue(
       "Europe/London",
     );
+    // The button goes away once used; focus stays on the field.
+    await expect(page.getByLabel("Your time zone")).toBeFocused();
     await page.getByLabel("Start before the moment, in seconds").fill("10");
     await expect(
       page.getByRole("status").filter({ hasText: "Not saved yet." }),
@@ -85,14 +88,13 @@ test.describe("on a device in another time zone", () => {
 
     await expect(
       page.getByRole("status").filter({
-        hasText:
-          "Settings saved. Times are in Europe/London, and links start 10 seconds before the moment.",
+        hasText: new RegExp(
+          `^Settings saved\\. Times are in ${LONDON}, and links start 10 seconds before the moment\\.$`,
+        ),
       }),
     ).toBeVisible();
     expect(sent).toEqual([{ timezone: "Europe/London", lead_in_seconds: 10 }]);
-    await expect(
-      page.getByText("This device is set to Europe/London."),
-    ).toBeHidden();
+    await expect(page.getByText(DEVICE_IN_LONDON)).toBeHidden();
   });
 });
 
@@ -133,7 +135,7 @@ for (const colourScheme of ["light", "dark"] as const) {
     }) => {
       await page.emulateMedia({ colorScheme: colourScheme });
       await page.goto("/settings");
-      await page.getByText("This device is set to Europe/London.").waitFor();
+      await page.getByText(DEVICE_IN_LONDON).waitFor();
       await checkWithAxe(page);
 
       await page.getByLabel("Start before the moment, in seconds").fill("31");

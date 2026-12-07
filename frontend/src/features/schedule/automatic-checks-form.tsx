@@ -18,6 +18,7 @@ import {
 import { ApiError } from "@/shared/api/request";
 import { fieldError } from "@/shared/api/problem";
 import { formatMoment } from "@/shared/lib/formatting";
+import { zoneLabel } from "@/shared/lib/zone-names";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -111,6 +112,7 @@ export function AutomaticChecksForm({ schedule }: { schedule: Schedule }) {
   const times = useFieldArray({ control, name: "times" });
   const mode = useWatch({ control, name: "mode" });
   const enabled = useWatch({ control, name: "enabled" });
+  const zone = zoneLabel(schedule.timezone, new Date());
   const intervals = INTERVALS.filter(
     (minutes) => minutes >= schedule.min_interval_minutes,
   );
@@ -169,21 +171,25 @@ export function AutomaticChecksForm({ schedule }: { schedule: Schedule }) {
         Check my channels automatically
       </label>
 
+      {/* Outside the fieldset, so that it is not dimmed while checks are off. */}
+      <p id="schedule-zone" className="text-sm text-muted-foreground">
+        {schedule.timezone_is_default
+          ? `Times are in N2Watch's default time zone, ${zone}, until you choose yours.`
+          : `Times are in your time zone, ${zone}.`}{" "}
+        <Link
+          href="/settings"
+          className="font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Change it in Settings
+        </Link>
+      </p>
+
       <fieldset
         disabled={!enabled}
         className="space-y-3 disabled:opacity-60"
         aria-describedby="schedule-zone"
       >
         <legend className="text-sm font-medium">When</legend>
-        <p id="schedule-zone" className="text-sm text-muted-foreground">
-          Times are in your time zone, {schedule.timezone}.{" "}
-          <Link
-            href="/settings"
-            className="font-medium text-primary underline-offset-4 hover:underline"
-          >
-            Change it in Settings
-          </Link>
-        </p>
         <div className="grid gap-2 sm:grid-cols-2">
           {(
             [

@@ -27,6 +27,7 @@ const DEFAULT_SCHEDULE: Schedule = {
   next_check_at: "2026-12-08T12:00:00Z",
   is_default: true,
   timezone: "Asia/Singapore",
+  timezone_is_default: false,
   min_interval_minutes: 5,
 };
 
@@ -189,6 +190,23 @@ describe("the schedule", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
+  it("says the zone is N2Watch's default until the user chooses one, even while checks are off", async () => {
+    serve(
+      { ...DEFAULT_SCHEDULE, enabled: false, timezone_is_default: true },
+      [],
+    );
+    renderPage();
+
+    const line = await screen.findByText(
+      /^Times are in N2Watch's default time zone, Singapore \(GMT\+8\), until you choose yours\./,
+    );
+    // Not inside the switched-off fieldset, so neither it nor its link looks disabled.
+    expect(line.closest("fieldset")).toBeNull();
+    expect(
+      within(line).getByRole("link", { name: "Change it in Settings" }),
+    ).toBeTruthy();
+  });
+
   it("shows the standard times, the time zone and the next check", async () => {
     serve(DEFAULT_SCHEDULE, []);
     renderPage();
@@ -200,7 +218,7 @@ describe("the schedule", () => {
     ).toBeTruthy();
     // WI-021: the user's own zone (UX-055), with the way to change it.
     expect(
-      screen.getByText(/^Times are in your time zone, Asia\/Singapore\./),
+      screen.getByText(/^Times are in your time zone, Singapore \(GMT\+8\)\./),
     ).toBeTruthy();
     expect(
       screen

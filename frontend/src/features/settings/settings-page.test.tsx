@@ -15,6 +15,7 @@ const fetchMock = vi.fn<typeof fetch>();
 
 const PREFERENCES: Preferences = {
   timezone: "Asia/Singapore",
+  timezone_is_default: false,
   lead_in_seconds: 3,
   max_lead_in_seconds: 30,
   timezones: [
@@ -97,11 +98,15 @@ function statusTexts() {
 }
 
 beforeEach(() => {
+  // Winter in London and Los Angeles, so that their offsets are known.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-08T04:00:00Z"));
   vi.stubGlobal("fetch", fetchMock);
   deviceIn("Asia/Singapore");
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   fetchMock.mockReset();
@@ -146,14 +151,27 @@ describe("the Settings page", () => {
       ),
     ).toBeTruthy();
     expect(screen.getByText(/^Asia\/Singapore \(GMT\+8\)\./)).toBeTruthy();
-    // Grouped by area, labelled by place.
+    // Grouped by area, labelled by place and offset.
     const buenosAires = screen.getByRole<HTMLOptionElement>("option", {
-      name: "Buenos Aires (Argentina)",
+      name: "Buenos Aires, Argentina (GMT-3)",
     });
     expect(buenosAires.value).toBe("America/Argentina/Buenos_Aires");
     expect(buenosAires.parentElement?.getAttribute("label")).toBe("America");
     // The device is in the same zone: nothing to suggest.
     expect(screen.queryByRole("button", { name: /^Use / })).toBeNull();
+  });
+
+  it("says the zone is N2Watch's default until the user chooses one", async () => {
+    serve({ ...PREFERENCES, timezone_is_default: true });
+    renderPage();
+
+    expect(
+      await screen.findByText(
+        /^N2Watch's default, Asia\/Singapore \(GMT\+8\), until you choose yours\./,
+      ),
+    ).toBeTruthy();
+    fireEvent.change(zoneSelect(), { target: { value: "Asia/Shanghai" } });
+    expect(screen.getByText(/^Asia\/Shanghai \(GMT\+8\)\./)).toBeTruthy();
   });
 
   it("suggests the device's zone when it differs, and changes nothing until saved", async () => {
@@ -162,16 +180,16 @@ describe("the Settings page", () => {
     renderPage();
 
     expect(
-      await screen.findByText("This device is set to Europe/London."),
+      await screen.findByText(/^This device is set to London \(GMT(\+0)?\)\.$/),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Use London" }));
 
     expect(zoneSelect().value).toBe("Europe/London");
+    // The button has gone; focus stays on the field rather than being lost.
+    await waitFor(() => expect(document.activeElement).toBe(zoneSelect()));
     expect(statusTexts()).toContain("Not saved yet.");
     expect(puts()).toEqual([]);
-    expect(
-      screen.queryByText("This device is set to Europe/London."),
-    ).toBeNull();
+    expect(screen.queryByText(/^This device is set to/)).toBeNull();
   });
 
   it("saves both settings, says so, and has the other pages read again", async () => {
@@ -191,7 +209,7 @@ describe("the Settings page", () => {
 
     await waitFor(() =>
       expect(statusTexts()).toContain(
-        "Settings saved. Times are in America/Los_Angeles, and links start 10 seconds before the moment.",
+        "Settings saved. Times are in Los Angeles (GMT-8), and links start 10 seconds before the moment.",
       ),
     );
     expect(puts()).toEqual([
@@ -213,7 +231,7 @@ describe("the Settings page", () => {
 
     await waitFor(() =>
       expect(statusTexts()).toContain(
-        "Settings saved. Times are in Asia/Singapore, and links start at the moment itself.",
+        "Settings saved. Times are in Singapore (GMT+8), and links start at the moment itself.",
       ),
     );
   });

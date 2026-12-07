@@ -665,7 +665,7 @@ for (const colourScheme of ["light", "dark"] as const) {
         });
 
         await page.goto("/settings");
-        await page.getByText("This device is set to Europe/London.").waitFor();
+        await page.getByText(/^This device is set to London/).waitFor();
         await capture(page, `${prefix}-top`);
 
         const leadIn = page.getByLabel("Start before the moment, in seconds");

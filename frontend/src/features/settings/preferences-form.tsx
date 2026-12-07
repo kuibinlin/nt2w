@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
@@ -13,14 +13,11 @@ import {
   savePreferences,
   type Preferences,
 } from "@/features/settings/preferences-api";
-import {
-  groupTimeZones,
-  placeLabel,
-  utcOffset,
-} from "@/features/settings/time-zones";
+import { groupTimeZones } from "@/features/settings/time-zones";
 import { ApiError } from "@/shared/api/request";
 import { fieldError } from "@/shared/api/problem";
 import { formatTimestamp } from "@/shared/lib/formatting";
+import { placeLabel, utcOffset, zoneLabel } from "@/shared/lib/zone-names";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { fieldDescription, FormField } from "@/shared/ui/form-field";
@@ -51,7 +48,7 @@ function savedSentence(saved: Preferences) {
     saved.lead_in_seconds === 0
       ? "links start at the moment itself"
       : `links start ${seconds(saved.lead_in_seconds)} before the moment`;
-  return `Settings saved. Times are in ${saved.timezone}, and ${links}.`;
+  return `Settings saved. Times are in ${zoneLabel(saved.timezone, new Date())}, and ${links}.`;
 }
 
 // A device's zone is read once per page: a change shows on the next visit.
@@ -92,6 +89,7 @@ export function PreferencesForm({ preferences }: { preferences: Preferences }) {
     handleSubmit,
     reset,
     setError,
+    setFocus,
     setValue,
     formState: { errors, isDirty, isSubmitting },
   } = useForm<PreferencesValues>({
@@ -111,7 +109,11 @@ export function PreferencesForm({ preferences }: { preferences: Preferences }) {
   const leadIn = useWatch({ control, name: "leadIn" });
 
   const offered = new Set(preferences.timezones);
-  const groups = groupTimeZones(preferences.timezones);
+  // Some 400 labels, each with an offset: worked out once, not per keystroke.
+  const groups = useMemo(
+    () => groupTimeZones(preferences.timezones, new Date()),
+    [preferences.timezones],
+  );
   // The operator's default, or an older name saved before, may not be offered.
   const savedButNotOffered = !offered.has(preferences.timezone);
   const suggested =
@@ -126,7 +128,11 @@ export function PreferencesForm({ preferences }: { preferences: Preferences }) {
     leadInSeconds !== null && leadInSeconds <= maxLeadIn
       ? ` With ${seconds(leadInSeconds)}, a sentence said at ${formatTimestamp(EXAMPLE_MOMENT_MS)} opens at ${formatTimestamp(Math.max(0, EXAMPLE_MOMENT_MS - leadInSeconds * 1000))}.`
       : "";
-  const timezoneHint = `${timezone} (${utcOffset(timezone, new Date())}). Your first syncs, check times, the dates you search and the dates on every page follow it.`;
+  // Until a user chooses, the operator's default applies: say so, not "yours".
+  const isDefault =
+    preferences.timezone_is_default && timezone === preferences.timezone;
+  const zone = `${timezone} (${utcOffset(timezone, new Date())})`;
+  const timezoneHint = `${isDefault ? `N2Watch's default, ${zone}, until you choose yours.` : `${zone}.`} Your first syncs, check times, the dates you search and the dates on every page follow it.`;
   const leadInHint = `How much earlier than a moment playback starts, so that you hear what led up to it.${example}`;
 
   async function submit(values: PreferencesValues) {
@@ -200,18 +206,20 @@ export function PreferencesForm({ preferences }: { preferences: Preferences }) {
           </select>
         </FormField>
         {suggested && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-sm">
-            <p className="min-w-0 flex-1">This device is set to {suggested}.</p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+            <p>This device is set to {zoneLabel(suggested, new Date())}.</p>
             <Button
               type="button"
               variant="outline"
               className="h-11 md:h-9"
-              onClick={() =>
+              onClick={() => {
                 setValue("timezone", suggested, {
                   shouldDirty: true,
                   shouldValidate: true,
-                })
-              }
+                });
+                // This button goes away once used: keep focus on the field.
+                setFocus("timezone");
+              }}
             >
               Use {placeLabel(suggested)}
             </Button>
