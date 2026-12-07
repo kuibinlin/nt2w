@@ -64,7 +64,7 @@ describe("the signed-in pages' API cache", () => {
   it("retries a failure that may pass, at most twice", async () => {
     vi.useFakeTimers();
     const load = vi.fn(() =>
-      Promise.reject(new ApiError(503, { code: "unavailable" })),
+      Promise.reject(new ApiError(502, { code: "youtube_unavailable" })),
     );
     render(
       <QueryProvider>

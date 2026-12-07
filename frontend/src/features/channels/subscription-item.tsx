@@ -47,6 +47,10 @@ export function SubscriptionItem({
 }) {
   const queryClient = useQueryClient();
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
+  // Each action's failure stays until it runs again; only the latest's is shown.
+  const [latestAction, setLatestAction] = useState<"change" | "remove">(
+    "change",
+  );
   const toggleButton = useRef<HTMLButtonElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
   const label = channelLabel(subscription);
@@ -56,8 +60,7 @@ export function SubscriptionItem({
   const setEnabled = useMutation({
     mutationFn: (enabled: boolean) =>
       setSubscriptionEnabled(subscription.id, enabled),
-    // Only the latest action's failure is shown.
-    onMutate: () => remove.reset(),
+    onMutate: () => setLatestAction("change"),
     onSuccess: async (updated) => {
       setConfirmingRemoval(false);
       toggleButton.current?.focus();
@@ -71,15 +74,17 @@ export function SubscriptionItem({
   });
   const remove = useMutation({
     mutationFn: () => removeSubscription(subscription.id),
-    onMutate: () => setEnabled.reset(),
+    onMutate: () => setLatestAction("remove"),
     onSuccess: async () => {
       onRemoved(`Stopped following ${label}.`);
       await refreshList();
     },
   });
-  const failure = setEnabled.error
-    ? failureMessage(setEnabled.error, "Changing this channel")
-    : remove.error && failureMessage(remove.error, "Removing this channel");
+  const failure =
+    latestAction === "remove"
+      ? remove.error && failureMessage(remove.error, "Removing this channel")
+      : setEnabled.error &&
+        failureMessage(setEnabled.error, "Changing this channel");
   // Not `disabled` while busy: a disabled button drops the keyboard focus.
   const isBusy = setEnabled.isPending || remove.isPending;
 
