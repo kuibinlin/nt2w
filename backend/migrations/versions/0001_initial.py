@@ -60,7 +60,37 @@ def upgrade() -> None:
     )
     op.create_index("ix_sessions_user_id", "sessions", ["user_id"])
 
+    # channels (WI-009)
+    op.create_table(
+        "channels",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("youtube_channel_id", sa.String(), nullable=False, unique=True),
+        sa.Column("name", sa.String(), nullable=True),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.CheckConstraint(
+            "youtube_channel_id ~ '^UC[0-9A-Za-z_-]{22}$'", name="youtube_channel_id_format"
+        ),
+    )
+    op.create_table(
+        "subscriptions",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column(
+            "user_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column("channel_id", sa.Uuid(), sa.ForeignKey("channels.id"), nullable=False),
+        sa.Column("enabled", sa.Boolean(), server_default=sa.true(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column("initial_sync_completed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.UniqueConstraint("user_id", "channel_id"),
+    )
+
 
 def downgrade() -> None:
+    op.drop_table("subscriptions")
+    op.drop_table("channels")
     op.drop_table("sessions")
     op.drop_table("users")

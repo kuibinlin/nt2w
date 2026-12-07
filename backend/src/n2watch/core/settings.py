@@ -58,6 +58,9 @@ class Settings(BaseSettings):
 
     login_failure_window_minutes: int = Field(default=15, ge=1, le=1440)
 
+    channel_lookup_timeout_seconds: int = Field(default=15, ge=1, le=120)
+    """How long to wait on YouTube for each step of finding a channel from its handle."""
+
     @field_validator("database_url")
     @classmethod
     def _must_be_a_psycopg_postgres_address(cls, value: SecretStr) -> SecretStr:

@@ -1,0 +1,139 @@
+"""Following channels: the rules, with no HTTP in them (FR-02, FR-03).
+
+Channels are shared and written once, however many people follow them.
+Subscriptions are private: every query that reads or changes one has the
+user's ID in its WHERE clause, so that another user's subscription is
+indistinguishable from one that does not exist. Each function owns its
+transactions; YouTube is asked before any transaction begins.
+"""
+
+import uuid
+
+from sqlalchemy import delete, func, select, tuple_
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
+
+from n2watch.channels.links import ChannelPage, parse_channel_link
+from n2watch.channels.tables import Channel, Subscription
+from n2watch.channels.youtube import ChannelResolver, FoundChannel
+from n2watch.core.pagination import ListPosition
+
+
+class AlreadySubscribed(Exception):
+    """The user already follows this channel."""
+
+
+class SubscriptionNotFound(Exception):
+    """No subscription of this user has that ID: it does not exist, or it is someone else's."""
+
+
+async def follow_channel(
+    session: AsyncSession, resolver: ChannelResolver, user_id: uuid.UUID, link: str
+) -> Subscription:
+    """Subscribe the user to the channel that the pasted text names.
+
+    Raises:
+        InvalidChannelLink: the text is not a channel ID, a handle or a channel link.
+        ChannelNotFound: YouTube has no channel at the page the text names.
+        YouTubeUnavailable: YouTube could not be asked.
+        AlreadySubscribed: the user follows this channel already.
+    """
+    reference = parse_channel_link(link)
+    if isinstance(reference, ChannelPage):
+        found = await resolver.resolve(reference)
+    else:
+        found = FoundChannel(youtube_channel_id=reference, name=None)
+
+    async with session.begin():
+        channel_id = await _save_channel(session, found)
+        subscription_id = await session.scalar(
+            insert(Subscription)
+            .values(user_id=user_id, channel_id=channel_id)
+            .on_conflict_do_nothing(index_elements=[Subscription.user_id, Subscription.channel_id])
+            .returning(Subscription.id)
+        )
+        if subscription_id is None:
+            raise AlreadySubscribed
+        return await _subscription(session, user_id, subscription_id)
+
+
+async def list_subscriptions(
+    session: AsyncSession, user_id: uuid.UUID, limit: int, after: ListPosition | None
+) -> list[Subscription]:
+    """The user's subscriptions, newest first, starting after a position in that order."""
+    statement = (
+        select(Subscription)
+        .options(joinedload(Subscription.channel))
+        .where(Subscription.user_id == user_id)
+        .order_by(Subscription.created_at.desc(), Subscription.id.desc())
+        .limit(limit)
+    )
+    if after is not None:
+        statement = statement.where(
+            tuple_(Subscription.created_at, Subscription.id) < (after.time, after.id)
+        )
+    async with session.begin():
+        return list(await session.scalars(statement))
+
+
+async def set_subscription_enabled(
+    session: AsyncSession, user_id: uuid.UUID, subscription_id: uuid.UUID, enabled: bool
+) -> Subscription:
+    """Pause (False) or resume (True) one of the user's subscriptions.
+
+    Raises:
+        SubscriptionNotFound: the user has no subscription with that ID.
+    """
+    async with session.begin():
+        subscription = await _subscription(session, user_id, subscription_id)
+        subscription.enabled = enabled
+    return subscription
+
+
+async def remove_subscription(
+    session: AsyncSession, user_id: uuid.UUID, subscription_id: uuid.UUID
+) -> None:
+    """Stop following a channel. The channel itself stays: others may follow it.
+
+    Raises:
+        SubscriptionNotFound: the user has no subscription with that ID.
+    """
+    async with session.begin():
+        removed = await session.scalar(
+            delete(Subscription)
+            .where(Subscription.id == subscription_id, Subscription.user_id == user_id)
+            .returning(Subscription.id)
+        )
+    if removed is None:
+        raise SubscriptionNotFound
+
+
+async def _save_channel(session: AsyncSession, found: FoundChannel) -> uuid.UUID:
+    """The channel's row, created if this is the first time anyone follows it.
+
+    One statement, so that two people adding a new channel at once still make
+    one row. A name YouTube has just given replaces the one stored.
+    """
+    statement = insert(Channel).values(youtube_channel_id=found.youtube_channel_id, name=found.name)
+    channel_id: uuid.UUID | None = await session.scalar(
+        statement.on_conflict_do_update(
+            index_elements=[Channel.youtube_channel_id],
+            set_={"name": func.coalesce(statement.excluded.name, Channel.name)},
+        ).returning(Channel.id)
+    )
+    assert channel_id is not None  # an upsert always returns its row
+    return channel_id
+
+
+async def _subscription(
+    session: AsyncSession, user_id: uuid.UUID, subscription_id: uuid.UUID
+) -> Subscription:
+    subscription = await session.scalar(
+        select(Subscription)
+        .options(joinedload(Subscription.channel))
+        .where(Subscription.id == subscription_id, Subscription.user_id == user_id)
+    )
+    if subscription is None:
+        raise SubscriptionNotFound
+    return subscription

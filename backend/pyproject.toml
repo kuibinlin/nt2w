@@ -55,6 +55,12 @@ files = ["src", "tests", "migrations"]
 explicit_package_bases = true
 mypy_path = ["src", "."]
 
+# yt-dlp ships no type information; what it returns is checked where it is read
+# (channels/youtube.py).
+[[tool.mypy.overrides]]
+module = ["yt_dlp", "yt_dlp.*"]
+ignore_missing_imports = true
+
 [tool.importlinter]
 root_package = "n2watch"
 
@@ -71,7 +77,7 @@ containers = ["n2watch"]
 layers = [
     "openapi | all_tables",
     "main",
-    "health | transcription",
+    "channels | health | transcription",
     "accounts",
     "core",
 ]
