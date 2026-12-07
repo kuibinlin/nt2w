@@ -2,8 +2,9 @@
 
 The steps of spec §19.2, 4 to 7. The models are behind `SpeechModels`; the rest
 is the pure pipeline of `n2watch.transcription`. Blocking: the stage runs it in
-a thread, and asks it to stop through `should_stop`, which it checks before
-each model call, since a model call itself cannot be interrupted.
+a thread, and asks it to stop through `should_stop`, which it checks after
+decoding, while waiting for the models and before each model call, since a
+model call itself cannot be interrupted.
 """
 
 from collections.abc import Callable
@@ -17,6 +18,7 @@ from n2watch.asr.speech_models import (
     Samples,
     SpeechModels,
     SpeechModelsOnce,
+    TranscriptionStopped,
 )
 from n2watch.core.settings import JobSettings
 from n2watch.transcription.chunk_transcripts import (
@@ -29,10 +31,6 @@ from n2watch.transcription.reconciliation import AlignmentError, TimedToken, is_
 from n2watch.videos.transcripts import Transcript
 
 logger = structlog.stdlib.get_logger(__name__)
-
-
-class TranscriptionStopped(Exception):
-    """The transcription was asked to stop: its job was taken away, or its worker is stopping."""
 
 
 def transcribe(
@@ -72,7 +70,7 @@ def transcribe_samples(
     chunk_transcripts: list[ChunkTranscript] = []
     truncated = False
     if samples:  # audio with no samples needs no model
-        with models.exclusive() as speech:
+        with models.exclusive(should_stop) as speech:
             for index, chunk in enumerate(split_at_quiet_points(samples, max_chunk_ms)):
                 chunk_samples = samples[chunk.start_sample : chunk.end_sample]
                 chunk_transcript, chunk_truncated = _transcribe_chunk(

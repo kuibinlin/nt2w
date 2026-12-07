@@ -3,7 +3,9 @@
 import threading
 import time
 
-from n2watch.asr.speech_models import SpeechModelsOnce
+import pytest
+
+from n2watch.asr.speech_models import SpeechModelsOnce, TranscriptionStopped
 from tests.unit.asr.fakes import ALIGNER_MODEL, ASR_MODEL, FakeSpeechModels
 
 
@@ -56,3 +58,30 @@ def test_c4_one_transcription_uses_the_models_at_a_time() -> None:
         thread.join()
 
     assert most_inside == 1
+
+
+def test_c2_a_transcription_told_to_stop_does_not_load_the_models() -> None:
+    once = SpeechModelsOnce(ASR_MODEL, ALIGNER_MODEL, lambda: pytest.fail("loaded the models"))
+
+    with pytest.raises(TranscriptionStopped), once.exclusive(should_stop=lambda: True):
+        pytest.fail("lent the models")
+
+
+def test_c2_a_transcription_waiting_for_the_models_stops_when_told() -> None:
+    once = SpeechModelsOnce(ASR_MODEL, ALIGNER_MODEL, lambda: FakeSpeechModels([]))
+    stop = threading.Event()
+    outcome: list[str] = []
+
+    def wait_for_the_models() -> None:
+        try:
+            with once.exclusive(should_stop=stop.is_set):
+                outcome.append("lent")
+        except TranscriptionStopped:
+            outcome.append("stopped")
+
+    with once.exclusive():
+        waiting = threading.Thread(target=wait_for_the_models)
+        waiting.start()
+        stop.set()
+        waiting.join(timeout=5)
+        assert outcome == ["stopped"]  # while the models are still in use

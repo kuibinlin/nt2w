@@ -13,7 +13,7 @@ import struct
 import threading
 import uuid
 import wave
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
@@ -93,7 +93,9 @@ def given_file(path: Path) -> AudioFor:
     """An audio provider that hands every job the same file, instead of downloading."""
 
     @contextmanager
-    def audio_for(job_input: TranscriptionInput, job_id: uuid.UUID) -> Iterator[Path]:
+    def audio_for(
+        job_input: TranscriptionInput, job_id: uuid.UUID, should_stop: Callable[[], bool]
+    ) -> Iterator[Path]:
         yield path
 
     return audio_for
@@ -235,6 +237,75 @@ async def test_ac31_a_stopping_worker_stops_inference_and_gives_the_job_back(
     assert await stored_segments(sessions, video_id) == 0
 
 
+class SlowYouTube:
+    """A download that reports progress until it is stopped, or for ten seconds."""
+
+    def __init__(self) -> None:
+        self.started = threading.Event()
+        self.ended = threading.Event()
+
+    def download(
+        self,
+        video_id: str,
+        folder: Path,
+        approve: Approve,
+        on_progress: ProgressCallback | None = None,
+    ) -> Path:
+        assert on_progress is not None
+        try:
+            (folder / "partial.webm").write_bytes(b"part of the audio")
+            self.started.set()
+            for _ in range(200):
+                on_progress(0.5)
+                threading.Event().wait(0.05)
+            return write_tone(folder / "downloaded.wav")
+        finally:
+            self.ended.set()
+
+
+async def test_ac31_a_stopping_worker_stops_the_download_and_removes_its_folder(
+    sessions: Sessions, settings: JobSettings, tmp_path: Path
+) -> None:
+    video_id = await add_video(sessions)
+    job_id = await enqueue_transcription(sessions, video_id)
+    youtube = SlowYouTube()
+    work, loader = work_for(settings, three_sentences(), video_id, youtube_audio(settings, youtube))
+    stop = asyncio.Event()
+
+    worker = asyncio.create_task(run_job(sessions, settings, job_id, work, stop))
+    await asyncio.to_thread(youtube.started.wait, 10)
+    stop.set()
+    await asyncio.wait_for(worker, timeout=10)
+
+    job = await load_job(sessions, job_id)
+    assert (job.status, job.attempts) == (JobStatus.QUEUED, 0)
+    # The download gives up at its next progress report, long before its ten seconds.
+    assert await asyncio.to_thread(youtube.ended.wait, 2)
+    await wait_until(lambda: _is_empty(tmp_path / "jobs"))
+    assert loader.loads == 0
+
+
+async def _is_empty(folder: Path) -> bool:
+    return not any(folder.iterdir())
+
+
+async def test_a_transcript_that_cannot_be_stored_fails_the_job_at_once(
+    sessions: Sessions, settings: JobSettings, wav: Path
+) -> None:
+    """Storing would fail the same way again, so a retry would only transcribe again."""
+    job_id = await enqueue_transcription(sessions, uuid.uuid4())
+    models = three_sentences()
+    work, _ = work_for(settings, models, uuid.uuid4(), given_file(wav))  # no such video
+
+    await run_job(sessions, settings, job_id, work)
+
+    job = await load_job(sessions, job_id)
+    assert (job.status, job.attempts) == (JobStatus.FAILED, 1)
+    assert job.last_error is not None and job.last_error.startswith(
+        "PermanentJobError: transcript not stored: VideoNotFound"
+    )
+
+
 async def test_ac23_an_alignment_failure_fails_the_job_at_once_and_saves_nothing(
     sessions: Sessions, settings: JobSettings, wav: Path
 ) -> None:
@@ -264,7 +335,7 @@ async def test_c3_a_video_that_needs_no_transcription_completes_without_loading_
         return None
 
     def must_not_download(
-        job_input: TranscriptionInput, job_id: uuid.UUID
+        job_input: TranscriptionInput, job_id: uuid.UUID, should_stop: Callable[[], bool]
     ) -> AbstractContextManager[Path]:
         raise AssertionError("downloaded a video that needed nothing")
 
@@ -288,7 +359,9 @@ async def test_a_refused_download_fails_at_once_and_a_transient_one_is_retried(
     video_id = await add_video(sessions)
     job_id = await enqueue_transcription(sessions, video_id)
 
-    def refused(job_input: TranscriptionInput, job_id: uuid.UUID) -> AbstractContextManager[Path]:
+    def refused(
+        job_input: TranscriptionInput, job_id: uuid.UUID, should_stop: Callable[[], bool]
+    ) -> AbstractContextManager[Path]:
         raise DownloadFailed(reason)
 
     work, loader = work_for(settings, three_sentences(), video_id, refused)

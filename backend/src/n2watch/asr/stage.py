@@ -23,15 +23,16 @@ from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from n2watch.asr.speech_models import AlignmentFailed, SpeechModelsOnce
-from n2watch.asr.transcribe import TranscriptionStopped, transcribe
+from n2watch.asr.speech_models import AlignmentFailed, SpeechModelsOnce, TranscriptionStopped
+from n2watch.asr.transcribe import transcribe
 from n2watch.core.settings import JobSettings
 from n2watch.download.failures import DownloadFailed
 from n2watch.download.stage import downloaded_audio
 from n2watch.download.youtube import AudioSource
 from n2watch.jobs.service import Lease, PermanentJobError
 from n2watch.jobs.worker import SaveResult, Work
-from n2watch.videos.transcripts import Transcript
+from n2watch.transcription.reconciliation import AlignmentError
+from n2watch.videos.transcripts import Transcript, VideoNotFound
 
 
 @dataclass(frozen=True)
@@ -45,8 +46,13 @@ class TranscriptionInput:
 FindInput = Callable[[Lease], Awaitable[TranscriptionInput | None]]
 """The job's video, or None when it needs no transcription (it has a complete transcript already)."""
 
-AudioFor = Callable[[TranscriptionInput, uuid.UUID], AbstractContextManager[Path]]
-"""The video's audio for the job with this ID, as a file that exists while the block runs. Blocking."""
+AudioFor = Callable[
+    [TranscriptionInput, uuid.UUID, Callable[[], bool]], AbstractContextManager[Path]
+]
+"""The video's audio for the job with this ID, as a file that exists while the block runs.
+
+Blocking. It gives up with `TranscriptionStopped` when the third argument, `should_stop`, says so.
+"""
 
 SaveTranscript = Callable[[AsyncSession, uuid.UUID, Transcript], Awaitable[None]]
 """Store the video's transcript, in the caller's transaction (`videos.transcripts.store_transcript`)."""
@@ -55,8 +61,18 @@ SaveTranscript = Callable[[AsyncSession, uuid.UUID, Transcript], Awaitable[None]
 def youtube_audio(settings: JobSettings, source: AudioSource) -> AudioFor:
     """Audio downloaded from YouTube into the job's own folder, removed when the block ends (WI-011)."""
 
-    def audio_for(job_input: TranscriptionInput, job_id: uuid.UUID) -> AbstractContextManager[Path]:
-        return downloaded_audio(job_input.youtube_video_id, job_id, settings, source)
+    def audio_for(
+        job_input: TranscriptionInput, job_id: uuid.UUID, should_stop: Callable[[], bool]
+    ) -> AbstractContextManager[Path]:
+        def stop_if_asked(fraction_done: float) -> None:
+            # Raised inside yt-dlp's progress hook, it ends the download, and
+            # `downloaded_audio` removes the folder on its way out.
+            if should_stop():
+                raise TranscriptionStopped
+
+        return downloaded_audio(
+            job_input.youtube_video_id, job_id, settings, source, on_progress=stop_if_asked
+        )
 
     return audio_for
 
@@ -98,7 +114,11 @@ def transcription_work(
             stop.set()
 
         async def save_transcript(session: AsyncSession) -> None:
-            await save(session, job_input.video_id, transcript)
+            try:
+                await save(session, job_input.video_id, transcript)
+            # Neither would change on a retry, which would only download and transcribe again.
+            except (VideoNotFound, AlignmentError) as error:
+                raise PermanentJobError(f"transcript not stored: {error!r}") from error
 
         return save_transcript
 
@@ -115,5 +135,5 @@ def _download_and_transcribe(
 ) -> Transcript:
     if stop.is_set():
         raise TranscriptionStopped
-    with audio_for(job_input, job_id) as audio_path:
+    with audio_for(job_input, job_id, stop.is_set) as audio_path:
         return transcribe(audio_path, models, settings, should_stop=stop.is_set)

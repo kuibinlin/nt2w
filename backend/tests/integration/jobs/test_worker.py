@@ -210,6 +210,21 @@ async def test_wi014_ac31_a_stopping_worker_gives_its_job_back_without_using_an_
     assert (job.status, job.attempts, job.last_error) == (JobStatus.QUEUED, 0, None)
 
 
+async def test_wi014_ac31_a_stopping_worker_claims_no_new_job(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    job_id = await enqueue_noop_job(sessions)
+    work = BlockingWork()
+    stop = asyncio.Event()
+    stop.set()
+
+    await run_job(sessions, job_settings, job_id, work, stop)
+
+    assert not work.started.is_set()
+    job = await load_job(sessions, job_id)
+    assert (job.status, job.attempts, job.fencing_token) == (JobStatus.QUEUED, 0, 0)
+
+
 async def test_wi014_c4_a_job_from_the_stream_holds_a_slot_of_the_process_until_it_ends(
     sessions: Sessions, job_settings: JobSettings, stream: str
 ) -> None:

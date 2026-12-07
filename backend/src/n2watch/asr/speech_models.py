@@ -16,6 +16,9 @@ from typing import Protocol
 type Samples = array[float]
 """16 kHz mono audio as float32 samples (`array("f")`)."""
 
+# How often a transcription waiting for the models looks whether it should stop.
+STOP_CHECK_SECONDS = 1.0
+
 
 class TranscriptionError(Exception):
     """The audio could not be transcribed. Trying again may help (a crash, a timeout)."""
@@ -28,6 +31,10 @@ class AlignmentFailed(TranscriptionError):
     audio and models, so trying again fails the same way (ADR-0008). The
     message gives positions and language names, never transcript text.
     """
+
+
+class TranscriptionStopped(Exception):
+    """The transcription was asked to stop: its job was taken away, or its worker is stopping."""
 
 
 @dataclass(frozen=True)
@@ -82,9 +89,20 @@ class SpeechModelsOnce:
         self._in_use = threading.Lock()
 
     @contextmanager
-    def exclusive(self) -> Iterator[SpeechModels]:
-        """Wait until no other transcription uses the models, then lend them, loading them the first time."""
-        with self._in_use:
+    def exclusive(self, should_stop: Callable[[], bool] = lambda: False) -> Iterator[SpeechModels]:
+        """Wait until no other transcription uses the models, then lend them, loading them the first time.
+
+        Raises:
+            TranscriptionStopped: `should_stop` said so while waiting, or before loading.
+        """
+        while not self._in_use.acquire(timeout=STOP_CHECK_SECONDS):
+            if should_stop():
+                raise TranscriptionStopped
+        try:
+            if should_stop():
+                raise TranscriptionStopped
             if self._models is None:
                 self._models = self._load()
             yield self._models
+        finally:
+            self._in_use.release()

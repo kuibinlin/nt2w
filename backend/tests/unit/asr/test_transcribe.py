@@ -4,8 +4,8 @@ from collections.abc import Callable
 
 import pytest
 
-from n2watch.asr.speech_models import AlignedWord, AlignmentFailed
-from n2watch.asr.transcribe import TranscriptionStopped, transcribe_samples
+from n2watch.asr.speech_models import AlignedWord, AlignmentFailed, TranscriptionStopped
+from n2watch.asr.transcribe import transcribe_samples
 from n2watch.transcription.chunking import split_at_quiet_points
 from n2watch.videos.transcripts import Transcript
 from tests.unit.asr.fakes import (

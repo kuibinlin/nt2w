@@ -56,7 +56,9 @@ def decode_audio(path: Path, *, timeout_seconds: int, ffmpeg: str = "ffmpeg") ->
         last_line = result.stderr.decode(errors="replace").strip().splitlines()[-1:] or [
             "no message"
         ]
-        raise TranscriptionError(f"ffmpeg could not decode the audio: {last_line[0]}")
+        # FFmpeg may name the file; the message is stored and logged, so it says "input" instead.
+        message = last_line[0].replace(f"file:{path.resolve()}", "input")
+        raise TranscriptionError(f"ffmpeg could not decode the audio: {message}")
 
     samples = array("f")
     samples.frombytes(result.stdout)

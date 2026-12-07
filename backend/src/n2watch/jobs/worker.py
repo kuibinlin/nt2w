@@ -124,6 +124,9 @@ async def run_job(
     given back without using up the attempt.
     """
     log = logger.bind(job_id=str(job_id))
+    if stop is not None and stop.is_set():
+        log.info("job not claimed: the worker is stopping")
+        return
     async with sessions.begin() as session:
         lease = await claim_job(session, job_id, settings)
     if lease is None:
@@ -158,28 +161,19 @@ async def run_job(
         return
 
     error = working.exception()
-    if error is None:
-        try:
-            await _complete(sessions, lease, working.result())
-        except LeaseLost:
-            log.warning(
-                "job lost to another worker before its outcome was saved; outcome discarded"
-            )
-            return
-        # The isolation point for saving: a result that cannot be saved fails the attempt.
-        except Exception as save_error:
-            error = save_error
-        else:
-            log.info("job succeeded")
-            return
-
+    if error is not None:
+        await _fail(sessions, settings, lease, error, log)
+        return
     try:
-        async with sessions.begin() as session:
-            await fail_job(session, lease, error, settings)
+        await _complete(sessions, lease, working.result())
     except LeaseLost:
         log.warning("job lost to another worker before its outcome was saved; outcome discarded")
         return
-    log.warning("job attempt failed", error_type=type(error).__name__, exc_info=error)
+    # The isolation point for saving: a result that cannot be saved fails the attempt.
+    except Exception as save_error:
+        await _fail(sessions, settings, lease, save_error, log)
+        return
+    log.info("job succeeded")
 
 
 async def _complete(
@@ -190,6 +184,23 @@ async def _complete(
         await complete_job(session, lease)
         if save is not None:
             await save(session)
+
+
+async def _fail(
+    sessions: async_sessionmaker[AsyncSession],
+    settings: JobSettings,
+    lease: Lease,
+    error: BaseException,
+    log: structlog.stdlib.BoundLogger,
+) -> None:
+    """End the attempt in failure: retried later, or failed for good (`fail_job`)."""
+    try:
+        async with sessions.begin() as session:
+            await fail_job(session, lease, error, settings)
+    except LeaseLost:
+        log.warning("job lost to another worker before its outcome was saved; outcome discarded")
+        return
+    log.warning("job attempt failed", error_type=type(error).__name__, exc_info=error)
 
 
 async def _give_back(

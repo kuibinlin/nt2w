@@ -49,6 +49,22 @@ def test_c6_a_file_ffmpeg_cannot_read_raises_a_transcription_error(tmp_path: Pat
         decode_audio(source, timeout_seconds=30)
 
 
+def test_c6_an_ffmpeg_error_names_no_path(tmp_path: Path) -> None:
+    """The message is stored with the job and logged (spec §17.8)."""
+    failing_ffmpeg = tmp_path / "failing-ffmpeg"
+    failing_ffmpeg.write_text(
+        f"#!{sys.executable}\nimport sys\n"
+        "sys.stderr.write(sys.argv[sys.argv.index('-i') + 1] + ': Invalid data found\\n')\n"
+        "sys.exit(1)\n"
+    )
+    failing_ffmpeg.chmod(0o700)
+
+    with pytest.raises(TranscriptionError) as caught:
+        decode_audio(tmp_path / "audio.wav", timeout_seconds=5, ffmpeg=str(failing_ffmpeg))
+
+    assert str(caught.value) == "ffmpeg could not decode the audio: input: Invalid data found"
+
+
 def test_c6_a_missing_ffmpeg_raises_a_transcription_error(tmp_path: Path) -> None:
     with pytest.raises(TranscriptionError, match="not installed"):
         decode_audio(tmp_path / "audio.wav", timeout_seconds=30, ffmpeg=str(tmp_path / "no-ffmpeg"))
