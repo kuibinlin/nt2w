@@ -17,6 +17,7 @@ dependencies = [
     "taskiq==0.13.0",
     "taskiq-redis==1.2.4",
     "uvicorn==0.55.0",
+    "yt-dlp[default,deno]==2026.12.6",
 ]
 
 [dependency-groups]
@@ -63,6 +64,12 @@ files = ["src", "tests", "migrations"]
 explicit_package_bases = true
 mypy_path = ["src", "."]
 
+# yt-dlp ships no type information; what it returns is checked where it is read
+# (download/youtube.py).
+[[tool.mypy.overrides]]
+module = ["yt_dlp", "yt_dlp.*"]
+ignore_missing_imports = true
+
 [tool.importlinter]
 root_package = "n2watch"
 
@@ -82,7 +89,7 @@ containers = ["n2watch"]
 layers = [
     "openapi | all_tables",
     "main",
-    "health | jobs | summaries | videos",
+    "download | health | jobs | summaries | videos",
     "transcription",
     "accounts",
     "core",

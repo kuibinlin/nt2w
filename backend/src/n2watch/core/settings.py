@@ -5,6 +5,8 @@ Every setting is an environment variable named N2WATCH_<FIELD>, listed in
 code is given a Settings object.
 """
 
+import tempfile
+from pathlib import Path
 from typing import Literal
 
 from pydantic import (
@@ -134,6 +136,38 @@ class JobSettings(Settings):
 
     job_redelivery_seconds: int = Field(default=900, ge=60, le=86400)
     """How long a job's message may go unanswered before it is sent again."""
+
+    # The download stage (spec sections 17.3 and 19.8).
+    download_folder: Path = Path(tempfile.gettempdir()) / "n2watch-jobs"
+    """Each job's working folder is made here and removed when the job ends."""
+
+    download_max_duration_minutes: int = Field(default=120, ge=1, le=24 * 60)
+    """Longer videos, and videos whose length YouTube does not give, are not downloaded."""
+
+    download_socket_timeout_seconds: int = Field(default=30, ge=1, le=300)
+    """How long YouTube may stay silent before a download fails and is retried."""
+
+    download_timeout_minutes: int = Field(default=30, ge=1, le=24 * 60)
+    """How long one download may take in all before it fails and is retried."""
+
+    download_conversion_timeout_seconds: int = Field(default=600, ge=10, le=2 * 60 * 60)
+    """How long FFmpeg may take to convert one video's audio."""
+
+    download_abandoned_folder_hours: int = Field(default=24, ge=1, le=30 * 24)
+    """A job folder older than this was left by a worker that was killed; the sweep removes it."""
+
+    @model_validator(mode="after")
+    def _abandoned_folders_must_outlast_a_job(self) -> JobSettings:
+        # A running job last changes its folder when its audio is written, then
+        # transcribes for a while: about 0.6 minutes per minute of audio on a
+        # CPU (spec section 19.10). Four times the longest video leaves room
+        # for the download, a larger model and a busy host.
+        if self.download_abandoned_folder_hours * 60 < 4 * self.download_max_duration_minutes:
+            raise ValueError(
+                f"{ENVIRONMENT_PREFIX}DOWNLOAD_ABANDONED_FOLDER_HOURS must be at least four times "
+                f"{ENVIRONMENT_PREFIX}DOWNLOAD_MAX_DURATION_MINUTES"
+            )
+        return self
 
     @field_validator("redis_url")
     @classmethod
