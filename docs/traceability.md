@@ -59,10 +59,10 @@ Section 17.8 of the spec lists further gate tests "in addition to all prior ACs"
 | CSRF protection on state-changing requests | §17.2 | M1 | |
 | IDOR and role-escalation tests on every resource | FR-01, §17.2 | M1, then every milestone | |
 | Webhook SSRF: only approved hosts, no redirects, no private addresses | FR-15, §17.7 | M5 | |
-| Duplicate stream delivery is a no-op | FR-08, §17.3 | M2 | |
-| Worker crash before and after commit | FR-08, §17.3, §18.3 | M2 | |
-| Broker loss and outbox replay | §17.3, §18.3 | M2 | |
-| Lease renewal for jobs longer than the reclaim interval | §17.3, §18.3 | M3 | |
+| Duplicate stream delivery is a no-op | FR-08, §17.3 | M2 | `backend/tests/integration/jobs/test_queue_gate.py`: `test_gate_one_job_published_three_times_to_two_workers_runs_once_and_all_are_acknowledged`, `test_gate_a_duplicate_arriving_while_the_job_runs_is_acknowledged_and_dropped`; claim race in `test_job_lifecycle.py::test_c2_two_workers_claiming_one_job_at_once_get_one_lease` (WI-008, no-op job) |
+| Worker crash before and after commit | FR-08, §17.3, §18.3 | M2 | `backend/tests/integration/jobs/test_queue_gate.py`: `test_gate_crash_before_commit_the_job_is_reclaimed_and_finished_on_the_next_attempt`, `test_gate_crash_after_commit_the_redelivered_message_is_a_no_op` (WI-008: a child-process worker killed with SIGKILL) |
+| Broker loss and outbox replay | §17.3, §18.3 | M2 | `backend/tests/integration/jobs/test_queue_gate.py`: `test_gate_broker_loss_jobs_lost_with_redis_are_replayed_from_the_outbox`, `test_gate_while_redis_cannot_be_reached_the_outbox_keeps_the_event` (WI-008: `FLUSHALL` and `CLIENT KILL`, not a host failure) |
+| Lease renewal for jobs longer than the reclaim interval | §17.3, §18.3 | M3 | Heartbeat only so far: `backend/tests/integration/jobs/test_worker.py::test_c4_the_heartbeat_extends_the_lease_while_the_work_runs` (WI-008). A real long job on the transcription worker is M3 |
 | Scheduler restart and overlapping due schedules | FR-05, §17.4 | M2 | |
 | Database backup and restore rehearsal | §17.8, §18.5 | M6 | |
 | Load test: 100 accounts, 5,000 subscriptions, synthetic fixtures | §17.8, §18.5 | M6 | |
