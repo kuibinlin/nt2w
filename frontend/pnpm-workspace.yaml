@@ -1,0 +1,15 @@
+# pnpm settings for the web application.
+
+# Install nothing published less than a day ago (pnpm's default, stated here so
+# that it is visible): a compromised release is usually caught within hours.
+minimumReleaseAge: 1440
+
+# The plugins eslint-config-next bundles still declare ESLint 9 at most, while
+# eslint-config-next itself supports ESLint 10 and ESLint 9 is out of support.
+# Lint was checked to run, and its jsx-a11y and import rules to fire, on ESLint
+# 10 (WI-001). Remove these once the plugins declare ESLint 10.
+peerDependencyRules:
+  allowedVersions:
+    eslint-plugin-import>eslint: "10"
+    eslint-plugin-jsx-a11y>eslint: "10"
+    eslint-plugin-react>eslint: "10"

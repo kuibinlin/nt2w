@@ -2,6 +2,8 @@
 
 Every package, image, tool and model N2Watch depends on directly, at the exact version in use, with where that version was checked. Spec section 18 makes this a release gate; the `/dependency` skill keeps it current. Transitive packages are pinned by the lockfiles and are not listed here.
 
+**Release age.** Nothing published less than a day before resolution is installed: pnpm's `minimumReleaseAge: 1440` in `frontend/pnpm-workspace.yaml`, and uv's `exclude-newer = "1 day"` in each Python project. A compromised release is usually caught within hours. Where the newest release was too young, the one before it is pinned and the row says so.
+
 ## Tools
 
 | Component | Version | Where it is used | Licence | Source checked and date | Compatibility evidence | Notes and known limits |
@@ -20,19 +22,43 @@ Pinned exactly in `backend/pyproject.toml`; the whole tree in `backend/uv.lock`.
 | CPython (backend) | 3.15.2 | `backend/.python-version`, backend image | PSF-2.0 | `uv python list`, 2026-12-07 | As above | OD-04 first choice; every dependency has 3.15 wheels or is pure Python, so the 3.14.10 fallback was not needed |
 | fastapi | 0.165.2 | API | MIT | PyPI, 2026-12-07 (released 2026-12-05) | As above | Same as spec §18 |
 | starlette | 1.10.0 (through fastapi) | API | BSD-3-Clause | PyPI, 2026-12-07 | As above | Transitive; listed because its test client decides the HTTP test package (httpx2) |
-| uvicorn | 0.56.0 | API server in the backend image | BSD-3-Clause | PyPI, 2026-12-07 (released 2026-12-07) | As above | Plain install, without the `standard` extras |
+| uvicorn | 0.55.0 | API server in the backend image | BSD-3-Clause | PyPI, 2026-12-07 (released 2026-11-28) | As above | Plain install, without the `standard` extras. 0.56.0 was published on the day of checking (release age) |
 | sqlalchemy[asyncio] | 2.1.10 | Database engine; async with greenlet | MIT | PyPI, 2026-12-07 | As above | Same as spec §18. The `asyncio` extra brings greenlet 3.5.6 (MIT and PSF-2.0), which has CPython 3.15 wheels |
 | alembic | 1.20.1 | Migrations, the `migrate` job | MIT | PyPI, 2026-12-07 | Upgrade and downgrade test from empty | |
 | psycopg[binary] | 3.3.9 | PostgreSQL driver, async for the API and sync for Alembic | LGPL-3.0-only | PyPI, 2026-12-07 | As above | The binary extra bundles libpq. LGPL: used unmodified as a library; note for the licence review (OD-25) |
 | pydantic | 2.14.4 | HTTP schemas, settings | MIT | PyPI, 2026-12-07 | As above | Its mypy plugin is enabled |
 | pydantic-settings | 2.16.4 | `core/settings.py` | MIT | PyPI, 2026-12-07 | As above | |
-| httpx2 | 2.18.1 (dev) | Starlette's test client | BSD-3-Clause | PyPI, 2026-12-07 (released 2026-12-07) | As above | Spec §18.1 lists httpx. Starlette 1.10 deprecates httpx for its test client in favour of httpx2, so the tests use httpx2. Which client the backend uses for its own outgoing calls is settled when the first one is written |
+| httpx2 | 2.18.0 (dev) | Starlette's test client | BSD-3-Clause | PyPI, 2026-12-07 (released 2026-12-04; 2.18.1 was too young) | As above | Spec §18.1 lists httpx. Starlette 1.10 deprecates httpx for its test client in favour of httpx2, so the tests use httpx2. Which client the backend uses for its own outgoing calls is settled when the first one is written |
 | pytest | 9.2.0 (dev) | Tests | MIT | PyPI, 2026-12-07 | As above | |
 | pytest-asyncio | 1.5.0 (dev) | Async tests | Apache-2.0 | PyPI, 2026-12-07 | As above | |
 | testcontainers[postgres] | 4.15.0 (dev) | Real PostgreSQL for integration tests | Apache-2.0 | PyPI, 2026-12-07 (released 2026-07-24) | As above | Owner's choice (WI-001). Needs `DOCKER_HOST` for the current Docker context and `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock` for its clean-up container; the Makefile sets both |
 | ruff | 0.17.6 (dev) | Format and lint | MIT | PyPI, 2026-12-07 | As above | Rule families from `docs/process/sdlc.md` section 5 |
 | mypy | 2.4.1 (dev) | Strict type checking | MIT | PyPI, 2026-12-07 | As above | |
 | import-linter | 2.17 (dev) | Import-boundary contracts | BSD-2-Clause | PyPI, 2026-12-07 | Contracts pass (WI-001 C8) | Named in `docs/process/sdlc.md` section 5 |
+
+## Frontend (Node and npm packages)
+
+Pinned exactly in `frontend/package.json` (`save-exact`); the whole tree in `frontend/pnpm-lock.yaml`. Checked on registry.npmjs.org on 2026-12-07. Compatibility evidence for every row: `pnpm install --frozen-lockfile` on Node 26.14.0, and format check, lint, type check, the Vitest tests and `next build` pass (WI-001).
+
+| Component | Version | Where it is used | Licence | Source checked and date | Compatibility evidence | Notes and known limits |
+|---|---|---|---|---|---|---|
+| Node.js | 26.14.0 LTS | `frontend/.node-version`, `engines`, frontend image | MIT | nodejs.org/dist/index.json, 2026-12-07 | As above | Same as spec §18. Installed with fnm 1.39.0 |
+| fnm | 1.39.0 | Node version on the developer machine | GPL-3.0 | Installed version, 2026-12-07 | As above | Same as spec §18. Not used in containers or CI |
+| pnpm | 12.26.0 | `packageManager` | MIT | npm registry, 2026-12-07 (released 2026-12-02) | As above | Spec §18 said 12.27.0, which does not exist; corrected in the spec |
+| next | 16.5.0 | Frontend framework, `output: "standalone"` | MIT | npm registry, 2026-12-07 (released 2026-12-02) | As above | Same as spec §18. 16.5.1 was published on the day of checking (release age) |
+| react, react-dom | 19.3.1 | Frontend | MIT | npm registry, 2026-12-07 (released 2026-10-14) | As above | Kept identical |
+| tailwindcss, @tailwindcss/postcss | 4.3.5 (dev) | Styles | MIT | npm registry, 2026-12-07 | As above | |
+| typescript | 6.0.3 (dev) | Type checking | Apache-2.0 | npm registry, 2026-12-07 | As above | 7.0.2 is the latest, but typescript-eslint 8.74 and eslint-config-next 16.5 require TypeScript below 6.1 |
+| @types/node | 26.6.11 (dev) | Types for Node 26 | MIT | npm registry, 2026-12-07 | As above | |
+| @types/react | 19.3.3 (dev) | Types | MIT | npm registry, 2026-12-07 | As above | |
+| @types/react-dom | 19.3.0 (dev) | Types | MIT | npm registry, 2026-12-07 | As above | |
+| eslint | 10.16.0 (dev) | Lint | MIT | npm registry, 2026-12-07 | Lint runs; a jsx-a11y rule and both import-boundary rules fire on deliberate faults (WI-001) | ESLint 9 is marked unsupported. eslint-plugin-import, eslint-plugin-jsx-a11y and eslint-plugin-react (bundled by eslint-config-next) still declare ESLint ≤ 9; allowed in `frontend/pnpm-workspace.yaml` with the reason |
+| eslint-config-next | 16.5.0 (dev) | Next.js, React, react-hooks, jsx-a11y and import rules | MIT | npm registry, 2026-12-07 | As above | Same version as next |
+| eslint-plugin-jsx-a11y | 6.10.2 (dev) | Its recommended rule set, on top of the few eslint-config-next enables | MIT | npm registry, 2026-12-07 (released 2024-10-26) | As above | Last release in 2024; watch for ESLint 10 support |
+| typescript-eslint | 8.74.0 (dev) | `recommended-type-checked` and `stylistic-type-checked` | MIT | npm registry, 2026-12-07 | As above | |
+| prettier | 3.10.2 (dev) | Format | MIT | npm registry, 2026-12-07 | As above | |
+| prettier-plugin-tailwindcss | 0.8.1 (dev) | Class sorting | MIT | npm registry, 2026-12-07 | As above | Resolved by path in `prettier.config.mjs`, so the hooks can run Prettier from the repository root |
+| vitest | 5.1.2 (dev) | Unit and component tests | MIT | npm registry, 2026-12-07 | As above | |
 
 ## Images
 

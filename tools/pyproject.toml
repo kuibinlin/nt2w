@@ -11,3 +11,5 @@ dependencies = [
 
 [tool.uv]
 package = false
+# As in backend/pyproject.toml: nothing published less than a day ago.
+exclude-newer = "1 day"

@@ -8,7 +8,7 @@
 
 ## Context
 
-OD-33 settled the principle: code is organised by feature in both the backend and the web application, and routes are thin. Spec section 18.2 gives only the top level (`backend/`, `asr/`, `web/`, `infra/`). The walking skeleton (WI-001) creates the first folders, and every later slice puts its code beside them, so the exact places are fixed once here. The area rules in `.claude/rules/` are matched to these paths.
+OD-33 settled the principle: code is organised by feature in both the backend and the web application, and routes are thin. Spec section 18.2 gives only the top level (`backend/`, `asr/`, `web/`, `infra/`); the owner asked during WI-001 for the Next.js application's folder to be called `frontend/`, so that the two halves are named for what they are. The walking skeleton (WI-001) creates the first folders, and every later slice puts its code beside them, so the exact places are fixed once here. The area rules in `.claude/rules/` are matched to these paths.
 
 ## Options considered
 
@@ -16,6 +16,7 @@ OD-33 settled the principle: code is organised by feature in both the backend an
 |---|---|---|
 | By feature, with a shared core (chosen) | What changes together lives together; a slice touches one folder per side; matches OD-33 and the project's rules | A newcomer must learn where shared code stops and a feature starts |
 | By layer (`routers/`, `models/`, `services/`; `components/`, `hooks/`) | Familiar from framework tutorials | One feature spreads over every folder; ruled out by OD-33 |
+| `web/` for the Next.js application, as spec §18.2 shows | Matches the specification's sketch | "Web" does not say which half of the system it is; the owner chose `frontend/` |
 | Backend package at `backend/n2watch/` (flat) | One folder less | Tests can import the source tree by accident instead of the installed package; `src/` is uv's default for an application with a package |
 
 ## Decision
@@ -36,7 +37,7 @@ n2watch/
       unit/                   pure logic, no database
       integration/            real PostgreSQL (Testcontainers)
   asr/                        separate transcription environment (ADR-0001), from M3
-  web/
+  frontend/
     src/app/                  Next.js routes: thin, compose features
     src/features/<feature>/   components, hooks, API calls and types of one feature
     src/shared/ui/            shadcn/ui components and other product-agnostic pieces
@@ -45,11 +46,11 @@ n2watch/
   compose.yaml, Makefile, .env.example
 ```
 
-A feature has only the files it needs: `health/` has a `routes.py` and nothing else. Imports point one way, enforced in `make check`: in the backend, `core` imports no feature, and a feature does not import another feature's modules other than its `service.py`; in the web application, `shared` imports neither `features` nor `app`, and a feature does not import another feature.
+A feature has only the files it needs: `health/` has a `routes.py` and nothing else. Imports point one way, enforced in `make check`: in the backend, `core` imports no feature, and a feature does not import another feature's modules other than its `service.py`; in the frontend, `shared` imports neither `features` nor `app`, and a feature does not import another feature.
 
 ## Consequences
 
-- A slice adds one folder in `backend/src/n2watch/` and one in `web/src/features/`, plus routes under `web/src/app/`.
+- A slice adds one folder in `backend/src/n2watch/` and one in `frontend/src/features/`, plus routes under `frontend/src/app/`.
 - shadcn/ui is configured to write its components to `src/shared/ui/` rather than its default `components/ui/`.
 - `.claude/rules/` path patterns are checked against this layout in WI-001.
 - Ruled out: folders by technical layer, barrel files that re-export a feature, and a `utils` package.

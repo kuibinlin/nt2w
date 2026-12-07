@@ -1,9 +1,9 @@
 ---
 paths:
-  - "web/**"
+  - "frontend/**"
 ---
 
-# Web application rules (Next.js App Router, TypeScript, shadcn/ui, Tailwind)
+# Frontend rules (Next.js App Router, TypeScript, shadcn/ui, Tailwind)
 
 Spec: sections 11 and 17.1. General style is in `code-style.md`; what the interface must feel like is in `ui-ux.md` and `docs/ux/design-brief.md`. This file is how the frontend code is put together.
 

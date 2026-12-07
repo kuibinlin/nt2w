@@ -12,6 +12,7 @@ repos:
       - id: check-merge-conflict
       - id: check-added-large-files
       - id: check-yaml
+        exclude: ^frontend/pnpm-lock\.yaml$ # generated, and several documents in one file
       - id: check-toml
       - id: end-of-file-fixer
       - id: trailing-whitespace
@@ -44,3 +45,10 @@ repos:
         language: system
         entry: uv run --project backend --locked --quiet ruff check
         files: ^backend/.*\.py$
+
+      # Prettier from the frontend's own install (frontend/package.json).
+      - id: prettier
+        name: prettier (frontend)
+        language: system
+        entry: frontend/node_modules/.bin/prettier --write --ignore-unknown --log-level warn
+        files: ^frontend/

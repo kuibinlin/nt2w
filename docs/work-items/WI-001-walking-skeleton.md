@@ -21,10 +21,10 @@ A developer clones the repository, runs one install command and one start comman
 ## In scope
 
 - **Pre-commit, first:** `.pre-commit-config.yaml` run by a pinned pre-commit from `.githooks/pre-commit` (the framework will not install its own hook while `core.hooksPath` is set). Hooks: whitespace and file hygiene, gitleaks on staged changes, and, once each project exists, Ruff and Prettier as local hooks that use the project's own pinned install, so each tool is pinned in one place.
-- The package layout by feature for `backend/` and `web/`, recorded as an ADR (OD-33 fixes the principle; the ADR fixes the folders).
+- The package layout by feature for `backend/` and `frontend/`, recorded as an ADR (OD-33 fixes the principle; the ADR fixes the folders).
 - `backend/`: Python project with uv, pinned to the Python version chosen under OD-04; FastAPI app with `GET /health`; async SQLAlchemy with psycopg 3; Alembic with one empty baseline revision; a minimal settings module holding the database address only.
-- `web/`: Next.js App Router project with pnpm and a pinned Node version; a placeholder home page; a typed configuration module; the `/api/*` rewrite.
-- `compose.yaml` with `web`, `api`, `postgres` and the one-shot `migrate` job; `api` starts only after `migrate` has succeeded. Dockerfiles for the backend image (used by `api` and `migrate`) and the web image. Images pinned by tag and digest, non-root, health checks, restart policies, resource limits.
+- `frontend/`: Next.js App Router project with pnpm and a pinned Node version; a placeholder home page; a typed configuration module; the `/api/*` rewrite.
+- `compose.yaml` with `frontend`, `api`, `postgres` and the one-shot `migrate` job; `api` starts only after `migrate` has succeeded. Dockerfiles for the backend image (used by `api` and `migrate`) and the frontend image. Images pinned by tag and digest, non-root, health checks, restart policies, resource limits.
 - `.env.example`; local secrets in `.env`, which the install command creates with a random database password if it does not exist and never prints.
 - Tool configuration as `docs/process/sdlc.md` section 5 sets it: Ruff, mypy strict with the Pydantic plugin, ESLint flat config with typescript-eslint, react-hooks and jsx-a11y, Prettier with the Tailwind plugin, Vitest, pytest with pytest-asyncio and Testcontainers.
 - A `Makefile` with `install` (frozen installs, `core.hooksPath`, `.env`), `check` (format check, lint, types, tests, both projects), each of those separately, `up`, `down` and `stack-test` (the end-to-end check).
@@ -60,7 +60,7 @@ No numbered acceptance criteria or release-gate checks fall in this slice; the c
 | C5 | Only the web port is published, and only on 127.0.0.1; `api` and `postgres` are not reachable from the host | end-to-end | Stack test reads the published ports from `docker compose ps` and checks nothing else is published |
 | C6 | Every image is pinned by tag and digest; every long-running container runs as a non-root user and has a health check | end-to-end | Stack test inspects `docker compose config` for `@sha256:` and `healthcheck`, and runs `id -u` in `web` and `api` |
 | C7 | A missing or malformed database address stops the API at start-up with a message naming the variable; a missing API address stops the web server likewise | unit | pytest on the settings module; Vitest on the web configuration module |
-| C8 | `make check` passes on the finished tree and fails on a format error, a lint error, a type error, a failing test and a broken import boundary, in each project | manual, dated | Introduce each fault in turn in `backend/` and `web/`, run `make check`, record the failing step, revert |
+| C8 | `make check` passes on the finished tree and fails on a format error, a lint error, a type error, a failing test and a broken import boundary, in each project | manual, dated | Introduce each fault in turn in `backend/` and `frontend/`, run `make check`, record the failing step, revert |
 | C9 | The pre-commit hook rejects a commit that stages a badly formatted file or a fake secret, and accepts a clean one | manual, dated | Stage each case in a scratch commit, record the hook's verdict, revert |
 | C10 | The format-on-edit hook formats an edited `.py` and `.tsx` file | manual, dated | Edit a file with deliberately bad formatting through Claude Code's Edit tool and read the result |
 | C11 | Installs are frozen and every pin is recorded: `uv sync --locked` and `pnpm install --frozen-lockfile` succeed; each package, image and tool in the tree has a row in `docs/dependency-baseline.md` with version, source and licence | manual, dated | Run the installs from a clean checkout; compare the lockfiles' direct dependencies, the images and the tools with the baseline |
@@ -76,7 +76,7 @@ Failure cases tested: crash or interruption (C2, database down); bad input (C7, 
 
 **Same-origin routing.** The web server rewrites `/api/:path*` to the API on the private network (`API_INTERNAL_URL`), so the browser sees one origin and session cookies work later without CORS. The API's own routes carry no `/api` prefix. A reverse proxy (for TLS on a LAN) would be a new container and an ADR; not needed until access from beyond this machine is.
 
-**Health.** One route, `GET /health`, runs `SELECT 1` with a short timeout and answers 200 or 503 with `{"status": …, "database": …}`. Compose's health check for `api` uses it; `web` gets its own trivial check. Readiness and liveness are not split until there is a reason.
+**Health.** One route, `GET /health`, runs `SELECT 1` with a short timeout and answers 200 or 503 with `{"status": …, "database": …}`. Compose's health check for `api` uses it; `frontend` gets its own trivial check. Readiness and liveness are not split until there is a reason.
 
 **Migrations.** Alembic with an empty baseline revision, so that the `migrate` job and the "from empty" test have something real to run. `migrate` uses the backend image with a different command.
 
@@ -86,7 +86,7 @@ Failure cases tested: crash or interruption (C2, database down); bad input (C7, 
 
 **Import boundaries.** Backend: `core` imports no feature; a feature does not import another feature's internals. Web: `shared` imports neither `features` nor `app`; a feature imports no other feature and not `app`. import-linter and the web rule are named in `docs/process/sdlc.md` section 5 and in this roadmap slice; recorded through `/dependency` and listed at hand-over.
 
-**Layout (for the ADR).** Backend: `backend/src/n2watch/` with `core/` (settings, database) and one package per feature, starting with `health/`; tests in `backend/tests/` split into `unit/` and `integration/`. Web: `web/src/app/` (thin routes), `web/src/features/`, `web/src/shared/`.
+**Layout (ADR-0003).** Backend: `backend/src/n2watch/` with `core/` (settings, database) and one package per feature, starting with `health/`; tests in `backend/tests/` split into `unit/` and `integration/`. Frontend: `frontend/src/app/` (thin routes), `frontend/src/features/`, `frontend/src/shared/`.
 
 ## Steps
 
@@ -95,7 +95,7 @@ Failure cases tested: crash or interruption (C2, database down); bad input (C7, 
 3. Settle tool versions (uv, Node, pnpm) and the Python and PostgreSQL versions.
 4. `backend/`: project, pins, Ruff and mypy configuration, settings module with its test (C7), `/health` with its integration tests through Testcontainers (C2, C3). Add Ruff to pre-commit.
 5. Alembic and the baseline revision, with the upgrade and downgrade test (C4, integration part).
-6. `web/`: project, pins, ESLint, Prettier and Vitest configuration, configuration module with its test (C7), the `/api` rewrite, placeholder page. Add Prettier to pre-commit.
+6. `frontend/`: project, pins, ESLint, Prettier and Vitest configuration, configuration module with its test (C7), the `/api` rewrite, placeholder page. Add Prettier to pre-commit.
 7. Dockerfiles, `compose.yaml`, `.env.example`, `migrate` job; `make install`, `up`, `down` (C12).
 8. `make check` and the separate targets; import-boundary contracts (C8); `make stack-test` (C1, C4, C5, C6).
 9. The untested-criteria script (C13) and the CI workflow (C14, run locally step by step).
