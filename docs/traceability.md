@@ -18,8 +18,8 @@ Milestones (section 14 of the spec): **M1** Foundation · **M2** Monitoring · *
 | AC-04 | Manual sync of a historical date; not limited to RSS history | FR-06 | M2 | |
 | AC-05 | Catch-up after missed scheduled checks, no duplicate AI work | FR-05, FR-08 | M2 | |
 | AC-06 | Two simultaneous runs, one video → one record, one transcription job | FR-07, FR-08 | M2 | |
-| AC-07 | Repeat sync of a completed video does no new download, ASR or summary | FR-08 | M3 | |
-| AC-08 | Summary fails after ASR → only the summary is retried | FR-08, FR-11 | M3 | |
+| AC-07 | Repeat sync of a completed video does no new download, ASR or summary | FR-08 | M3 | Summary part only: `backend/tests/integration/test_summaries.py`: `test_ac07_a_summarised_video_is_not_summarised_again` (WI-012: the stored summary is returned without calling the model; download, ASR and the repeat sync itself in M3 slice 7) |
+| AC-08 | Summary fails after ASR → only the summary is retried | FR-08, FR-11 | M3 | Summary part only: `backend/tests/integration/test_summaries.py`: `test_ac08_a_failed_summary_stores_nothing_and_a_retry_writes_it` (WI-012: a failed summary stores nothing and a retry writes it from the given transcript; retrying only the summary job, with the transcript intact, in M3 slice 7) |
 | AC-09 | English and Mandarin samples give readable, aligned transcripts | FR-09 | M3 | |
 | AC-10 | Long audio: timestamps stay relative to the video; no boundary duplication | FR-09 | M3 | |
 | AC-11 | Readable transcript and segments hold the same text; one ASR run | FR-10 | M3 | `backend/tests/integration/test_transcripts.py`: `test_ac11_the_readable_transcript_is_the_segments_text_joined_with_no_word_changed` (English, Mandarin, mixed with symbols; the full text is derived from the stored segments, `store_transcript` has no recogniser) (WI-013: synthetic segments; on real audio in M3 slice 7) |

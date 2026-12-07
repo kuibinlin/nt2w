@@ -25,8 +25,8 @@ Decisions the specification leaves open (marked TBD, proposed, recommended or "p
 | OD-09 | Shorts and livestream policy: exclude Shorts, skip live and upcoming, include finished recordings | Proposed defaults; Shorts configurable | FR-06, §19.8 | M2 | Proposed |
 | OD-10 | Date-only publication metadata: how boundary ambiguity is handled in sync windows | Flag date-only precision; rule not written | FR-06 | M2 | Open |
 | OD-11 | Retry and backoff numbers per stage (attempts, delays, lease and reclaim timeouts) | "Bounded"; no numbers | FR-05, FR-08, §17.3, §18.3 | M2 | Decided (ADR-0005) |
-| OD-12 | Ollama summary model, context length and quantisation | Configurable; not chosen; licence to verify | §2, §17.5, §18.4 | M3 | Open |
-| OD-13 | Summary language and variants (source language by default; multilingual videos) | Proposed: source language; final policy TBD | FR-11 | M3 | Proposed |
+| OD-12 | Ollama summary model, context length and quantisation | Configurable; not chosen; licence to verify | §2, §17.5, §18.4 | M3 | Open. ADR-0006 (accepted under delegation, 2026-12-08; owner to confirm) makes them operator settings with no default model; the choice itself waits for the benchmark (M3 slice 7) |
+| OD-13 | Summary language and variants (source language by default; multilingual videos) | Proposed: source language; final policy TBD | FR-11 | M3 | Confirmed (2026-12-08, under the owner's delegation; confirm at hand-over): source language, built in WI-012; an output-language setting for multilingual videos is still to decide |
 | OD-14 | Degraded result when timestamp alignment fails: fail the video, or show a marked text-only transcript | TBD. Dongle fails the video | FR-09, §19.11 | M3 | Decided (ADR-0008): fail at once, no text-only transcript (2026-12-08, under the owner's delegation; confirm at hand-over) |
 | OD-15 | Videos YouTube labels as neither English nor Mandarin: skip before download, or attempt | Open | §16, §19.8 | M3 | Open |
 | OD-16 | Keep each segment's timed tokens (JSONB) | Proposed | FR-10, §10, §19.6 | M3 | Confirmed (2026-12-08, under the owner's delegation; confirm at hand-over); built in WI-013 |
