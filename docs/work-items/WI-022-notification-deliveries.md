@@ -1,6 +1,6 @@
 # WI-022: Each follower gets one message per new summarised video on each of their destinations, and the message is enough to decide
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M5 (roadmap M5, slices 2 and 3)
 - **Requirements:** FR-16 (delivery rules), FR-08 (idempotency and recovery for deliveries), FR-02 (shared content, private destinations), FR-15 (adapters, retry guidance)
 - **Spec sections:** §5 (FR-08), §9 (FR-15, FR-16), §10 (notification_deliveries), §11, §12, §13 (AC-19, AC-20, AC-22, AC-32), §17.3, §17.7
@@ -78,21 +78,87 @@ Every way a delivery's job can end failed leaves the delivery visibly not sent. 
 
 ## Progress
 
-2026-12-08: started.
+2026-12-08: started; built in steps 1 to 5; reviewed (reliability, security, change, UX) and the findings handled; all checks run after the last code change. In review.
 
 ## Done checklist
 
-- [ ] Every criterion has a passing test, recorded in `docs/traceability.md` for AC- criteria
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] A second user cannot see or change what was added
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] Pages were looked at: screenshots at phone and desktop widths
-- [ ] No secret, credential or transcript text in logs, fixtures or commits
-- [ ] The schema change is in `0001_initial` and builds from empty
-- [ ] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done; findings handled
-- [ ] What was not verified is stated
+- [x] Every criterion has a passing test, recorded in `docs/traceability.md` for AC- criteria
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] A second user cannot see or change what was added (C4, C8)
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`; change review)
+- [x] Pages were looked at: screenshots at phone and desktop widths
+- [x] No secret, credential or transcript text in logs, fixtures or commits
+- [x] The schema change is in `0001_initial` and builds from empty
+- [x] Specification, ADRs, open decisions and code agree
+- [x] Independent review done; findings handled
+- [x] What was not verified is stated
 
 ## Evidence
 
+Run on 2026-12-08, at 3619ce3, the last code change (the commit after it changes only this file and the roadmap):
+
+- `make check`: exit 0. "All checks passed!", "Contracts: 1 kept, 0 broken.", "Success: no issues found in 228 source files", "1342 passed in 131.27s"; Vitest "Test Files 20 passed (20)", "Tests 205 passed (205)"; API types up to date.
+- `make browser-test`: exit 0. "160 passed", "5 skipped".
+- `make screenshots`: exit 0. "57 passed". Looked at: `notifications-{phone,desktop}-{light,dark}-last-delivery.png`, `notifications-phone-light-{list,tested-and-removing}.png`.
+- `make stack-test`: exit 0. "stack-test passed".
+
+Tests by criterion:
+
+- AC-19, AC-20, AC-22, AC-32: as `docs/traceability.md` records.
+- C1: `tests/integration/notifications/test_deliveries.py::test_c1_*`, including a destination held while deliveries are created.
+- C2: `test_deliveries.py::test_c2_*`.
+- C3: `test_deliveries.py::test_c3_*`, including the reason recorded on giving up and a failed delivery failing its job; `tests/integration/jobs/test_job_lifecycle.py::test_wi022_c3_*`; `tests/unit/notifications/test_sending.py::test_c3_*`.
+- C4: `test_deliveries.py::test_c4_*`.
+- C5: `tests/unit/notifications/test_history.py`; `test_deliveries.py::test_c5_*`.
+- C6: `tests/unit/notifications/test_message.py::test_c6_*`, including bare links and a fake footer line.
+- C7: `test_message.py::test_c7_*`.
+- C8: `tests/integration/test_destination_last_delivery.py`; `frontend/src/features/notifications/notifications-page.test.tsx`.
+- C9: `tests/integration/test_compose_notification_key.py`.
+
+The two fixes found by the reliability review were each checked to fail without their fix:
+- a destination held while deliveries are created;
+- a failed delivery failing its job.
+
+Reviews:
+
+- **Reliability.**
+  - Fixed: a delivery left `pending` or `sending` when its job failed by another route (crash or lease lost on the last attempt, or an unexpected error) now shows as not sent, with a reason that says it may have arrived.
+  - Fixed: a destination removed while deliveries are created no longer undoes the caller's transaction (`FOR KEY SHARE`).
+  - Fixed: a job that stopped between saving its delivery's failure and its own now fails on its next attempt.
+- **Security.** Fixed: untrusted text could add links, and Telegram would preview the first. Links in untrusted text are now broken with a word joiner, Telegram previews nothing, and Slack unfurls nothing.
+- **Change.**
+  - Fixed: C9 had no test.
+  - Fixed: the stuck delivery (as under Reliability).
+  - Fixed: PATCH answered `last_delivery: null`.
+  - Fixed: invisible characters were written literally.
+  - Fixed: "Try again in a few minutes." was shown for a summary that cannot be retried.
+  - Fixed: `_Message` is renamed `_Attempt`.
+  - Fixed: the test helpers are moved to `support.py`.
+  - Not changed: the "last attempt" rule is still repeated from the jobs module. A comment now names the coupling; `channels/sync_job.py` repeats it the same way.
+- **UX.**
+  - UX-017 is fixed for summaries.
+  - UX-072 is fixed.
+  - UX-073 is fixed in part.
+  - UX-071, UX-074 to UX-078 are recorded as open.
+
+Not verified:
+
+- Behaviour on the real platforms, which no test contacts:
+  - the length limits (Telegram 4096, Slack and Google Chat 4000);
+  - Google Chat's treatment of a word joiner after `<`;
+  - whether each platform's link detection stops at a word joiner;
+  - Slack's webhook accepting `unfurl_links` and `unfurl_media`.
+- The calls from the summary stage and from rediscovery (WI-017).
+- A worker stopped by SIGTERM during a send. By reading the code, the job is given back and the next attempt sends again with `SENT_AGAIN`.
+
 ## Follow-ups
+
+- WI-017: call `enqueue_deliveries(session, video_id)` in the transaction that stores a summary, and when discovery finds a video that is already summarised (FR-08 row 4).
+- A worker for deliveries only, with its own stream, so that the key is not held by the process that runs yt-dlp (M3 slice 7 / M6).
+- Owner to confirm ADR-0018 and its delegated choices:
+  - one shortened message rather than splitting;
+  - first-sync videos sent by default, older ones not;
+  - the history switches are operator settings, not §11's per-user `notify` flag.
+- Telegram could preview the YouTube link alone (`link_preview_options.url`) rather than nothing, for task T9.
+- A shared "on job failed" hook for stages whose records outlive their job: deliveries and sync runs (`channels/sync_job.py`).
+- UX-071, UX-073 to UX-078.
