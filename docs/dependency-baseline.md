@@ -2,15 +2,14 @@
 
 Every package, image, tool and model N2Watch depends on directly, at the exact version in use, with where that version was checked. Spec section 18 makes this a release gate; the `/dependency` skill keeps it current. Transitive packages are pinned by the lockfiles and are not listed here.
 
-**Release age.** Nothing published less than a day before resolution is installed: pnpm's `minimumReleaseAge: 1440` in `frontend/pnpm-workspace.yaml`, and uv's `exclude-newer = "1 day"` in each Python project. A compromised release is usually caught within hours. Where the newest release was too young, the one before it is pinned and the row says so.
+**Release age.** Nothing published less than a day before resolution is installed: pnpm's `minimumReleaseAge: 1440` in `frontend/pnpm-workspace.yaml`, and uv's `exclude-newer = "1 day"` in `backend/pyproject.toml`. A compromised release is usually caught within hours. Where the newest release was too young, the one before it is pinned and the row says so.
 
 ## Tools
 
 | Component | Version | Where it is used | Licence | Source checked and date | Compatibility evidence | Notes and known limits |
 |---|---|---|---|---|---|---|
-| uv | 0.13.13 | Python environments and locks for every Python project | MIT or Apache-2.0 | github.com/astral-sh/uv releases, 2026-12-07 | `uv lock` and `uv sync --locked` in `tools/` | Same as spec §18. Updated on the developer machine from 0.13.3 with `uv self update 0.13.13` |
-| CPython (tools) | 3.15.2 | `tools/` environment | PSF-2.0 | `uv python list`, 2026-12-07 | pre-commit 4.7.0 installs and runs | Same as the application target under OD-04 |
-| pre-commit | 4.7.0 | `tools/`, run from `.githooks/pre-commit` | MIT | pypi.org/project/pre-commit, 2026-12-07 (released 2026-10-12) | Hooks run on the staged tree; WI-001 C9 | Requires Python ≥ 3.11. Owner chose the framework (WI-001) |
+| uv | 0.13.13 | Python environment and lock of the backend; `COPY --from` in the backend image | MIT or Apache-2.0 | github.com/astral-sh/uv releases, 2026-12-07 | `uv lock` and `uv sync --locked` in `backend/`; image builds | Same as spec §18. Updated on the developer machine from 0.13.3 with `uv self update 0.13.13` |
+| pre-commit | 4.7.0 | Backend development dependency, run from `.githooks/pre-commit` | MIT | pypi.org/project/pre-commit, 2026-12-07 (released 2026-10-12) | Hooks run on the staged tree; WI-001 C9 | Requires Python ≥ 3.11. Owner chose the framework (WI-001) |
 | pre-commit-hooks | v6.0.0 (commit 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c) | `.pre-commit-config.yaml`: file hygiene hooks | MIT | github.com/pre-commit/pre-commit-hooks tags, 2026-12-07 | All hooks pass on the repository | Pinned to the commit, not the tag. Fetched from GitHub on first run |
 
 ## Python packages (backend)

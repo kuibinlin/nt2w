@@ -1,4 +1,8 @@
-# pnpm settings for the web application.
+# pnpm settings for the frontend.
+
+# `pnpm add` writes exact versions; an install on the wrong Node version fails.
+saveExact: true
+engineStrict: true
 
 # Install nothing published less than a day ago (pnpm's default, stated here so
 # that it is visible): a compromised release is usually caught within hours.

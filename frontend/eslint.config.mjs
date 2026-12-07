@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
@@ -8,9 +8,11 @@ import typescriptEslint from "typescript-eslint";
 
 // One direction of imports: shared → features → app (ADR-0003). A feature
 // imports no other feature; what two features need moves to shared.
-const features = readdirSync("src/features", { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name);
+const features = existsSync("src/features")
+  ? readdirSync("src/features", { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+  : [];
 
 const importBoundaries = [
   {

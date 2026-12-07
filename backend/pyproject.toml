@@ -18,6 +18,7 @@ dev = [
     "httpx2==2.18.0",
     "import-linter==2.17",
     "mypy==2.4.1",
+    "pre-commit==4.7.0",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "ruff==0.17.6",
@@ -30,7 +31,7 @@ build-backend = "uv_build"
 
 [tool.uv]
 # Resolve nothing published less than a day ago: a compromised release is
-# usually caught within hours. The web application's pnpm does the same.
+# usually caught within hours. The frontend's pnpm does the same.
 exclude-newer = "1 day"
 
 [tool.ruff]
@@ -48,9 +49,28 @@ strict = true
 plugins = ["pydantic.mypy"]
 files = ["src", "tests", "migrations"]
 
+[tool.importlinter]
+root_package = "n2watch"
+
+# One direction of imports (ADR-0003): main → features → core. Every module
+# directly under n2watch must be listed (exhaustive), so a new feature cannot
+# skip the check. Features go on the middle line, separated by " | ", which
+# also forbids them from importing each other; when a feature must call another
+# feature's service.py, add an ignore for exactly that import.
+[[tool.importlinter.contracts]]
+name = "main imports features, features import core, core imports neither"
+type = "layers"
+containers = ["n2watch"]
+layers = [
+    "main",
+    "health",
+    "core",
+]
+exhaustive = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
-addopts = ["--strict-markers"]
+addopts = ["--strict-markers", "--import-mode=importlib"]

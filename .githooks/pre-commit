@@ -3,8 +3,8 @@
 #
 # The pre-commit framework normally installs its own hook into .git/hooks, but
 # this repository keeps its hooks in .githooks (git config core.hooksPath
-# .githooks), so this script calls it instead. pre-commit itself is locked in
-# the tools/ environment.
+# .githooks), so this script calls it instead. pre-commit itself is a locked
+# development dependency of the backend.
 
 root=$(git rev-parse --show-toplevel)
-exec uv run --project "$root/tools" --locked --quiet pre-commit run --config "$root/.pre-commit-config.yaml"
+exec uv run --project "$root/backend" --locked --quiet pre-commit run --config "$root/.pre-commit-config.yaml"

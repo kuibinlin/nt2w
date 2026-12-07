@@ -42,7 +42,7 @@ n2watch/
     src/features/<feature>/   components, hooks, API calls and types of one feature
     src/shared/ui/            shadcn/ui components and other product-agnostic pieces
     src/shared/lib/           configuration and other shared code
-  tools/                      repository-wide developer tools (pre-commit, scripts), own lock
+  scripts/                    the few shell scripts that make and CI run (stack test, criteria report)
   compose.yaml, Makefile, .env.example
 ```
 
@@ -53,7 +53,8 @@ A feature has only the files it needs: `health/` has a `routes.py` and nothing e
 - A slice adds one folder in `backend/src/n2watch/` and one in `frontend/src/features/`, plus routes under `frontend/src/app/`.
 - shadcn/ui is configured to write its components to `src/shared/ui/` rather than its default `components/ui/`.
 - `.claude/rules/` path patterns are checked against this layout in WI-001.
-- Ruled out: folders by technical layer, barrel files that re-export a feature, and a `utils` package.
+- Repository-wide developer tools (pre-commit) are development dependencies of the backend, not a project of their own.
+- Ruled out: folders by technical layer, barrel files that re-export a feature, a `utils` package, and placeholder folders or files kept only to show where code will go.
 
 ## How we will know it was wrong
 

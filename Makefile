@@ -1,0 +1,72 @@
+# Developer commands for N2Watch. `make help` lists them.
+#
+# The backend runs through uv, the frontend through pnpm on the Node version in
+# frontend/.node-version (through fnm when it is installed, as on a developer
+# machine; CI installs that Node version itself).
+
+.DEFAULT_GOAL := help
+SHELL := /bin/sh
+
+BACKEND := cd backend && uv run --locked
+FNM := $(if $(shell command -v fnm),fnm exec --using=.node-version)
+FRONTEND := cd frontend && $(FNM) pnpm --silent
+
+# Testcontainers starts PostgreSQL for the integration tests. It needs the
+# address of the current Docker engine, and the engine's socket path inside
+# the Docker VM for its clean-up container.
+export DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE ?= /var/run/docker.sock
+
+.PHONY: help install check format format-check lint types test up down db-reset stack-test criteria
+
+help: ## List the commands
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-13s %s\n", $$1, $$2}'
+
+install: ## Install locked dependencies, the git hooks and a local .env
+	git config core.hooksPath .githooks
+	cd backend && uv sync --locked
+	cd frontend && $(FNM) pnpm install --frozen-lockfile
+	@if [ ! -f .env ]; then \
+		sed "s/^N2WATCH_POSTGRES_PASSWORD=.*/N2WATCH_POSTGRES_PASSWORD=$$(openssl rand -hex 24)/" .env.example > .env; \
+		echo "Created .env with a random database password."; \
+	fi
+
+check: format-check lint types test ## Format check, lint, types and tests: run before every commit
+
+format: ## Format everything
+	$(BACKEND) ruff format .
+	$(FRONTEND) format
+
+format-check: ## Fail if anything is not formatted
+	$(BACKEND) ruff format --check .
+	$(FRONTEND) format:check
+
+lint: ## Lint, including the import boundaries
+	$(BACKEND) ruff check .
+	$(BACKEND) lint-imports
+	$(FRONTEND) lint
+
+types: ## Strict type checks
+	$(BACKEND) mypy
+	$(FRONTEND) typecheck
+
+test: ## Unit and integration tests (needs Docker for PostgreSQL)
+	$(BACKEND) pytest
+	$(FRONTEND) test
+
+up: ## Build and start the stack; the frontend is on http://127.0.0.1:3000
+	docker compose up --build --detach --wait
+
+down: ## Stop the stack, keeping the database
+	docker compose down
+
+db-reset: ## Delete the local database and start again from the migration (ADR-0004)
+	docker compose down
+	docker volume rm --force n2watch_postgres-data
+	docker compose up --build --detach --wait
+
+stack-test: ## End to end: a clean copy of the committed tree, installed, started and checked
+	scripts/stack-test.sh
+
+criteria: ## List acceptance criteria that no test names
+	scripts/untested-criteria.sh

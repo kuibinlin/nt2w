@@ -1,6 +1,6 @@
 # Checks run on the staged files before every commit, through
 # .githooks/pre-commit. Run them on everything with:
-#   uv run --project tools pre-commit run --all-files
+#   uv run --project backend pre-commit run --all-files
 #
 # Remote hooks are pinned to a commit and an image digest; the formatters for
 # each application are local hooks that use the application's own pinned
