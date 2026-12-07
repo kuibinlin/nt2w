@@ -12,7 +12,7 @@ from datetime import datetime
 
 import psycopg
 import pytest
-from sqlalchemy import create_engine, insert, select, text
+from sqlalchemy import create_engine, event, insert, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
@@ -224,7 +224,7 @@ def test_c1_a_replacement_leaves_nothing_of_the_old_transcript(migrated_database
 def test_c1_a_failure_inside_the_store_leaves_the_old_transcript_whole(
     migrated_database_url: str, has_old_transcript: bool
 ) -> None:
-    """C1: the database refuses the last new row (text with a NUL byte) after the old rows were deleted.
+    """C1: the last new row is refused (PostgreSQL text cannot hold a NUL byte) after the old rows were deleted.
 
     With no old transcript the video stays pending: a partial transcript is never complete (FR-08).
     """
@@ -293,6 +293,53 @@ def test_c1_another_transaction_sees_the_old_transcript_until_the_replacement_co
         assert await full_text(engine, video_id) == "Hello there. Goodbye."
 
     run(migrated_database_url, scenario)
+
+
+def test_c1_a_change_committed_while_a_transcript_is_read_does_not_mix_into_it(
+    migrated_database_url: str,
+) -> None:
+    """C1: another writer commits right after the reader's first statement; the reader still gets one transcript.
+
+    Had the video's row and its segments been read in two statements, the
+    reader would get the old language with no segments.
+    """
+    other_writer = create_engine(migrated_database_url)
+
+    async def scenario(engine: AsyncEngine) -> None:
+        video_id = await add_video(engine)
+        await store(engine, video_id, OLD)
+        statements_read = 0
+
+        def commit_a_change_after_the_first_statement(*_: object) -> None:
+            nonlocal statements_read
+            statements_read += 1
+            if statements_read != 1:
+                return
+            with other_writer.begin() as connection:
+                connection.execute(
+                    text("DELETE FROM transcript_segments WHERE video_id = :video_id"),
+                    {"video_id": video_id},
+                )
+
+        event.listen(
+            engine.sync_engine, "after_cursor_execute", commit_a_change_after_the_first_statement
+        )
+        assert await read(engine, video_id) == OLD
+        event.remove(
+            engine.sync_engine, "after_cursor_execute", commit_a_change_after_the_first_statement
+        )
+
+        assert await read(engine, video_id) == transcript(
+            language="zh",
+            truncated=True,
+            asr_model="old-asr-model",
+            aligner_model="old-aligner-model",
+        )
+
+    try:
+        run(migrated_database_url, scenario)
+    finally:
+        other_writer.dispose()
 
 
 # --- C2: impossible times are refused ---------------------------------------------------
@@ -505,6 +552,32 @@ def test_c4_two_replacements_at_once_take_turns(migrated_database_url: str) -> N
 
         assert await read(engine, video_id) == second
         assert [index for _, index in await segment_rows(engine, video_id)] == [0]
+
+    run(migrated_database_url, scenario)
+
+
+def test_c4_two_writers_of_the_same_transcript_at_once_store_it_once(
+    migrated_database_url: str,
+) -> None:
+    """C4, C3: the second writer waits, then finds the same transcript and writes nothing."""
+
+    async def scenario(engine: AsyncEngine) -> None:
+        video_id = await add_video(engine)
+
+        async with AsyncSession(engine) as session, session.begin():
+            await store_transcript(session, video_id, NEW)
+            rows = await session.execute(
+                select(TranscriptSegment.id, TranscriptSegment.segment_index).order_by(
+                    TranscriptSegment.segment_index
+                )
+            )
+            rows_of_the_first = [(row_id, index) for row_id, index in rows]
+            second_writer = asyncio.create_task(store(engine, video_id, NEW))
+            await wait_until_a_query_waits_for_a_lock(engine)
+        await second_writer
+
+        assert await segment_rows(engine, video_id) == rows_of_the_first
+        assert await read(engine, video_id) == NEW
 
     run(migrated_database_url, scenario)
 

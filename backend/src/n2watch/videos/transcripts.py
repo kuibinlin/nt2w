@@ -99,29 +99,32 @@ async def read_transcript(session: AsyncSession, video_id: uuid.UUID) -> Transcr
     TODO(M4 slice 1): the Video details page reads transcripts through the
     access rule of M1 slice 7, in its query, not through this function.
     """
-    video = (
+    # One statement, so that the video's columns and its segments come from one
+    # snapshot even when a replacement commits while the transcript is read. A
+    # transcript with no speech gives one row with no segment in it.
+    rows = (
         await session.execute(
             select(
-                Video.language, Video.transcript_truncated, Video.asr_model, Video.aligner_model
-            ).where(Video.id == video_id, Video.transcript_status == TranscriptStatus.COMPLETE)
+                Video.language,
+                Video.transcript_truncated,
+                Video.asr_model,
+                Video.aligner_model,
+                TranscriptSegment.text,
+                TranscriptSegment.start_ms,
+                TranscriptSegment.end_ms,
+                TranscriptSegment.tokens,
+            )
+            .outerjoin(TranscriptSegment, TranscriptSegment.video_id == Video.id)
+            .where(Video.id == video_id, Video.transcript_status == TranscriptStatus.COMPLETE)
+            .order_by(TranscriptSegment.segment_index)
         )
-    ).one_or_none()
-    if video is None:
+    ).all()
+    if not rows:
         return None
 
+    video = rows[0]
     # The complete_transcript_recorded constraint guarantees these on a complete transcript.
     assert video.asr_model is not None and video.aligner_model is not None
-
-    rows = await session.execute(
-        select(
-            TranscriptSegment.text,
-            TranscriptSegment.start_ms,
-            TranscriptSegment.end_ms,
-            TranscriptSegment.tokens,
-        )
-        .where(TranscriptSegment.video_id == video_id)
-        .order_by(TranscriptSegment.segment_index)
-    )
     segments = tuple(
         Segment(
             text=row.text,
@@ -133,6 +136,7 @@ async def read_transcript(session: AsyncSession, video_id: uuid.UUID) -> Transcr
             ),
         )
         for row in rows
+        if row.text is not None
     )
     return Transcript(
         language=video.language,
