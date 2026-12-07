@@ -14,6 +14,7 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy.dialects import postgresql
 
 revision: str = "0001"
 down_revision: str | Sequence[str] | None = None
@@ -60,7 +61,53 @@ def upgrade() -> None:
     )
     op.create_index("ix_sessions_user_id", "sessions", ["user_id"])
 
+    # videos and their transcripts (WI-013); discovery adds the rest of the videos columns
+    op.create_table(
+        "videos",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("youtube_video_id", sa.String(), nullable=False, unique=True),
+        sa.Column("language", sa.String(), nullable=True),
+        sa.Column("full_transcript", sa.String(), nullable=True),
+        sa.Column("transcript_status", sa.String(16), nullable=False),
+        sa.Column("transcript_truncated", sa.Boolean(), nullable=False),
+        sa.Column("asr_model", sa.String(), nullable=True),
+        sa.Column("aligner_model", sa.String(), nullable=True),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.CheckConstraint(
+            "transcript_status IN ('pending', 'complete')", name="transcript_status"
+        ),
+        sa.CheckConstraint(
+            "transcript_status <> 'complete' OR (full_transcript IS NOT NULL "
+            "AND asr_model IS NOT NULL AND aligner_model IS NOT NULL)",
+            name="complete_transcript_recorded",
+        ),
+    )
+    op.create_table(
+        "transcript_segments",
+        sa.Column("id", sa.BigInteger(), sa.Identity(), primary_key=True),
+        sa.Column(
+            "video_id", sa.Uuid(), sa.ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column("segment_index", sa.Integer(), nullable=False),
+        sa.Column("start_ms", sa.Integer(), nullable=False),
+        sa.Column("end_ms", sa.Integer(), nullable=False),
+        sa.Column("text", sa.String(), nullable=False),
+        sa.Column("tokens", postgresql.JSONB(), nullable=False),
+        sa.UniqueConstraint("video_id", "segment_index"),
+        sa.CheckConstraint("segment_index >= 0", name="index_not_negative"),
+        sa.CheckConstraint("start_ms >= 0", name="start_not_negative"),
+        sa.CheckConstraint("end_ms >= start_ms", name="end_not_before_start"),
+        sa.CheckConstraint("jsonb_typeof(tokens) = 'array'", name="tokens_a_list"),
+    )
+
 
 def downgrade() -> None:
+    op.drop_table("transcript_segments")
+    op.drop_table("videos")
     op.drop_table("sessions")
     op.drop_table("users")
