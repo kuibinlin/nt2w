@@ -9,7 +9,8 @@ def playback_url(youtube_video_id: str, start_ms: int, lead_in_seconds: int) -> 
 
     `youtube_video_id` is the checked ID stored with the video; `lead_in_seconds`
     is the user's (3 unless they chose another, `accounts.tables`), which gives
-    the moment some context.
+    the moment some context. It has no default, so that a caller cannot
+    forget the user's and silently use 3.
     """
     start_seconds = max(0, (start_ms - lead_in_seconds * 1000) // 1000)
     return f"https://www.youtube.com/watch?v={youtube_video_id}&t={start_seconds}s"

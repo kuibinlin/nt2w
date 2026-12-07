@@ -70,11 +70,14 @@ function renderPage() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  // Another page's answer, dated in the old zone, as if visited before.
+  queryClient.setQueryData(["schedule"], { timezone: "Asia/Singapore" });
   render(
     <QueryClientProvider client={queryClient}>
       <SettingsPage />
     </QueryClientProvider>,
   );
+  return queryClient;
 }
 
 function puts() {
@@ -194,7 +197,7 @@ describe("the Settings page", () => {
 
   it("saves both settings, says so, and has the other pages read again", async () => {
     serve(PREFERENCES);
-    renderPage();
+    const queryClient = renderPage();
     fireEvent.change(await screen.findByLabelText("Your time zone"), {
       target: { value: "America/Los_Angeles" },
     });
@@ -216,6 +219,7 @@ describe("the Settings page", () => {
       { timezone: "America/Los_Angeles", lead_in_seconds: 10 },
     ]);
     expect(router.refresh).toHaveBeenCalled();
+    expect(queryClient.getQueryState(["schedule"])?.isInvalidated).toBe(true);
   });
 
   it("says a lead-in of nothing starts at the moment itself", async () => {
