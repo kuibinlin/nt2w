@@ -22,13 +22,13 @@ Decisions the specification leaves open (marked TBD, proposed, recommended or "p
 | OD-06 | Scheduler: APScheduler 3.x singleton with schedules in PostgreSQL | Recommended; confirm after integration test | §2, §17.4 | M2 | Proposed |
 | OD-07 | API conventions: pagination style, error response format, ID types in URLs | Cursor pagination, RFC 9457 problem details, random UUIDs and YouTube IDs | §11 | M1 | Decided (ADR-0002) |
 | OD-08 | Visibility rule: a user sees processed videos from their active subscriptions only | Proposed for the first release | FR-02 | M1 (authorisation model), M4 | Confirmed (2026-12-07) |
-| OD-09 | Shorts and livestream policy: exclude Shorts, skip live and upcoming, include finished recordings | Proposed defaults; Shorts configurable | FR-06, §19.8 | M2 | Proposed |
+| OD-09 | Shorts and livestream policy: exclude Shorts, skip live and upcoming, include finished recordings | Proposed defaults; Shorts configurable | FR-06, §19.8 | M2 | Proposed. The live part Confirmed (2026-12-08, under the owner's delegation; confirm at hand-over): the download stage refuses live, upcoming and `post_live` videos and takes finished recordings (WI-011). Shorts stay with discovery (M2 slice 3) |
 | OD-10 | Date-only publication metadata: how boundary ambiguity is handled in sync windows | Flag date-only precision; rule not written | FR-06 | M2 | Open |
 | OD-11 | Retry and backoff numbers per stage (attempts, delays, lease and reclaim timeouts) | "Bounded"; no numbers | FR-05, FR-08, §17.3, §18.3 | M2 | Open |
 | OD-12 | Ollama summary model, context length and quantisation | Configurable; not chosen; licence to verify | §2, §17.5, §18.4 | M3 | Open |
 | OD-13 | Summary language and variants (source language by default; multilingual videos) | Proposed: source language; final policy TBD | FR-11 | M3 | Proposed |
 | OD-14 | Degraded result when timestamp alignment fails: fail the video, or show a marked text-only transcript | TBD. Dongle fails the video | FR-09, §19.11 | M3 | Open |
-| OD-15 | Videos YouTube labels as neither English nor Mandarin: skip before download, or attempt | Open | §16, §19.8 | M3 | Open |
+| OD-15 | Videos YouTube labels as neither English nor Mandarin: skip before download, or attempt | Skip before download when the label is present and is neither English nor Chinese; a missing label never skips | §16, §19.8 | M3 | Decided (ADR-0006), accepted under the owner's delegation on 2026-12-08; confirm at hand-over |
 | OD-16 | Keep each segment's timed tokens (JSONB) | Proposed | FR-10, §10, §19.6 | M3 | Proposed |
 | OD-17 | English and mixed-language segment rules (full stop, chunk joining, maximum segment length of 30 s) | Proposed; never run. Must be validated on real audio | §19.7 | M3 | Confirmed (2026-12-08, owner's delegation); built in WI-007, validation on real audio in M3 slice 7 |
 | OD-18 | CUDA build of the transcription image | Needed for GPU hosts; never built | §16, §19.10 | M3 (if OD-01 chooses a GPU host) | Open |
