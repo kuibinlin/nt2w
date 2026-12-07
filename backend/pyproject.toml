@@ -62,7 +62,7 @@ type = "layers"
 containers = ["n2watch"]
 layers = [
     "main",
-    "health",
+    "health | transcription",
     "core",
 ]
 exhaustive = true
