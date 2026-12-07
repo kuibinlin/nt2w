@@ -27,8 +27,13 @@ install: ## Install locked dependencies, the git hooks and a local .env
 	cd backend && uv sync --locked
 	cd frontend && $(FNM) pnpm install --frozen-lockfile
 	@if [ ! -f .env ]; then \
-		sed "s/^N2WATCH_POSTGRES_PASSWORD=.*/N2WATCH_POSTGRES_PASSWORD=$$(openssl rand -hex 24)/" .env.example > .env; \
-		echo "Created .env with a random database password."; \
+		sed -e "s/^N2WATCH_POSTGRES_PASSWORD=.*/N2WATCH_POSTGRES_PASSWORD=$$(openssl rand -hex 24)/" \
+			-e "s/^N2WATCH_REDIS_PASSWORD=.*/N2WATCH_REDIS_PASSWORD=$$(openssl rand -hex 24)/" \
+			.env.example > .env; \
+		echo "Created .env with random database and Redis passwords."; \
+	elif ! grep -q '^N2WATCH_REDIS_PASSWORD=' .env; then \
+		echo "N2WATCH_REDIS_PASSWORD=$$(openssl rand -hex 24)" >> .env; \
+		echo "Added a random Redis password to .env."; \
 	fi
 
 check: format-check lint types test ## Format check, lint, types, tests and API types: run before every commit
