@@ -87,7 +87,8 @@ describe("SiteNavigation", () => {
 
     expect(
       mainNavigation().getByRole("button", {
-        name: "Account, 2 accounts waiting for approval",
+        // Browsers differ in the space they put before the hidden text.
+        name: /^Account ?, 2 accounts waiting for approval$/,
       }),
     ).toBeTruthy();
   });

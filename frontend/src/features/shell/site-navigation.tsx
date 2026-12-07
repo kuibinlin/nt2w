@@ -177,8 +177,7 @@ function AccountMenu({
           Account
           {waiting > 0 && (
             <span className="sr-only">
-              , {waiting} {waiting === 1 ? "account" : "accounts"} waiting for
-              approval
+              {`, ${waiting} ${waiting === 1 ? "account" : "accounts"} waiting for approval`}
             </span>
           )}
         </DropdownMenuTrigger>

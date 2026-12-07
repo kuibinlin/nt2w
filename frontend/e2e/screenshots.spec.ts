@@ -1,4 +1,4 @@
-import { test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { SIGNED_OUT } from "./session";
 
@@ -10,6 +10,7 @@ import { SIGNED_OUT } from "./session";
 const pages = [
   { name: "home", path: "/" },
   { name: "not-found", path: "/channels" },
+  { name: "change-password", path: "/change-password" },
 ];
 
 async function capture(page: Page, file: string) {
@@ -40,6 +41,26 @@ test.describe("signed out", () => {
         await page.getByRole("button", { name: "Sign in" }).click();
         await page.getByRole("main").getByRole("alert").waitFor();
         await capture(page, `${prefix}-refused`);
+      },
+    );
+
+    test(
+      `request an account in ${colourScheme}`,
+      { tag: "@screenshot" },
+      async ({ page }, testInfo) => {
+        const prefix = `register-${testInfo.project.name}-${colourScheme}`;
+        await page.emulateMedia({ colorScheme: colourScheme });
+        await page.goto("/register");
+        await capture(page, prefix);
+
+        await page.getByLabel("Username").fill(`asker-${prefix}`);
+        await page.getByLabel("Email").fill(`asker-${prefix}@example.org`);
+        await page
+          .getByLabel("Password", { exact: true })
+          .fill("a passphrase of my own choosing");
+        await page.getByRole("button", { name: "Request an account" }).click();
+        await page.getByRole("status").waitFor();
+        await capture(page, `${prefix}-sent`);
       },
     );
   }
@@ -76,6 +97,81 @@ for (const colourScheme of ["light", "dark"] as const) {
         page,
         `account-menu-${testInfo.project.name}-${colourScheme}`,
       );
+    },
+  );
+}
+
+// The Admin page with a request waiting and a temporary password shown; then
+// the page the new account must use first, and what it sees of Admin.
+for (const colourScheme of ["light", "dark"] as const) {
+  test(
+    `admin in ${colourScheme}`,
+    { tag: "@screenshot" },
+    async ({ page, browser }, testInfo) => {
+      const prefix = `admin-${testInfo.project.name}-${colourScheme}`;
+      await page.emulateMedia({ colorScheme: colourScheme });
+      await page.request.post("/api/auth/register", {
+        data: {
+          username: `waiting-${prefix}`,
+          email: `waiting-${prefix}@example.org`,
+          password: "a passphrase of my own choosing",
+        },
+      });
+      await page.goto("/admin");
+      await capture(page, `${prefix}-top`);
+
+      const username = `new-${prefix}`;
+      const create = page.getByRole("region", { name: "Create an account" });
+      await create.getByLabel("Username").fill(username);
+      await create.getByLabel("Email").fill(`${username}@example.org`);
+      await create.getByRole("button", { name: "Create account" }).click();
+      const shown = page.getByLabel(`Temporary password for ${username}`);
+      await shown.scrollIntoViewIfNeeded();
+      await capture(page, `${prefix}-temporary-password`);
+      const temporaryPassword = (await shown.textContent()) ?? "";
+
+      const { baseURL, viewport, isMobile, hasTouch, deviceScaleFactor } =
+        testInfo.project.use;
+      const context = await browser.newContext({
+        baseURL,
+        viewport,
+        isMobile,
+        hasTouch,
+        deviceScaleFactor,
+        colorScheme: colourScheme,
+        storageState: SIGNED_OUT,
+      });
+      const newcomer = await context.newPage();
+      await newcomer.goto("/login");
+      await newcomer.getByLabel("Username").fill(username);
+      await newcomer
+        .getByLabel("Password", { exact: true })
+        .fill(temporaryPassword);
+      await newcomer.getByRole("button", { name: "Sign in" }).click();
+      await expect(newcomer).toHaveURL("/change-password");
+      await capture(
+        newcomer,
+        `change-password-forced-${testInfo.project.name}-${colourScheme}`,
+      );
+
+      const ownPassword = "a passphrase of my own choosing";
+      await newcomer
+        .getByLabel("Temporary password", { exact: true })
+        .fill(temporaryPassword);
+      await newcomer
+        .getByLabel("New password", { exact: true })
+        .fill(ownPassword);
+      await newcomer
+        .getByLabel("New password again", { exact: true })
+        .fill(ownPassword);
+      await newcomer.getByRole("button", { name: "Change password" }).click();
+      await expect(newcomer).toHaveURL("/");
+      await newcomer.goto("/admin");
+      await capture(
+        newcomer,
+        `admin-not-permitted-${testInfo.project.name}-${colourScheme}`,
+      );
+      await context.close();
     },
   );
 }
