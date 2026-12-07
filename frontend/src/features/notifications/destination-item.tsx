@@ -81,7 +81,7 @@ export function DestinationItem({
           >
             {name}
           </p>
-          <p className="mt-1 text-sm [overflow-wrap:anywhere] text-muted-foreground">
+          <p className="mt-1 text-sm [overflow-wrap:break-word] text-muted-foreground">
             {platformForms[destination.platform].label} ·{" "}
             {destination.credential_hint}
           </p>

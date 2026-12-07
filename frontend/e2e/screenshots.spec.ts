@@ -46,6 +46,41 @@ const sampleSubscriptions = [
   sampleSubscription("5", "Morning Markets", true, "2026-12-07T12:46:00Z"),
 ];
 
+// Made-up destinations on each platform, one turned off, with a long name and a Chinese one.
+function sampleDestination(
+  id: string,
+  platform: "telegram" | "google_chat" | "slack",
+  name: string,
+  credentialHint: string,
+  enabled = true,
+) {
+  return {
+    id: `00000000-0000-4000-8000-${id.padStart(12, "0")}`,
+    platform,
+    name,
+    enabled,
+    credential_hint: credentialHint,
+    created_at: "2026-12-08T09:00:00Z",
+  };
+}
+
+const sampleDestinations = [
+  sampleDestination(
+    "1",
+    "telegram",
+    "家庭群组",
+    "Chat -1001234567890, bot token ending …x9Qa",
+  ),
+  sampleDestination("2", "slack", "Work Slack", "Webhook ending …uvwx"),
+  sampleDestination(
+    "3",
+    "google_chat",
+    "The research team's very long-named Google Chat space for video summaries",
+    "Space AAAAexample1, webhook ending …789=",
+    false,
+  ),
+];
+
 async function capture(page: Page, file: string) {
   await page.screenshot({
     path: `screenshots/${file}.png`,
@@ -149,6 +184,70 @@ for (const colourScheme of ["light", "dark"] as const) {
       await page.getByRole("main").getByRole("alert").waitFor();
       await firstChannel.getByRole("button", { name: "Remove" }).click();
       await capture(page, `${prefix}-refused-and-removing`);
+    },
+  );
+
+  test(
+    `notifications in ${colourScheme}`,
+    { tag: "@screenshot" },
+    async ({ page }, testInfo) => {
+      const prefix = `notifications-${testInfo.project.name}-${colourScheme}`;
+      await page.emulateMedia({ colorScheme: colourScheme });
+
+      // The list and the test's outcome are made up here, so that every
+      // screenshot shows the same states and no test message is ever sent.
+      let listed: unknown[] = [];
+      await page.route("**/api/notification-destinations", (route) =>
+        route.request().method() === "GET"
+          ? route.fulfill({ json: { items: listed, next_cursor: null } })
+          : route.fallback(),
+      );
+      await page.route("**/api/notification-destinations/*/test", (route) =>
+        route.fulfill({
+          json: {
+            sent: false,
+            detail:
+              "Telegram refused the message (HTTP 400): “Bad Request: chat not found”",
+          },
+        }),
+      );
+
+      await page.goto("/notifications");
+      await page.getByText("No destinations yet").waitFor();
+      await capture(page, `${prefix}-empty`);
+
+      listed = sampleDestinations;
+      await page.reload();
+      const firstDestination = page
+        .getByRole("main")
+        .getByRole("listitem")
+        .first();
+      await firstDestination.waitFor();
+      await capture(page, `${prefix}-list`);
+
+      await firstDestination
+        .getByRole("button", { name: "Send test message" })
+        .click();
+      await firstDestination
+        .getByRole("alert")
+        .filter({ hasText: "chat not found" })
+        .waitFor();
+      await page
+        .getByRole("main")
+        .getByRole("listitem")
+        .nth(1)
+        .getByRole("button", { name: "Remove" })
+        .click();
+      await capture(page, `${prefix}-tested-and-removing`);
+
+      await page.getByLabel("Slack", { exact: true }).check();
+      await page.getByLabel("Webhook URL").fill("https://example.org/hook");
+      await page.getByRole("button", { name: "Add destination" }).click();
+      await page.getByText("Only Slack webhook URLs").waitFor();
+      await page
+        .getByRole("button", { name: "Add destination" })
+        .scrollIntoViewIfNeeded();
+      await capture(page, `${prefix}-refused`);
     },
   );
 
