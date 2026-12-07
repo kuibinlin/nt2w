@@ -37,7 +37,7 @@ Decisions the specification leaves open (marked TBD, proposed, recommended or "p
 | OD-21 | Notification library: Apprise 2.x, or native HTTP adapters | Recommended; verify the three integrations | §2, §17.7 | M5 | Proposed |
 | OD-22 | Notifications for initial and historical syncs | Proposed: initial yes, historical no, configurable | FR-16, §17.7 | M5 | Proposed |
 | OD-23 | Retention and deletion of shared content no user references any longer | TBD | FR-02, §16 | M6 | Open |
-| OD-24 | Rate limits, backfill ceilings, per-user quotas and measurable SLOs | Set after benchmarking | §11, §12, §16, §17.8 | M6 (some limits in M2) | Open |
+| OD-24 | Rate limits, backfill ceilings, per-user quotas and measurable SLOs | Set after benchmarking | §11, §12, §16, §17.8 | M6 (some limits in M2) | Open. A per-username sign-in limit exists (WI-006); per-client limits are still to set |
 | OD-25 | Project licence and commercial distribution (Redis AGPLv3, FFmpeg build, model weights) | Review before any public release | §16, §18.5 | M6 | Open |
 | OD-26 | Phone-width pages: every key task works at phone width | Not stated; the spec excludes a mobile application only. The design brief proposes yes | §15, design brief | M1 (page shell) | Confirmed (2026-12-07) |
 | OD-27 | How the web application gets its request and response types: generated from the API's OpenAPI schema (which tool), or written by hand | Generated from the OpenAPI schema, so the two sides cannot drift. The tool is chosen through `/dependency` in the API conventions slice | §17.1 | M1 (API conventions) | Confirmed (2026-12-07); tool: openapi-typescript (WI-003) |

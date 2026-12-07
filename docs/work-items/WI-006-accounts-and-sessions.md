@@ -14,12 +14,12 @@ After installation the operator creates the first administrator from the command
 
 - Tables `users` and `sessions` in the one migration (ADR-0004), with only the columns this item uses: case-insensitive unique username and email, role (`admin`, `user`) and status (`pending`, `active`, `rejected`, `suspended`) as checked text.
 - Argon2id hashes through pwdlib, with time, memory and parallelism as bounded settings.
-- `python -m n2watch.accounts.create_admin` (and `make create-admin`): creates an active administrator once, refuses when one exists, reads the password from a prompt or standard input, never from an argument.
+- `python -m n2watch.accounts.create_admin` (and `make create-admin ADMIN_USERNAME=… ADMIN_EMAIL=…`): creates an active administrator once, refuses when one exists, reads the password from a prompt or standard input, never from an argument.
 - `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me`.
 - Opaque sessions: a random token in an `HttpOnly`, `SameSite=Lax` cookie, `Secure` unless configured off; only its SHA-256 is stored; expiry is a setting; a new token at every login, the previous one revoked; revoked at logout.
 - The `current_user` dependency that every later route uses: a valid, unexpired, unrevoked session of an active account, or 401.
 - Cross-site request protection for every state-changing request, from the browser's `Sec-Fetch-Site` header.
-- Failed sign-ins limited per username, whether or not the name exists.
+- Sign-in attempts limited per username, whether or not the name exists, counted when admitted; password hashing capped in concurrency so that cost × concurrency fits the API container's memory.
 - The Login page and sign-out in the page shell (after WI-004 is merged).
 
 ## Out of scope
@@ -55,7 +55,7 @@ Failure cases: wrong user (C4, C5), duplicate (C1), bad or hostile input (C1, C9
 
 ## Approach
 
-`accounts` is a feature that sits below the others: later features import its `current_user` dependency, so it is its own layer between the features and `core` in the import contract. Service functions take an `AsyncSession` and plain arguments; routes are thin. The token is 32 random bytes; the database keeps its SHA-256, which is enough for a high-entropy token and lets the lookup use an index. Login verifies against a fixed dummy hash when the username is unknown, so that timing does not reveal it. The cross-site check uses Fetch Metadata, the approach Go's `CrossOriginProtection` takes: every current browser sends `Sec-Fetch-Site`, so the frontend needs no token; a browser request that has `Origin` but no `Sec-Fetch-Site` is refused rather than guessed at. The failure limiter is in memory, per process, keyed by the normalised username; the API runs one process, and a restart clearing it is acceptable.
+`accounts` is a feature that sits below the others: later features import its `current_user` dependency, so it is its own layer between the features and `core` in the import contract. Service functions take an `AsyncSession` and plain arguments; routes are thin. The token is 32 random bytes; the database keeps its SHA-256, which is enough for a high-entropy token and lets the lookup use an index. Login verifies against a fixed dummy hash when the username is unknown, so that timing does not reveal it. The cross-site check uses Fetch Metadata, the approach Go's `CrossOriginProtection` takes: every current browser sends `Sec-Fetch-Site`, so the frontend needs no token; a browser request that has `Origin` but no `Sec-Fetch-Site` is refused rather than guessed at. The attempt limiter is in memory, per process, keyed by the normalised username, and counts an attempt when it is admitted, before the password is checked, so that a burst cannot slip past it; the API runs one process, and a restart clearing it is acceptable. Hashing runs in a thread under a semaphore (`N2WATCH_PASSWORD_HASH_CONCURRENCY`), and settings refuse a memory cost × concurrency above 384 MiB, inside the container's 512 MiB. A hash made at an older cost is replaced at the next successful sign-in, so that every check takes as long as the stand-in check for an unknown name.
 
 Risky work item: these tests were written before the code they test.
 
@@ -70,7 +70,7 @@ Risky work item: these tests were written before the code they test.
 
 ## Progress
 
-2026-12-08: started; steps 1 and 2 under way.
+2026-12-08: steps 1 to 5 built, reviewed (change and security) and fixed; the backend is done. Next: step 6, the Login page and sign-out, once WI-004's page shell is merged into `m1-integration`; then C12 by hand with screenshots, and `/ux-review`.
 
 ## Done checklist
 
@@ -87,4 +87,42 @@ Risky work item: these tests were written before the code they test.
 
 ## Evidence
 
+2026-12-08, macOS (Apple Silicon), Rancher Desktop. Backend only; C12 is not done.
+
+- `make check` after the last change: Ruff "All checks passed!"; import-linter "1 kept, 0 broken"; mypy "no issues found in 38 source files"; pytest "99 passed"; ESLint, `tsc`, Vitest "11 passed"; API types up to date.
+- `make stack-test`: "stack-test passed", including a new probe that a cross-site `POST /api/auth/login` through the frontend's proxy answers 403, so `Sec-Fetch-Site` reaches the API.
+- C1: `tests/integration/test_accounts.py`: `test_the_first_administrator_is_active_with_an_argon2id_hash`, `test_a_second_administrator_is_refused`, `test_malformed_account_details_are_refused`, `test_a_short_password_is_refused`, `test_a_username_or_email_differing_only_in_case_is_taken`, `test_the_command_reads_the_password_from_standard_input_and_refuses_a_second_run`.
+- C2: `test_signing_in_sets_a_strict_session_cookie_and_reveals_the_user`. C3: `test_only_the_hash_of_the_session_token_is_stored`.
+- C4: `test_a_wrong_password_and_an_unknown_username_get_the_same_answer`; `test_a_wrong_password_for_an_account_that_is_not_active_reveals_nothing`; `test_a_hash_made_at_an_older_cost_is_replaced_at_sign_in`.
+- C5: `test_an_account_that_is_not_active_cannot_sign_in` (pending, rejected, suspended).
+- C6: `test_no_cookie_or_a_made_up_one_is_not_authenticated`, `test_an_expired_session_is_not_authenticated`, `test_a_session_of_an_account_no_longer_active_is_not_authenticated`; the revoked case in C7's tests.
+- C7: `test_signing_out_revokes_the_session_and_clears_the_cookie`, `test_signing_in_again_revokes_the_session_already_held`.
+- C8: `tests/unit/test_login_attempts.py` (fake clock, including `test_attempts_still_being_checked_count_against_the_limit`); `test_after_repeated_failures_even_the_right_password_is_refused_for_a_while` (a real and an unknown name); `test_attempts_are_counted_per_username_whatever_its_case`.
+- C9: `tests/unit/test_cross_site.py`; the stack-test probe above.
+- C10: `test_no_password_token_or_hash_reaches_the_logs`; by hand in the stack, `docker compose logs api` holds no password or `$argon2` after sign-ins.
+- C11: `tests/unit/test_settings.py::test_out_of_bounds_account_setting_names_the_variable`, `test_hashing_that_could_exceed_its_memory_budget_names_both_variables`.
+- Schema: `tests/integration/test_migrations.py::test_the_migrated_schema_matches_the_declared_tables` (Alembic's comparison: not check constraints or server defaults, as its docstring says).
+- Tests able to fail, checked by breaking the code: without the active-status filter in the session query, C6's suspended case fails; with the cross-site check disabled, the three C9 refusal cases fail.
+- By hand in the stack (`make db-reset` with `N2WATCH_SESSION_COOKIE_SECURE=false`): `create_admin` created `owner`, a second run answered "Not created: an administrator already exists"; through `http://127.0.0.1:3000/api`, sign-in as `OWNER` answered 204 with `HttpOnly; Max-Age=1209600; Path=/; SameSite=lax`, `/api/me` returned the user, a cross-site sign-in got 403, a wrong password 401, and after logout `/api/me` got 401 `not_authenticated`.
+
+### Independent reviews
+
+`security-reviewer` ("findings") and `change-reviewer` ("ready after small fixes"), 2026-12-08. Each finding checked against the code:
+
+- **Concurrent sign-ins slipped past the limit** (both reviewers; real): an attempt was counted only after its password check, so a burst all passed the check. Attempts are now counted when admitted; `test_attempts_still_being_checked_count_against_the_limit`.
+- **Concurrent hashing could exhaust the container's memory** (real): the default thread pool could run eight 64 MiB hashes against a 512 MiB limit. Hashing now runs under a semaphore, and settings refuse cost × concurrency above 384 MiB.
+- **Timing could reveal names after the cost changes** (real): hashes at an older cost are rehashed at sign-in (pwdlib `verify_and_update`). The stand-in hash is made at start-up, so the first unknown name is not slower either (change review).
+- **A pending account's wrong password was untested** (real gap): a swapped check would have revealed which names exist. New test.
+- **Case variants of a username were untested against the limit** (real gap): new test.
+- **C6's expired and inactive cases did not assert the code** (fair): they do now.
+- **The drift test's docstring claimed more than Alembic compares** (real): it now says check constraints and server defaults are not compared.
+- **`n2watch/tables.py` declared no tables** (fair): renamed `all_tables.py`.
+- **`_field_of` read the constraint name defensively** (fair): it now takes a `UniqueViolation`, and any other integrity error is re-raised.
+- **`make create-admin USERNAME=…` could pick up the shell's `USERNAME`** (real on Linux desktops): the variables are `ADMIN_USERNAME` and `ADMIN_EMAIL`.
+- **Anyone can keep a known username refused** (accepted, low): a per-username limit lets a stranger delay the real owner for one window at a time. The alternative, a softer limit for a browser that held a session, adds state for a case the deployment (10 to 100 known people) makes unlikely. Recorded against OD-24, which sets per-client limits.
+- Noted: two `create_admin` runs at once are not tested; the table lock is PostgreSQL's own guarantee.
+
 ## Follow-ups
+
+- OD-24 (M6): per-client and global sign-in limits; the per-username limit lets a stranger delay a known user's sign-in for a window at a time.
+- `make install` writes `N2WATCH_SESSION_COOKIE_SECURE=false` for this machine; the deployment guide (M6 slice 7) must say to set it true behind HTTPS.
