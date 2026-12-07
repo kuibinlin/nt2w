@@ -26,7 +26,7 @@ from n2watch.core.problems import FieldError, ProblemCode, ProblemError
 from n2watch.core.sliding_window import SlidingWindowLimit
 from n2watch.notifications import service
 from n2watch.notifications.credentials import CredentialCipher
-from n2watch.notifications.notifier import InvalidDestination, Sent
+from n2watch.notifications.notifier import InvalidDestination, RetryableFailure, Sent
 from n2watch.notifications.schemas import (
     DestinationList,
     DestinationResponse,
@@ -117,7 +117,7 @@ async def add_destination(
                 for name, message in refusal.errors.items()
             ],
         ) from None
-    return DestinationResponse.of(destination)
+    return DestinationResponse.of(destination, last_delivery=None)
 
 
 @router.patch("/notification-destinations/{destination_id}")
@@ -133,7 +133,8 @@ async def update_destination(
         )
     except service.DestinationNotFound:
         raise _not_found() from None
-    return DestinationResponse.of(destination)
+    last_delivery = await service.last_delivery(session, user.id, parsed_id)
+    return DestinationResponse.of(destination, last_delivery)
 
 
 @router.delete("/notification-destinations/{destination_id}", status_code=HTTPStatus.NO_CONTENT)
@@ -180,6 +181,11 @@ async def send_test_message(
     if isinstance(result, Sent):
         return DestinationTestResult(
             sent=True, detail="Test message sent. Check that it arrived where you expect."
+        )
+    if isinstance(result, RetryableFailure):
+        # A test is the person's to repeat; a summary's delivery is retried by N2Watch.
+        return DestinationTestResult(
+            sent=False, detail=f"{result.reason} Try again in a few minutes."
         )
     return DestinationTestResult(sent=False, detail=result.reason)
 

@@ -10,7 +10,7 @@ channel since, and creates only their deliveries (FR-08), with no AI work.
 its own job, so one destination failing is retried alone (AC-20). An attempt
 
 1. reads its delivery under the job's lease and stops if the delivery is
-   finished: a repeated job sends nothing;
+   finished: a repeated job sends nothing, and fails if the delivery failed;
 2. checks again that it is still allowed: the destination is on, the user
    still follows the channel with an active account (the access rule), and
    the history policy lets it through (ADR-0018). If not, it records the
@@ -25,7 +25,7 @@ the worker stops after the platform took the message but before step 4 was
 saved, the next attempt finds the delivery still `sending`, sends again, and
 records that the message may have arrived twice. The checks of step 2 happen
 just before sending; a destination turned off in the seconds between them
-and the send may still receive that one message.
+and the send may still receive that one attempt.
 """
 
 import uuid
@@ -53,6 +53,7 @@ from n2watch.notifications.message import VideoNotice, message_text
 from n2watch.notifications.notifier import (
     InvalidDestination,
     PermanentFailure,
+    RetryableFailure,
     SendResult,
     Sent,
 )
@@ -117,10 +118,13 @@ async def enqueue_deliveries(session: AsyncSession, video_id: uuid.UUID) -> int:
         if may_see is None:
             continue
         kind = delivery_kind(publication, await _first_sync_window(session, subscription_id))
+        # FOR KEY SHARE: a destination being removed waits for the caller's
+        # transaction, rather than vanishing under its insert and undoing it.
         destination_ids = await session.scalars(
             select(NotificationDestination.id)
             .where(NotificationDestination.user_id == user_id, NotificationDestination.enabled)
             .order_by(NotificationDestination.id)
+            .with_for_update(read=True, key_share=True)
         )
         for destination_id in destination_ids.all():
             delivery_id = await session.scalar(
@@ -174,8 +178,8 @@ async def _first_sync_window(
 
 
 @dataclass(frozen=True)
-class _Message:
-    """What one attempt sends, read while the delivery was locked."""
+class _Attempt:
+    """One attempt at a delivery: what it sends and where, read while the delivery was locked."""
 
     delivery_id: uuid.UUID
     platform: Platform
@@ -203,43 +207,46 @@ async def deliver(
         RetryAfter: the platform asked to wait; the delivery is retried no sooner.
         DeliveryFailed: the platform could not take it now; the delivery is retried.
     """
-    message = await _begin_attempt(sessions, settings, lease)
-    if message is None:
+    attempt = await _begin_attempt(sessions, settings, lease)
+    if attempt is None:
         return None
     log = logger.bind(
-        delivery_id=str(message.delivery_id), job_id=str(lease.job_id), platform=message.platform
+        delivery_id=str(attempt.delivery_id), job_id=str(lease.job_id), platform=attempt.platform
     )
-    if message.sent_before:
+    if attempt.sent_before:
         log.warning("an earlier attempt may have sent this delivery; sending again")
 
-    result = await _send(settings, cipher, message, transport)
+    result = await _send(settings, cipher, attempt, transport)
     if isinstance(result, Sent):
 
         async def save_sent(session: AsyncSession) -> None:
             await session.execute(
                 update(NotificationDelivery)
-                .where(NotificationDelivery.id == message.delivery_id)
+                .where(NotificationDelivery.id == attempt.delivery_id)
                 .values(
                     status=DeliveryStatus.SENT,
                     sent_at=func.now(),
-                    last_error=SENT_AGAIN if message.sent_before else None,
+                    last_error=SENT_AGAIN if attempt.sent_before else None,
                 )
             )
             log.info("delivery sent")
 
         return save_sent
 
-    fails_for_good = isinstance(result, PermanentFailure) or (
-        lease.attempt >= settings.job_max_attempts
-    )
+    # The jobs module fails a job on its last attempt by the same rule.
+    is_last_attempt = lease.attempt >= settings.job_max_attempts
+    fails_for_good = isinstance(result, PermanentFailure) or is_last_attempt
+    reason = result.reason
+    if isinstance(result, RetryableFailure) and is_last_attempt:
+        reason = f"{reason} N2Watch tried {lease.attempt} times and has stopped trying."
     async with sessions.begin() as session:
         await hold_lease(session, lease)
         await session.execute(
             update(NotificationDelivery)
-            .where(NotificationDelivery.id == message.delivery_id)
+            .where(NotificationDelivery.id == attempt.delivery_id)
             .values(
                 status=DeliveryStatus.FAILED if fails_for_good else DeliveryStatus.PENDING,
-                last_error=result.reason,
+                last_error=reason,
             )
         )
     log.warning("delivery not sent", permanent=isinstance(result, PermanentFailure))
@@ -252,8 +259,8 @@ async def deliver(
 
 async def _begin_attempt(
     sessions: async_sessionmaker[AsyncSession], settings: JobSettings, lease: Lease
-) -> _Message | None:
-    """Lock the job's delivery and, if it is still due and allowed, mark it `sending` and read the message.
+) -> _Attempt | None:
+    """Lock the job's delivery and, if it is still due and allowed, mark it `sending` and read the attempt.
 
     Returns None when there is nothing to send: the delivery is gone (its
     destination was removed) or finished, or it was just recorded as skipped.
@@ -265,6 +272,10 @@ async def _begin_attempt(
             .where(NotificationDelivery.job_id == lease.job_id)
             .with_for_update()
         )
+        if delivery is not None and delivery.status == DeliveryStatus.FAILED:
+            # Saved as failed by an attempt that stopped before its job was:
+            # the job fails too, so that the two agree.
+            raise PermanentJobError(delivery.last_error or "The delivery failed.")
         if delivery is None or delivery.status in FINISHED_DELIVERY_STATUSES:
             logger.info("nothing to deliver: removed or finished", job_id=str(lease.job_id))
             return None
@@ -294,7 +305,7 @@ async def _begin_attempt(
             )
         ).one()
         destination, video = row.NotificationDestination, row.Video
-        return _Message(
+        return _Attempt(
             delivery_id=delivery.id,
             platform=destination.platform,
             encrypted_credentials=destination.encrypted_credentials,
@@ -349,16 +360,16 @@ async def _reason_not_to_send(
 async def _send(
     settings: JobSettings,
     cipher: CredentialCipher,
-    message: _Message,
+    attempt: _Attempt,
     transport: httpx2.AsyncBaseTransport | None,
 ) -> SendResult:
     """Build the message for the destination's platform and send it; no transaction is open."""
     try:
-        notifier = notifier_for(message.platform, cipher.decrypt(message.encrypted_credentials))
+        notifier = notifier_for(attempt.platform, cipher.decrypt(attempt.encrypted_credentials))
     except UnreadableCredentials, InvalidDestination:
-        logger.warning("notification credentials unreadable", delivery_id=str(message.delivery_id))
+        logger.warning("notification credentials unreadable", delivery_id=str(attempt.delivery_id))
         return PermanentFailure(UNREADABLE_CREDENTIALS)
-    text = message_text(message.notice, message.timezone, notifier)
+    text = message_text(attempt.notice, attempt.timezone, notifier)
     async with platform_client(settings.notification_timeout_seconds, transport) as client:
         return await send(notifier, text, client)
 

@@ -13,7 +13,8 @@ import httpx2
 import pytest
 from cryptography.fernet import Fernet
 from pydantic import HttpUrl, SecretStr, TypeAdapter
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
+from sqlalchemy.exc import DBAPIError
 
 from n2watch.accounts.tables import User, UserStatus
 from n2watch.channels.tables import Subscription
@@ -23,14 +24,18 @@ from n2watch.jobs.service import Lease, claim_job, reclaim_expired_leases
 from n2watch.jobs.tables import JobStage, JobStatus, ProcessingJob
 from n2watch.jobs.worker import SaveResult, run_job
 from n2watch.notifications.credentials import CredentialCipher
-from n2watch.notifications.deliveries import SENT_AGAIN, deliver
+from n2watch.notifications.deliveries import SENT_AGAIN, deliver, enqueue_deliveries
 from n2watch.notifications.history import DeliveryKind
 from n2watch.notifications.platforms import Platform
-from n2watch.notifications.tables import DeliveryStatus, NotificationDestination
+from n2watch.notifications.tables import (
+    DeliveryStatus,
+    NotificationDelivery,
+    NotificationDestination,
+)
 from n2watch.summaries.tables import Summary
 from tests.integration.jobs.harness import age_lease, load_job, make_due
 from tests.integration.library_support import add_channel
-from tests.integration.notifications.conftest import (
+from tests.integration.notifications.support import (
     Library,
     Platforms,
     Sessions,
@@ -125,6 +130,30 @@ async def test_c1_a_repeated_job_sends_nothing_more(
     )
     assert (delivery.status, delivery.attempts) == (DeliveryStatus.SENT, 1)
     assert delivery.sent_at is not None
+
+
+async def test_c1_a_destination_is_not_removed_under_the_transaction_that_creates_deliveries(
+    sessions: Sessions, library: Library
+) -> None:
+    video_id = await _shared_video(sessions, library)
+    await enqueue(sessions, video_id)
+    destination = library.destinations[(library.first, Platform.SLACK)]
+
+    async with sessions.begin() as creating:
+        # Called again: nothing new to insert, yet the destinations it read are held.
+        assert await enqueue_deliveries(creating, video_id) == 0
+        with pytest.raises(DBAPIError, match="lock"):
+            async with sessions.begin() as removing:
+                await removing.execute(text("SET LOCAL lock_timeout = '200ms'"))
+                await removing.execute(
+                    delete(NotificationDestination).where(NotificationDestination.id == destination)
+                )
+
+    async with sessions.begin() as removing:
+        await removing.execute(
+            delete(NotificationDestination).where(NotificationDestination.id == destination)
+        )
+    assert len(await deliveries_of(sessions, video_id)) == 2
 
 
 # AC-19: two users, one processed video, independent deliveries, nothing reprocessed
@@ -450,7 +479,39 @@ async def test_c3_a_retryable_failure_is_retried_until_the_attempts_run_out(
         DeliveryStatus.FAILED,
         job_settings.job_max_attempts,
     )
+    # Nothing is left for the person to try: N2Watch says it has stopped.
+    assert delivery.last_error == (
+        f"Slack is busy or failing (HTTP 500). N2Watch tried {job_settings.job_max_attempts} "
+        "times and has stopped trying."
+    )
     assert (await load_job(sessions, job_id)).status == JobStatus.FAILED
+
+
+async def test_c3_a_delivery_saved_as_failed_fails_its_job_if_the_job_was_not_failed_with_it(
+    sessions: Sessions,
+    library: Library,
+    job_settings: JobSettings,
+    cipher: CredentialCipher,
+    platforms: Platforms,
+) -> None:
+    video_id = await _shared_video(sessions, library)
+    await enqueue(sessions, video_id)
+    destination = library.destinations[(library.first, Platform.SLACK)]
+    job_id = await _job_of(sessions, video_id, destination)
+    # As a worker leaves it that saved the refusal, then stopped before failing its job.
+    async with sessions.begin() as session:
+        await session.execute(
+            update(NotificationDelivery)
+            .where(NotificationDelivery.job_id == job_id)
+            .values(status=DeliveryStatus.FAILED, attempts=1, last_error="Slack refused.")
+        )
+
+    await run_delivery(sessions, job_settings, cipher, platforms, job_id)
+
+    assert platforms.requests == []
+    job = await load_job(sessions, job_id)
+    assert job.status == JobStatus.FAILED
+    assert job.last_error is not None and job.last_error.endswith("Slack refused.")
 
 
 async def test_c3_telegrams_retry_after_in_its_body_delays_the_retry(

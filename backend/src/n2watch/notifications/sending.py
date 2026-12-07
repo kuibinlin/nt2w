@@ -63,12 +63,12 @@ async def send(notifier: Notifier, text: str, client: httpx2.AsyncClient) -> Sen
     try:
         response = await client.post(url, json=dict(request.body))
     except httpx2.TimeoutException:
-        return RetryableFailure(f"{platform} did not answer in time. Try again in a few minutes.")
+        return RetryableFailure(f"{platform} did not answer in time.")
     except httpx2.RequestError as error:
         # A broken connection, or an answer that could not be decoded. The
         # error's own text is not used: it may quote the address.
         logger.warning("platform unreachable", platform=platform, error=type(error).__name__)
-        return RetryableFailure(f"{platform} could not be reached. Try again in a few minutes.")
+        return RetryableFailure(f"{platform} could not be reached.")
 
     status = response.status_code
     if response.is_success:
@@ -80,7 +80,7 @@ async def send(notifier: Notifier, text: str, client: httpx2.AsyncClient) -> Sen
         )
     if status in (HTTPStatus.REQUEST_TIMEOUT, HTTPStatus.TOO_MANY_REQUESTS) or status >= 500:
         return RetryableFailure(
-            f"{platform} is busy or failing (HTTP {status}). Try again in a few minutes.",
+            f"{platform} is busy or failing (HTTP {status}).",
             _retry_after_seconds(response, notifier),
         )
     provider_text = _shown_safely(notifier.provider_says(response), notifier.secrets())
