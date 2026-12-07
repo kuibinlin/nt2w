@@ -11,6 +11,7 @@ import uuid
 from collections.abc import Mapping
 
 import httpx2
+import structlog
 from sqlalchemy import delete, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +25,8 @@ from n2watch.notifications.notifier import (
 from n2watch.notifications.platforms import Platform, notifier_for
 from n2watch.notifications.sending import send
 from n2watch.notifications.tables import NotificationDestination
+
+logger = structlog.stdlib.get_logger(__name__)
 
 TEST_MESSAGE = (
     "N2Watch | Test message\n"
@@ -144,9 +147,13 @@ async def send_test_message(
             destination.platform, cipher.decrypt(destination.encrypted_credentials)
         )
     except UnreadableCredentials, InvalidDestination:
+        # Most likely the server's key changed, as after restoring a database
+        # elsewhere: tell the operator, who can put the old key back.
+        logger.warning("notification credentials unreadable", destination_id=str(destination.id))
         return PermanentFailure(
-            "The saved details of this destination can no longer be read. "
-            "Remove it and add it again."
+            "The saved details of this destination can no longer be read: the server's "
+            "notification key may have changed. Tell your administrator, or remove the "
+            "destination and add it again."
         )
     return await send(notifier, TEST_MESSAGE, client)
 

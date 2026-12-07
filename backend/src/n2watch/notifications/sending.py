@@ -64,8 +64,9 @@ async def send(notifier: Notifier, text: str, client: httpx2.AsyncClient) -> Sen
         response = await client.post(url, json=dict(request.body))
     except httpx2.TimeoutException:
         return RetryableFailure(f"{platform} did not answer in time. Try again in a few minutes.")
-    except httpx2.TransportError as error:
-        # The error's own text is not used: it may quote the address.
+    except httpx2.RequestError as error:
+        # A broken connection, or an answer that could not be decoded. The
+        # error's own text is not used: it may quote the address.
         logger.warning("platform unreachable", platform=platform, error=type(error).__name__)
         return RetryableFailure(f"{platform} could not be reached. Try again in a few minutes.")
 
@@ -83,8 +84,13 @@ async def send(notifier: Notifier, text: str, client: httpx2.AsyncClient) -> Sen
             _retry_after_seconds(response),
         )
     provider_text = _shown_safely(notifier.provider_says(response), notifier.secrets())
-    said = f": “{provider_text}”" if provider_text else "."
-    return PermanentFailure(f"{platform} refused the message (HTTP {status}){said}")
+    said = f": “{provider_text}”." if provider_text else "."
+    # A destination cannot be edited, so the way out of a refusal is to fix it on
+    # the platform's side or to add it again with the right details.
+    return PermanentFailure(
+        f"{platform} refused the message (HTTP {status}){said} Check this destination "
+        f"in {platform}, or remove it and add it again."
+    )
 
 
 def _retry_after_seconds(response: httpx2.Response) -> int | None:

@@ -118,8 +118,13 @@ async def test_c4_proxies_from_the_environment_are_ignored(
     monkeypatch.setenv("HTTPS_PROXY", "http://proxy.evil.example:3128")
     monkeypatch.setenv("ALL_PROXY", "http://proxy.evil.example:3128")
 
+    # Built without a test transport: httpx2 reads proxies from the environment
+    # only then. `_transport_for_url` is private, but it is the one place that
+    # says whether a request would go through a proxy; a default client fails this.
     async with platform_client(5) as client:
-        assert client.trust_env is False
+        for host in ("api.telegram.org", "chat.googleapis.com", "hooks.slack.com"):
+            transport = client._transport_for_url(httpx2.URL(f"https://{host}/"))  # noqa: SLF001 - see above
+            assert transport is client._transport  # noqa: SLF001 - see above
         assert client.follow_redirects is False
 
 
@@ -174,6 +179,7 @@ async def test_c5_retry_after_is_passed_on_when_it_is_a_number_of_seconds() -> N
         httpx2.ConnectTimeout("slow"),
         httpx2.ReadTimeout("slow"),
         httpx2.RemoteProtocolError("broken"),
+        httpx2.DecodingError("an answer that is not the gzip it says it is"),
     ],
 )
 async def test_c5_an_unreachable_or_slow_platform_is_worth_trying_again(error: Exception) -> None:
@@ -192,19 +198,27 @@ async def test_c5_an_unreachable_or_slow_platform_is_worth_trying_again(error: E
         (
             "telegram",
             httpx2.Response(400, json={"ok": False, "description": "Bad Request: chat not found"}),
-            "Telegram refused the message (HTTP 400): “Bad Request: chat not found”",
+            "Telegram refused the message (HTTP 400): “Bad Request: chat not found”. "
+            "Check this destination in Telegram, or remove it and add it again.",
         ),
         (
             "slack",
             httpx2.Response(404, text="no_service"),
-            "Slack refused the message (HTTP 404): “no_service”",
+            "Slack refused the message (HTTP 404): “no_service”. "
+            "Check this destination in Slack, or remove it and add it again.",
         ),
         (
             "google_chat",
             httpx2.Response(403, json={"error": {"message": "Webhooks are disabled."}}),
-            "Google Chat refused the message (HTTP 403): “Webhooks are disabled.”",
+            "Google Chat refused the message (HTTP 403): “Webhooks are disabled.”. "
+            "Check this destination in Google Chat, or remove it and add it again.",
         ),
-        ("slack", httpx2.Response(400, text=""), "Slack refused the message (HTTP 400)."),
+        (
+            "slack",
+            httpx2.Response(400, text=""),
+            "Slack refused the message (HTTP 400). "
+            "Check this destination in Slack, or remove it and add it again.",
+        ),
     ],
 )
 async def test_c5_a_refusal_shows_the_platforms_own_words(
@@ -230,7 +244,8 @@ async def test_ac24_a_platform_quoting_the_secret_back_does_not_get_it_shown(pla
         assert secret not in result.reason
     assert "[hidden]" in result.reason
     assert "\x1b" not in result.reason
-    assert len(result.reason) < 300
+    # At most 200 characters of the platform's words, inside our own two sentences.
+    assert len(result.reason) < 350
 
 
 async def test_ac24_sending_logs_no_address_and_no_secret(captured_logs: CapturedLogs) -> None:

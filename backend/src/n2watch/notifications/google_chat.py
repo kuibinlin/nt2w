@@ -45,10 +45,7 @@ class GoogleChatNotifier:
     def from_fields(cls, fields: Mapping[str, str]) -> GoogleChatNotifier:
         """Raises InvalidDestination: the URL is not a Google Chat space's webhook."""
         webhook_url = read_fields(fields, {"webhook_url": "Paste the webhook URL."})["webhook_url"]
-        try:
-            parts = split_platform_url(webhook_url, HOST, "Google Chat")
-        except ValueError as refusal:
-            raise InvalidDestination({"webhook_url": str(refusal)}) from None
+        parts = split_platform_url(webhook_url, HOST, "Google Chat")
         path = WEBHOOK_PATH.fullmatch(parts.path)
         try:
             query = parse_qsl(parts.query, keep_blank_values=True, strict_parsing=True)
@@ -83,7 +80,7 @@ class GoogleChatNotifier:
         return PlatformRequest(httpx2.URL(self._url()), {"text": text})
 
     def provider_says(self, response: httpx2.Response) -> str:
-        # Google's APIs answer {"error": {"message": "…"}}; anything else is shown as sent.
+        # Google's APIs answer {"error": {"message": "…"}}; anything else is shown as Google wrote it.
         try:
             message = response.json()["error"]["message"]
         except ValueError, KeyError, TypeError:

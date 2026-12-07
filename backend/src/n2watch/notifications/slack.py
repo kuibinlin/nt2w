@@ -34,10 +34,7 @@ class SlackNotifier:
     def from_fields(cls, fields: Mapping[str, str]) -> SlackNotifier:
         """Raises InvalidDestination: the URL is not one of Slack's incoming webhooks."""
         webhook_url = read_fields(fields, {"webhook_url": "Paste the webhook URL."})["webhook_url"]
-        try:
-            parts = split_platform_url(webhook_url, HOST, "Slack")
-        except ValueError as refusal:
-            raise InvalidDestination({"webhook_url": str(refusal)}) from None
+        parts = split_platform_url(webhook_url, HOST, "Slack")
         path = WEBHOOK_PATH.fullmatch(parts.path)
         if path is None or parts.query:
             raise InvalidDestination(

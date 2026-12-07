@@ -11,7 +11,9 @@ from typing import Any
 
 import httpx2
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import create_engine, text
 
 from n2watch.core.settings import Settings
@@ -222,6 +224,8 @@ def test_ac24_a_refused_test_message_is_reported_with_the_platforms_words_and_wi
     result = response.json()
     assert result["sent"] is False
     assert "403" in result["detail"]
+    assert "no access with" in result["detail"]
+    assert "[hidden]" in result["detail"]
     assert_no_secret_in(response.text)
 
 
@@ -268,6 +272,37 @@ def test_c2_without_a_key_destinations_cannot_be_saved_or_tested(
         assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
         assert response.json()["code"] == "notifications_not_configured"
     assert fake_platforms.requests == []
+
+
+def test_c2_under_another_key_a_test_is_refused_without_sending_and_the_operator_is_told(
+    api_settings: Settings,
+    two_users: TwoUsers,
+    fake_platforms: FakePlatforms,
+    captured_logs: CapturedLogs,
+) -> None:
+    first = two_users.first
+    destination = added(first)
+    # As after restoring the database on a server that was given a new key.
+    another_key = SecretStr(Fernet.generate_key().decode())
+    app = create_app(
+        api_settings.model_copy(update={"notification_key": another_key}),
+        notification_transport=fake_platforms.transport,
+    )
+    with TestClient(app) as client:
+        signed_in = SignedInUser(first.id, first.username, first.session_token, client)
+        response = signed_in.post(f"/notification-destinations/{destination['id']}/test")
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.json()["sent"] is False
+    assert "can no longer be read" in response.json()["detail"]
+    assert fake_platforms.requests == []
+    [warning] = [
+        line
+        for line in captured_logs.lines()
+        if line["event"] == "notification credentials unreadable"
+    ]
+    assert warning["destination_id"] == destination["id"]
+    assert_no_secret_in(captured_logs.text())
 
 
 # C3 through the API: refusals by field, and nothing saved

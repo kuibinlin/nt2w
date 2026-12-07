@@ -3,7 +3,7 @@
 - **Status:** In progress
 - **Milestone:** M5 (roadmap M5, slice 1)
 - **Requirements:** FR-15 (supported destinations, test message, secrets stored securely, provider hosts only), FR-01 (each user manages their own destinations; credentials encrypted and redacted), FR-02 (destinations are private)
-- **Spec sections:** §3, §9 (FR-15), §10 (notification_settings), §11 (Notifications page, destination routes), §12 (security, maintainability), §13 (AC-24), §17.7, §17.8, §18.1 (cryptography)
+- **Spec sections:** §3, §9 (FR-15), §10 (notification_destinations), §11 (Notifications page, destination routes), §12 (security, maintainability), §13 (AC-24), §17.7, §17.8, §18.1 (cryptography)
 - **Depends on:** WI-006 (accounts, `CurrentUser`, CSRF guard) · WI-009 (page, form, list and test patterns; cursor and ID helpers) · WI-003 (problems, generated types) · decisions OD-21 (ADR-0012, accepted under delegation), OD-07 (ADR-0002)
 
 ## Outcome
@@ -12,7 +12,7 @@ On the Notifications page a signed-in user adds a destination for Telegram (bot 
 
 ## In scope
 
-- Table `notification_destinations` (spec §10 calls it `notification_settings`; renamed after what it holds and what the API calls it): user, platform, name, the encrypted credentials, a masked hint, enabled, created. In the one migration (ADR-0004).
+- Table `notification_destinations` (spec §10 called it `notification_settings`; renamed after what it holds and what the API calls it, and §10 updated): user, platform, name, the encrypted credentials, a masked hint, enabled, created. In the one migration (ADR-0004).
 - Credentials encrypted at rest with Fernet from `cryptography` (spec §18.1 lists it "for encrypted notification credentials"), pinned through `/dependency`; the key is a typed secret setting, `N2WATCH_NOTIFICATION_KEY`, kept outside the database. `make install` writes one into `.env`; without one, destinations cannot be saved or tested and the API says so.
 - One seam for the platforms: `notifications/platforms.py` maps each platform to its notifier; a notifier is built from the fields a user typed (checked there, the same way at input and at send time), gives a masked hint, and says how to send a message and how to read a refusal. Sending is in one place (`notifications/sending.py`): HTTPS to the notifier's own host only, no redirects, no proxies from the environment, a timeout, and a result of our own type: sent, a failure worth retrying, or a permanent one.
 - Routes `GET, POST /notification-destinations`, `PATCH, DELETE /notification-destinations/{id}` (name, enabled), `POST /notification-destinations/{id}/test`. The test is limited per user (a typed setting).
