@@ -65,7 +65,7 @@ def build_segments(
         for sentence in _group_into_sentences(pieces)
         for part in _cut_to_max_length(sentence, max_segment_ms)
     ]
-    _check_order(segments)
+    check_order(segments)
     return segments
 
 
@@ -241,8 +241,11 @@ def _make_segment(pieces: list[Piece]) -> Segment:
     )
 
 
-def _check_order(segments: list[Segment]) -> None:
-    """Fail on timings no real speech has: starts below zero, ends before starts, starts going back (spec §19.6)."""
+def check_order(segments: Sequence[Segment]) -> None:
+    """Fail on timings no real speech has: starts below zero, ends before starts, starts going back (spec §19.6).
+
+    Also checked again where segments are stored (`videos.transcripts`).
+    """
     previous_start_ms = 0
     for index, segment in enumerate(segments):
         if segment.start_ms < 0:
