@@ -58,7 +58,7 @@ def group_into_segments(pieces: Iterable[Piece]) -> list[Segment]:
         if isinstance(piece, TimedToken):
             text_parts.append(piece.text)
             tokens.append(piece)
-        elif tokens or not segments or _opens_what_follows(piece):
+        elif text_parts or not segments or _opens_what_follows(piece):
             text_parts.append(piece)
             if tokens and piece in SEGMENT_ENDINGS:
                 segments.append(_make_segment(text_parts, tokens))

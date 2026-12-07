@@ -180,10 +180,17 @@ def test_ac25_symbols_between_tokens_are_kept_as_text() -> None:
         ("，你好。", ["你", "好"], ["，你好。"]),
         ("你好。“", ["你", "好"], ["你好。“"]),
         ("你好。再见。（", ["你", "好", "再", "见"], ["你好。", "再见。（"]),
+        ("Hi! ( yes )", ["Hi", "yes"], ["Hi!", "( yes )"]),
     ],
-    ids=["leading-ellipsis", "leading-comma", "trailing-opening-quote", "trailing-opening-bracket"],
+    ids=[
+        "leading-ellipsis",
+        "leading-comma",
+        "trailing-opening-quote",
+        "trailing-opening-bracket",
+        "space-after-an-opening-bracket",
+    ],
 )
-def test_c2_punctuation_before_the_first_token_or_after_the_last_is_kept(
+def test_c2_punctuation_and_spaces_dongle_dropped_are_kept(
     text: str, units: list[str], expected: list[str]
 ) -> None:
     """C2: Dongle dropped these characters; N2Watch keeps every written character."""
