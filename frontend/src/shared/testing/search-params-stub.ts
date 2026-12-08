@@ -1,6 +1,6 @@
 // For component tests: `useSearchParams` from next/navigation, following the
 // browser's address as Next.js does when a page calls history.pushState or
-// replaceState. Use it with
+// replaceState, and on back and forward. Use it with
 //   vi.mock("next/navigation", () => import("@/shared/testing/search-params-stub"));
 // and call `followHistory()` before each test.
 
@@ -10,7 +10,11 @@ const CHANGED = "test:location-changed";
 
 function subscribe(onChange: () => void) {
   window.addEventListener(CHANGED, onChange);
-  return () => window.removeEventListener(CHANGED, onChange);
+  window.addEventListener("popstate", onChange);
+  return () => {
+    window.removeEventListener(CHANGED, onChange);
+    window.removeEventListener("popstate", onChange);
+  };
 }
 
 export function useSearchParams() {

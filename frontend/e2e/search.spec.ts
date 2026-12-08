@@ -159,6 +159,26 @@ test("C7, AC-18: nothing of a channel the person does not follow is found, even 
   ).toHaveCount(0);
 });
 
+test("Results follow the typing without Enter, and the field keeps the cursor and every letter typed", async ({
+  page,
+}) => {
+  await page.goto("/search");
+  await searchBox(page).pressSequentially("automated cra");
+
+  await expect(page).toHaveURL("/search?q=automated+cra");
+  await expect(results(page).filter({ hasText: ENGLISH })).toHaveCount(1);
+
+  // Typing on while the address changes under it: the field must not be
+  // rebuilt, or the cursor and the letters typed meanwhile would be lost.
+  await searchBox(page).pressSequentially("nes");
+  await expect(page).toHaveURL("/search?q=automated+cranes");
+  await expect(searchBox(page)).toHaveValue("automated cranes");
+  await expect(searchBox(page)).toBeFocused();
+  await expect(results(page).filter({ hasText: ENGLISH })).toContainText(
+    "Said 40 times",
+  );
+});
+
 test("C9: on a phone the results fit 320 px", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "narrowest phone");
   await page.setViewportSize({ width: 320, height: 640 });

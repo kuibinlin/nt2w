@@ -2,7 +2,13 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRightIcon, SearchIcon } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type SyntheticEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import type { SearchRequest } from "@/features/search/search-api";
 import {
@@ -17,27 +23,35 @@ const EMPTY_SEARCH = "Type a word or phrase to search for.";
 
 export const SEARCH_QUERY_ID = "search-query";
 
+/** How long the typing must pause before the search runs by itself. */
+const TYPING_PAUSE_MS = 300;
+
 /**
- * The search field and its filters, filled from the address. Submitting
- * hands the new request to `onSearch`, which puts it in the address; the
- * fields are not cleared, so the person can refine what they typed.
- *
- * The page builds the form anew when the address changes. With `focusQuery`
- * (after the person's own search) the field takes the cursor back on a
- * screen with a mouse, so that the next search is one edit away; on a touch
- * screen the keyboard stays closed, so that the results can be seen.
+ * Whether what is typed so far is worth searching before the person asks.
+ * One Latin letter is in nearly every transcript, so it waits for a second;
+ * one Chinese character is already a word.
+ */
+function isWorthSearchingWhileTyping(q: string): boolean {
+  return q.length >= 2 || /\p{Script=Han}/u.test(q);
+}
+
+/**
+ * The search field and its filters, filled from the address. The search runs
+ * once the typing (or a change of filter) pauses, and at once on Enter or the
+ * Search button; either way it goes to `onSearch`, which puts it in the
+ * address. The fields are never cleared, so the person can refine what they
+ * typed.
  */
 export function SearchForm({
   request,
   onSearch,
-  focusQuery,
 }: {
   request: SearchRequest;
-  onSearch: (request: SearchRequest) => void;
-  focusQuery: boolean;
+  onSearch: (request: SearchRequest, how: { whileTyping: boolean }) => void;
 }) {
   const [error, setError] = useState<string>();
   const query = useRef<HTMLInputElement>(null);
+  const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
   const channels = useQuery({
     queryKey: followedChannelsKey,
     queryFn: fetchFollowedChannels,
@@ -46,31 +60,46 @@ export function SearchForm({
     (filter) => filter !== null,
   ).length;
 
-  useEffect(() => {
-    if (focusQuery && window.matchMedia("(pointer: fine)").matches) {
-      query.current?.focus();
-    }
-  }, [focusQuery]);
+  // A search still waiting for the pause is dropped with the form.
+  useEffect(() => () => clearTimeout(pause.current), []);
+
+  function searchAfterPause(event: SyntheticEvent<HTMLFormElement>) {
+    const form = event.currentTarget;
+    setError(undefined);
+    clearTimeout(pause.current);
+    // While Chinese is typed through a keyboard method, the field holds the
+    // letters of the spelling (pinyin), not yet the characters; the search
+    // waits for the composition to end, which comes here too.
+    const isComposing =
+      event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing;
+    if (isComposing) return;
+    pause.current = setTimeout(() => {
+      const typed = requestFrom(form);
+      // An emptied field empties the results.
+      if (typed.q === "" || isWorthSearchingWhileTyping(typed.q)) {
+        onSearch(typed, { whileTyping: true });
+      }
+    }, TYPING_PAUSE_MS);
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const field = (name: string) => {
-      const value = form.get(name);
-      return typeof value === "string" ? value : "";
-    };
-    const q = field("q").trim();
-    if (!q) {
+    clearTimeout(pause.current);
+    const asked = requestFrom(event.currentTarget);
+    if (!asked.q) {
       setError(EMPTY_SEARCH);
       return;
     }
     setError(undefined);
-    onSearch({
-      q,
-      channel: field("channel") || null,
-      from: field("from") || null,
-      to: field("to") || null,
-    });
+    onSearch(asked, { whileTyping: false });
+    // With a mouse, the cursor stays in the field, so that the next search is
+    // one edit away; on a touch screen the keyboard closes, so that the
+    // results can be seen.
+    if (window.matchMedia("(pointer: fine)").matches) {
+      query.current?.focus();
+    } else {
+      query.current?.blur();
+    }
   }
 
   const followed = channels.data ?? [];
@@ -79,7 +108,14 @@ export function SearchForm({
   );
 
   return (
-    <form role="search" noValidate onSubmit={submit} className="space-y-3">
+    <form
+      role="search"
+      noValidate
+      onChange={searchAfterPause}
+      onCompositionEnd={searchAfterPause}
+      onSubmit={submit}
+      className="space-y-3"
+    >
       <div className="space-y-2">
         <label htmlFor="search-query" className="text-sm font-medium">
           Word or phrase
@@ -181,4 +217,19 @@ export function SearchForm({
       </details>
     </form>
   );
+}
+
+/** The search the fields hold now. */
+function requestFrom(form: HTMLFormElement): SearchRequest {
+  const fields = new FormData(form);
+  const field = (name: string) => {
+    const value = fields.get(name);
+    return typeof value === "string" ? value : "";
+  };
+  return {
+    q: field("q").trim(),
+    channel: field("channel") || null,
+    from: field("from") || null,
+    to: field("to") || null,
+  };
 }

@@ -1,10 +1,12 @@
 "use client";
 
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query";
 import { SearchXIcon, TvMinimalPlayIcon } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useState } from "react";
 
 import { SEARCH_QUERY_ID, SearchForm } from "@/features/search/search-form";
 import { SearchResult } from "@/features/search/search-result";
@@ -12,10 +14,9 @@ import {
   fetchSearchPage,
   hasFilters,
   type SearchRequest,
-  searchAddress,
   searchKey,
-  searchRequestFrom,
 } from "@/features/search/search-api";
+import { useSearchAddress } from "@/features/search/use-search-address";
 import {
   fetchFollowedChannels,
   followedChannelsKey,
@@ -30,33 +31,28 @@ import { Spinner } from "@/shared/ui/spinner";
 /**
  * The Search page (spec section 11, design brief T2): a word or phrase, and
  * the videos of the channels the user follows that contain it, newest first.
- * The search and its filters live in the address (`/search?q=…&channel=…`),
- * so that back, reload and a copied link return to the same results.
+ * Results follow the typing, once it pauses. The search and its filters live
+ * in the address (`/search?q=…&channel=…`), so that back, reload and a copied
+ * link return to the same results.
  */
 export function SearchPage() {
-  const request = searchRequestFrom(useSearchParams());
-  const [hasSearched, setHasSearched] = useState(false);
-
-  function search(next: SearchRequest) {
-    // Next.js keeps useSearchParams in step with the browser's history.
-    window.history.pushState(null, "", searchAddress(next));
-    setHasSearched(true);
-  }
+  const { request, formKey, searchFromForm, searchFromOutsideForm } =
+    useSearchAddress();
 
   return (
     <div className="space-y-6">
-      {/* A new key when the address changes (back, a new search) refills the fields from it. */}
-      <SearchForm
-        key={searchAddress(request)}
-        request={request}
-        onSearch={search}
-        focusQuery={hasSearched}
-      />
+      {/* A new key when the address changes from outside the form (back, "Remove the filters") refills the fields from it. */}
+      <SearchForm key={formKey} request={request} onSearch={searchFromForm} />
       {request.q.trim() && (
         <SearchResults
           request={request}
           removeFilters={() =>
-            search({ ...request, channel: null, from: null, to: null })
+            searchFromOutsideForm({
+              ...request,
+              channel: null,
+              from: null,
+              to: null,
+            })
           }
         />
       )}
@@ -78,6 +74,9 @@ function SearchResults({
     getNextPageParam: (lastPage) => lastPage.next_cursor,
     // A refused or timed-out search fails the same way again.
     retry: false,
+    // While the next search runs, the last results stay, so that the list
+    // does not flash empty at every pause in the typing.
+    placeholderData: keepPreviousData,
   });
   const followed = useQuery({
     queryKey: followedChannelsKey,
@@ -123,7 +122,11 @@ function SearchResults({
     );
   }
 
+  const isEarlierSearch = results.isPlaceholderData;
   const videos = results.data.pages.flatMap((page) => page.videos);
+  if (videos.length === 0 && isEarlierSearch) {
+    return <LoadingState label="Searching…" />;
+  }
   if (videos.length === 0) {
     return (
       <EmptyState
@@ -148,14 +151,24 @@ function SearchResults({
   const now = new Date();
 
   return (
-    <section aria-labelledby="search-results-heading">
+    <section
+      aria-labelledby="search-results-heading"
+      aria-busy={isEarlierSearch}
+    >
       <h2 id="search-results-heading" className="sr-only">
         Results
       </h2>
       <p role="status" className="text-sm text-muted-foreground">
         {resultCount(videos.length, results.hasNextPage)}
       </p>
-      <ol className="mt-2 divide-y border-y">
+      {/* An earlier search's results fade only if the next one takes a while: a quick search should not flicker. */}
+      <ol
+        className={
+          isEarlierSearch
+            ? "mt-2 divide-y border-y opacity-60 transition-opacity delay-300 motion-reduce:duration-0"
+            : "mt-2 divide-y border-y"
+        }
+      >
         {videos.map((video) => (
           <SearchResult key={video.youtube_video_id} video={video} now={now} />
         ))}
@@ -171,7 +184,7 @@ function SearchResults({
           variant="outline"
           size="lg"
           className="mt-4 w-full md:w-auto"
-          disabled={results.isFetchingNextPage}
+          disabled={results.isFetchingNextPage || isEarlierSearch}
           onClick={() => void results.fetchNextPage()}
         >
           {results.isFetchingNextPage && <Spinner aria-hidden="true" />}

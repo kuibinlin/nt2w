@@ -1,5 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SearchVideo } from "@/features/search/search-api";
@@ -70,7 +77,10 @@ const followedChannel = {
 };
 
 /** Answer searches from `answer`, and the channel list with the channels given (one by default). */
-function serve(answer: (url: URL) => Response, followed = [followedChannel]) {
+function serve(
+  answer: (url: URL) => Response | Promise<Response>,
+  followed = [followedChannel],
+) {
   fetchMock.mockImplementation((input) => {
     const url = new URL(input as string, "http://n2watch.test");
     if (url.pathname === "/api/subscriptions") {
@@ -108,11 +118,24 @@ function renderPage() {
   );
 }
 
-function searchFor(text: string) {
-  fireEvent.change(screen.getByRole("searchbox", { name: "Word or phrase" }), {
-    target: { value: text },
+function searchBox() {
+  return screen.getByRole<HTMLInputElement>("searchbox", {
+    name: "Word or phrase",
   });
+}
+
+function type(text: string) {
+  fireEvent.change(searchBox(), { target: { value: text } });
+}
+
+function searchFor(text: string) {
+  type(text);
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
+}
+
+/** Let `milliseconds` pass on the clock the page's typing pause runs on. */
+async function wait(milliseconds: number) {
+  await act(() => vi.advanceTimersByTimeAsync(milliseconds));
 }
 
 /** A screen with a mouse (desktop) or a touch screen (phone), as the page asks with matchMedia. */
@@ -130,6 +153,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
 });
@@ -311,7 +335,7 @@ describe("Search page", () => {
     );
   });
 
-  it("says plainly when nothing matches, and offers to remove the filters", async () => {
+  it("says plainly when nothing matches, and offers to remove the filters, which empties their fields", async () => {
     serve(() => results([]));
     window.history.replaceState(
       null,
@@ -331,6 +355,11 @@ describe("Search page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove the filters" }));
 
     expect(window.location.search).toBe("?q=sing");
+    // Emptied too, or the next search typed would bring the filters back.
+    expect(screen.getByLabelText<HTMLSelectElement>("Channel").value).toBe("");
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Published from").value,
+    ).toBe("");
   });
 
   it("says a search was too slow, offers to change it rather than run it again, and keeps what was typed", async () => {
@@ -414,8 +443,11 @@ describe("Search page", () => {
     useScreenWithMouse(false);
     serve(() => results([video("videoNumber")]));
     renderPage();
+    searchBox().focus();
 
-    searchFor("sing");
+    type("sing");
+    // Enter on the phone's keyboard, with the field holding the cursor.
+    fireEvent.submit(screen.getByRole("search"));
 
     await screen.findByRole("article");
     expect(document.activeElement).toBe(document.body);
@@ -456,5 +488,207 @@ describe("Search page", () => {
         .getAttribute("href"),
     ).toBe("/channels");
     expect(screen.queryByText(/Nothing found/)).toBeNull();
+  });
+});
+
+describe("Search page, while typing", () => {
+  // Only the timers are faked, so that the page's pause runs on a clock the
+  // test moves; promises still settle on their own.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  it("searches once the typing pauses, without Search being pressed, and keeps the cursor in the field", async () => {
+    serve(() => results([video("videoNumber")]));
+    renderPage();
+    const field = searchBox();
+    field.focus();
+
+    type("sin");
+    await wait(100);
+    type("sing");
+    await wait(299);
+    expect(searchesMade()).toHaveLength(0);
+    await wait(1);
+
+    expect(searchesMade().map((url) => url.searchParams.get("q"))).toEqual([
+      "sing",
+    ]);
+    expect(window.location.search).toBe("?q=sing");
+    await wait(10);
+    expect(screen.getByRole("article")).toBeTruthy();
+    expect(searchBox()).toBe(field);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("waits for a second letter before searching, but searches one Chinese character", async () => {
+    serve(() => results([]));
+    renderPage();
+
+    type("s");
+    await wait(1000);
+    expect(searchesMade()).toHaveLength(0);
+    expect(window.location.search).toBe("");
+
+    type("新");
+    await wait(300);
+    expect(searchesMade().map((url) => url.searchParams.get("q"))).toEqual([
+      "新",
+    ]);
+  });
+
+  it("searches at once when Search is pressed, and only once", async () => {
+    serve(() => results([]));
+    renderPage();
+
+    searchFor("sing");
+    await wait(1000);
+
+    expect(searchesMade()).toHaveLength(1);
+  });
+
+  it("empties the results when the field is emptied", async () => {
+    serve(() => results([video("videoNumber")]));
+    window.history.replaceState(null, "", "/search?q=sing");
+    renderPage();
+    vi.useRealTimers();
+    await screen.findByRole("article");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    type("");
+    await wait(300);
+
+    expect(window.location.search).toBe("");
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(
+      screen.queryByText("Type a word or phrase to search for."),
+    ).toBeNull();
+  });
+
+  it("keeps the last results in view while the next search runs, and never says nothing was found meanwhile", async () => {
+    serve((url) =>
+      url.searchParams.get("q") === "sing"
+        ? results([video("videoNumber")])
+        : new Promise<Response>(() => undefined),
+    );
+    window.history.replaceState(null, "", "/search?q=sing");
+    renderPage();
+    vi.useRealTimers();
+    await screen.findByRole("article");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    type("singapore");
+    await wait(300);
+
+    expect(searchesMade().at(-1)?.searchParams.get("q")).toBe("singapore");
+    expect(screen.getByRole("article")).toBeTruthy();
+    expect(
+      screen.getByRole("region", { name: "Results" }).getAttribute("aria-busy"),
+    ).toBe("true");
+  });
+
+  it("says it is searching, not that nothing was found, while the search after an empty one runs", async () => {
+    serve((url) =>
+      url.searchParams.get("q") === "zz"
+        ? results([])
+        : new Promise<Response>(() => undefined),
+    );
+    window.history.replaceState(null, "", "/search?q=zz");
+    renderPage();
+    vi.useRealTimers();
+    await screen.findByRole("heading", { name: "Nothing found for “zz”" });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    type("zzz");
+    await wait(300);
+
+    expect(screen.getByRole("status").textContent).toContain("Searching…");
+    expect(screen.queryByText(/Nothing found/)).toBeNull();
+  });
+
+  it("goes back from one asked-for search to the one before, and fills the field with it", async () => {
+    serve(() => results([]));
+    renderPage();
+
+    searchFor("sing");
+    searchFor("port");
+    expect(window.location.search).toBe("?q=port");
+    vi.useRealTimers();
+    window.history.back();
+
+    await screen.findByRole("heading", { name: "Nothing found for “sing”" });
+    expect(searchBox().value).toBe("sing");
+  });
+  it("gives a typed search one step back, which later pauses replace, and a new step after Enter", async () => {
+    serve(() => results([]));
+    renderPage();
+
+    type("si");
+    await wait(300);
+    type("sing");
+    await wait(300);
+    fireEvent.submit(screen.getByRole("search"));
+    type("port");
+    await wait(300);
+    expect(window.location.search).toBe("?q=port");
+
+    vi.useRealTimers();
+    window.history.back();
+    await screen.findByRole("heading", { name: "Nothing found for “sing”" });
+    expect(searchBox().value).toBe("sing");
+    // "si" was replaced by "sing", so the step before is the empty search.
+    window.history.back();
+    await waitFor(() => expect(window.location.search).toBe(""));
+    expect(searchBox().value).toBe("");
+  });
+
+  it("adds no step back when Enter asks for the search a copied link already shows", () => {
+    serve(() => results([]));
+    window.history.replaceState(null, "", "/search?q=ai%20ports");
+    renderPage();
+    const pushState = vi.spyOn(window.history, "pushState");
+
+    fireEvent.submit(screen.getByRole("search"));
+
+    expect(pushState).not.toHaveBeenCalled();
+  });
+
+  it("waits while Chinese is still being composed from its spelling, then searches the characters", async () => {
+    serve(() => results([]));
+    renderPage();
+
+    fireEvent.input(searchBox(), {
+      target: { value: "xinjiapo" },
+      isComposing: true,
+    });
+    await wait(1000);
+    expect(searchesMade()).toHaveLength(0);
+
+    fireEvent.input(searchBox(), {
+      target: { value: "新加坡" },
+      isComposing: true,
+    });
+    fireEvent.compositionEnd(searchBox());
+    await wait(300);
+    expect(searchesMade().map((url) => url.searchParams.get("q"))).toEqual([
+      "新加坡",
+    ]);
+  });
+
+  it("searches again by itself when a filter changes", async () => {
+    serve(() => results([]));
+    window.history.replaceState(null, "", "/search?q=sing");
+    renderPage();
+    // The channel list must have arrived for its channel to be chosen.
+    await wait(10);
+
+    fireEvent.change(screen.getByLabelText("Channel"), {
+      target: { value: "UCexamplechannel00000000" },
+    });
+    await wait(300);
+
+    expect(window.location.search).toBe(
+      "?q=sing&channel=UCexamplechannel00000000",
+    );
   });
 });
