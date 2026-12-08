@@ -8,13 +8,20 @@ the placeholder values of `.env.example`.
 
 C3: `scripts/transcription-worker-native.sh` gives the worker what the
 container's worker gets, never the notification key (ADR-0013), and does not
-start beside the container's worker. Its `uv` and `docker` are stand-ins here,
-so nothing runs and no job is taken.
+start beside the container's worker.
+
+C5: `make up` starts it in the background when `.env` chooses it, one at a
+time, and `make down` stops it.
+
+The script's `uv` and `docker` are stand-ins here, so nothing runs and no job
+is taken.
 """
 
 import json
+import os
 import stat
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -66,47 +73,68 @@ N2WATCH_LOG_LEVEL=DEBUG
 """
 
 
+# The stand-in for uv records the environment it was given, then ends, or, for
+# the background tests, runs like the worker until it is stopped.
+UV_RECORDS_ITS_ENVIRONMENT = 'env > "$(dirname "$0")/../environment"\n'
+UV_RUNS_UNTIL_STOPPED = (
+    'trap \'echo stopped > "$(dirname "$0")/../stopped"; exit 0\' TERM\n'
+    + UV_RECORDS_ITS_ENVIRONMENT
+    + "while :; do sleep 1 & wait $!; done\n"
+)
+
+
 def write_program(folder: Path, name: str, body: str) -> None:
     program = folder / name
     program.write_text("#!/bin/sh\n" + body)
     program.chmod(program.stat().st_mode | stat.S_IEXEC)
 
 
-def run_script(
-    tmp_path: Path, env_file: str, *, container_worker_running: bool = False
-) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
-    """Run the script with stand-ins for uv and docker; return its result and what `uv` was given."""
+def prepare(
+    tmp_path: Path,
+    env_file: str,
+    *,
+    uv: str = UV_RECORDS_ITS_ENVIRONMENT,
+    container_worker_running: bool = False,
+) -> None:
+    """Write the stand-ins for uv and docker, and the env file the script reads."""
     stand_ins = tmp_path / "bin"
     stand_ins.mkdir()
-    environment_seen = tmp_path / "environment"
-    write_program(stand_ins, "uv", f'env > "{environment_seen}"\n')
+    write_program(stand_ins, "uv", uv)
     write_program(stand_ins, "docker", "echo abc123\n" if container_worker_running else "")
     (tmp_path / "test.env").write_text(env_file)
 
-    result = subprocess.run(
-        [str(SCRIPT)],
+
+def run_script(tmp_path: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(SCRIPT), *arguments],
         env={
-            "PATH": f"{stand_ins}:/usr/bin:/bin",
+            "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin",
             "HOME": str(tmp_path),
             "N2WATCH_ENV_FILE": str(tmp_path / "test.env"),
+            "N2WATCH_NATIVE_STATE_DIR": str(tmp_path / "state"),
         },
         capture_output=True,
         text=True,
         check=False,
     )
-    seen: dict[str, str] = {}
-    if environment_seen.exists():
-        for line in environment_seen.read_text().splitlines():
-            name, _, value = line.partition("=")
-            seen[name] = value
-    return result, seen
+
+
+def environment_seen(tmp_path: Path) -> dict[str, str]:
+    """What the stand-in for uv was given; empty if it never ran."""
+    recorded = tmp_path / "environment"
+    if not recorded.exists():
+        return {}
+    return dict(line.partition("=")[::2] for line in recorded.read_text().splitlines())
 
 
 def test_c3_the_worker_gets_its_settings_and_the_local_addresses_never_the_notification_key(
     tmp_path: Path,
 ) -> None:
-    result, seen = run_script(tmp_path, ENV_FILE)
+    prepare(tmp_path, ENV_FILE)
 
+    result = run_script(tmp_path)
+
+    seen = environment_seen(tmp_path)
     assert result.returncode == 0, result.stderr
     assert "N2WATCH_NOTIFICATION_KEY" not in seen
     assert "N2WATCH_SUMMARY_MODEL" not in seen
@@ -121,22 +149,96 @@ def test_c3_the_worker_gets_its_settings_and_the_local_addresses_never_the_notif
 
 
 def test_c3_the_worker_does_not_start_beside_the_containers_worker(tmp_path: Path) -> None:
-    result, seen = run_script(tmp_path, ENV_FILE, container_worker_running=True)
+    prepare(tmp_path, ENV_FILE, container_worker_running=True)
+
+    result = run_script(tmp_path)
 
     assert result.returncode == 1
     assert "container's transcription worker is running" in result.stderr
-    assert seen == {}
+    assert environment_seen(tmp_path) == {}
 
 
 @pytest.mark.parametrize("password", ["", '"quoted"', "has space", "a@b"])
 def test_c3_a_password_that_cannot_go_into_a_url_is_refused_with_its_name(
     tmp_path: Path, password: str
 ) -> None:
-    env_file = ENV_FILE.replace("postgrespassword1", password)
+    prepare(tmp_path, ENV_FILE.replace("postgrespassword1", password))
 
-    result, seen = run_script(tmp_path, env_file)
+    result = run_script(tmp_path)
 
     assert result.returncode == 1
     assert "N2WATCH_POSTGRES_PASSWORD" in result.stderr
     assert password == "" or password not in result.stderr
-    assert seen == {}
+    assert environment_seen(tmp_path) == {}
+
+
+CHOSEN = "COMPOSE_FILE=compose.yaml:compose.native-transcription.yaml\n"
+
+
+def wait_until_exists(path: Path) -> None:
+    deadline = time.monotonic() + 10
+    while not path.exists():
+        assert time.monotonic() < deadline, f"{path.name} never appeared"
+        time.sleep(0.05)
+
+
+def is_running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def test_c5_make_up_starts_the_worker_in_the_background_and_make_down_stops_it(
+    tmp_path: Path,
+) -> None:
+    prepare(tmp_path, ENV_FILE + CHOSEN, uv=UV_RUNS_UNTIL_STOPPED)
+    pid_file = tmp_path / "state" / "transcription-worker.pid"
+
+    started = run_script(tmp_path, "start")
+    try:
+        assert started.returncode == 0, started.stderr
+        pid = int(pid_file.read_text())
+        wait_until_exists(tmp_path / "environment")
+        assert environment_seen(tmp_path)["N2WATCH_REDIS_URL"].endswith("@127.0.0.1:56379/0")
+        assert "N2WATCH_NOTIFICATION_KEY" not in environment_seen(tmp_path)
+
+        # One at a time: a second start leaves it be, and the terminal's is refused.
+        again = run_script(tmp_path, "start")
+        assert again.returncode == 0
+        assert "already running" in again.stdout
+        assert int(pid_file.read_text()) == pid
+        in_terminal = run_script(tmp_path)
+        assert in_terminal.returncode == 1
+        assert "already running in the background" in in_terminal.stderr
+
+        stopped = run_script(tmp_path, "stop")
+    finally:
+        if pid_file.exists():
+            os.kill(int(pid_file.read_text()), 9)
+
+    assert stopped.returncode == 0, stopped.stderr
+    assert (tmp_path / "stopped").exists()  # stopped with SIGTERM: its job is given back
+    assert not is_running(pid)
+    assert not pid_file.exists()
+
+
+def test_c5_make_up_leaves_the_worker_alone_unless_env_chooses_it(tmp_path: Path) -> None:
+    prepare(tmp_path, ENV_FILE, uv=UV_RUNS_UNTIL_STOPPED)
+
+    result = run_script(tmp_path, "start")
+    run_script(tmp_path, "stop")  # should there be one, not to leave it running
+
+    assert result.returncode == 0, result.stderr
+    assert not (tmp_path / "state").exists()
+    assert environment_seen(tmp_path) == {}
+
+
+def test_c5_make_down_with_no_worker_in_the_background_does_nothing(tmp_path: Path) -> None:
+    prepare(tmp_path, ENV_FILE)
+
+    result = run_script(tmp_path, "stop")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""

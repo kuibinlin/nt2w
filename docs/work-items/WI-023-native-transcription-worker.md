@@ -17,7 +17,7 @@ The owner's first real run (WI-017 evidence, 2026-12-08): in its container, with
 ## In scope
 
 - `compose.native-transcription.yaml`: publishes PostgreSQL and Redis on 127.0.0.1 only (ports 55432 and 56379), used only when asked for.
-- `COMPOSE_FILE=compose.yaml:compose.native-transcription.yaml` in `.env` (documented in `.env.example`), so that the usual `make up` and `make down` use that file too, and `make transcription-worker-native` (`scripts/transcription-worker-native.sh`): the same program as the container's worker (`worker_main transcription`), from the `asr/` environment, with the settings `compose.yaml` gives that worker, read from `.env`, never the notification key; the addresses are 127.0.0.1 and the log is for a terminal. It refuses to start while the container's worker runs. It needs FFmpeg on the machine.
+- `COMPOSE_FILE=compose.yaml:compose.native-transcription.yaml` in `.env` (documented in `.env.example`), so that the usual `make up` and `make down` use that file too and also start the worker in the background and stop it (`make transcription-log` follows its log); and `make transcription-worker-native`, the worker in a terminal, (`scripts/transcription-worker-native.sh`): the same program as the container's worker (`worker_main transcription`), from the `asr/` environment, with the settings `compose.yaml` gives that worker, read from `.env`, never the notification key; the addresses are 127.0.0.1 and the log is for a terminal. It refuses to start while the container's worker runs. It needs FFmpeg on the machine.
 - `N2WATCH_TRANSCRIPTION_DEVICE=mps`: the Mac's GPU through PyTorch. After the owner's measurement and timestamp check, `auto` takes it when there is no CUDA GPU (owner's decision, 2026-12-08); in Docker on a Mac PyTorch sees no GPU, so the container stays on the CPU.
 
 ## Out of scope
@@ -33,6 +33,7 @@ The owner's first real run (WI-017 evidence, 2026-12-08): in its container, with
 | C2 | Without the override only the frontend publishes a port; with it, PostgreSQL and Redis are published on 127.0.0.1 only | integration | `tests/integration/test_compose_native_transcription.py` |
 | C3 | The native worker gets the container worker's settings and 127.0.0.1 addresses, never the notification key; it refuses to start beside the container's worker, or with a password that cannot go into a URL | integration, and manual | `tests/integration/test_native_transcription.py` (the script with stand-ins for `uv` and `docker`); and a run with no reachable stack (below) |
 | C4 | A real job transcribes natively, with the speed recorded on CPU and on `mps` | manual, by the owner | Steps under "Measuring" |
+| C5 | When `.env` chooses the native worker, `make up` starts it in the background, one at a time, and `make down` stops it with SIGTERM, so that its job is given back; otherwise `make up` leaves it alone | integration, and manual | `tests/integration/test_native_transcription.py::test_c5_…`; a run with the real worker (Evidence) |
 
 ## Approach
 
@@ -48,7 +49,7 @@ Where the worker runs is deployment, not code: the job protocol (leases, heartbe
 
 ## Progress
 
-2026-12-08: built and checked as below. C4 measured by the owner: about 7× real time on the CPU and about 18× on `mps`, against 0.9× in the container. The owner checked the `mps` transcript's timestamps against the video: correct. `auto` now takes `mps` on a Mac. At the owner's request the separate `make up-for-native-transcription` gave way to `COMPOSE_FILE` and `COMPOSE_PROFILES` in `.env`, read by Compose itself, so that `make up` and `make down` cover the whole setup; the browser tests set both for their own stack.
+2026-12-08: built and checked as below. C4 measured by the owner: about 7× real time on the CPU and about 18× on `mps`, against 0.9× in the container. The owner checked the `mps` transcript's timestamps against the video: correct. `auto` now takes `mps` on a Mac. At the owner's request the separate `make up-for-native-transcription` gave way to `COMPOSE_FILE` and `COMPOSE_PROFILES` in `.env`, read by Compose itself, so that `make up` and `make down` cover the whole setup; the browser tests set both for their own stack. Then, also at the owner's request, `make up` starts the native worker in the background when `COMPOSE_FILE` names the override (its process ID and log in `.local/`), and `make down` stops it first: one command each way (C5).
 
 ## Evidence
 
@@ -57,6 +58,7 @@ Where the worker runs is deployment, not code: the job protocol (leases, heartbe
 - **C4, `mps`, 2026-12-08 (owner's run, `N2WATCH_TRANSCRIPTION_DEVICE=mps` confirmed by the owner):** the same Mac's GPU through PyTorch, float32, an English video of 66 chunks (about an hour). Chunks 1 to 33: 1,827 s of audio in 88.7 s, about 20.6×. The whole transcription, from the models being ready to the transcript built, took 200.7 s: about 18× real time. The time per chunk rose from about 2.4 s (chunks 1 to 23) to about 3.3 s (chunks 24 to 65, at most 4.1 s) and stayed there, which looks like the machine's sustained speed, not growth; the next videos will show. Loading the models took 5.6 s (already on disk). 533 segments, English; the job succeeded. No unsupported-operation errors on `mps`.
 - **Timestamps on `mps`, 2026-12-08 (owner, by hand):** timestamps spread over the hour-long English video, opened in N2Watch and played on YouTube, landed on the words shown: correct. On this the owner decided that `auto` takes `mps` on a Mac.
 - C3, 2026-12-08: the script started the worker with no published ports: `worker started` (role transcription), then `receiving jobs failed; starting again` each second, refused at 127.0.0.1. Nothing downloaded; stopped by hand.
+- C5, 2026-12-08: with the stack down, `scripts/transcription-worker-native.sh start` started the real worker in the background (`worker started`, then `receiving jobs failed` at 127.0.0.1, nothing taken); a second `start` said it was already running; `stop` took 1.0 s, the log ended with `worker stopped`, and no worker process was left. The C5 tests each fail when their behaviour is removed (the `.env` check, SIGTERM replaced by SIGKILL, the one-at-a-time check), checked 2026-12-08.
 - C1, C2, C3: the tests above pass. Each C3 test fails when its behaviour is removed (the script given every setting; the check for the container's worker taken out), checked 2026-12-08.
 - `make check` after the last change: see the commit's hand-over.
 - Review (change-reviewer, fresh context), 2026-12-08:

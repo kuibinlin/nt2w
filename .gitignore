@@ -29,3 +29,6 @@ next-env.d.ts
 frontend/test-results/
 frontend/e2e/.session.json
 frontend/screenshots/
+
+# The native transcription worker's process ID and log (make up, make down).
+.local/

@@ -17,7 +17,7 @@ FRONTEND := cd frontend && $(FNM) pnpm --silent
 export DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE ?= /var/run/docker.sock
 
-.PHONY: help install check format format-check lint types test api-types up down transcription-worker-native create-admin db-reset stack-test criteria
+.PHONY: help install check format format-check lint types test api-types up down transcription-worker-native transcription-log create-admin db-reset stack-test criteria
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-13s %s\n", $$1, $$2}'
@@ -75,12 +75,17 @@ api-types: ## Regenerate the frontend's API types after changing the API
 
 up: ## Build and start the stack, with the parts .env chooses; the frontend is on http://127.0.0.1:3000
 	docker compose up --build --detach --wait
+	scripts/transcription-worker-native.sh start
 
 down: ## Stop the stack, keeping the database and the models
+	scripts/transcription-worker-native.sh stop
 	docker compose down
 
-transcription-worker-native: ## Run the transcription worker on this machine, outside Docker (on a Mac, on its GPU; see COMPOSE_FILE in .env.example)
+transcription-worker-native: ## Run the transcription worker on this machine in this terminal (make up starts it in the background when .env chooses it)
 	scripts/transcription-worker-native.sh
+
+transcription-log: ## Follow the log of the transcription worker make up started on this machine
+	tail -n 40 -f .local/transcription-worker.log
 
 create-admin: ## Create the first administrator: make create-admin ADMIN_USERNAME=name ADMIN_EMAIL=address
 	@test -n "$(ADMIN_USERNAME)" -a -n "$(ADMIN_EMAIL)" || { echo "Usage: make create-admin ADMIN_USERNAME=name ADMIN_EMAIL=address"; exit 1; }
