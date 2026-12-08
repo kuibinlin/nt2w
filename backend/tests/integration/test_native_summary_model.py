@@ -143,6 +143,7 @@ def test_c2_make_up_starts_the_server_pulls_and_loads_the_model_and_make_down_st
         assert seen["OLLAMA_HOST"] == "127.0.0.1:51434"
         assert seen["OLLAMA_CONTEXT_LENGTH"] == "16384"
         assert seen["OLLAMA_KEEP_ALIVE"] == "-1"
+        assert seen["LLAMA_ARG_CACHE_RAM"] == "0"
         assert "N2WATCH_NOTIFICATION_KEY" not in seen  # nothing from .env but the numbers
         assert "N2WATCH_SUMMARY_MODEL" not in seen
         assert (tmp_path / "pulled").read_text() == "summary-model:placeholder\n"

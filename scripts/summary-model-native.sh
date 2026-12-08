@@ -96,7 +96,8 @@ else
   # Of .env, only the context length reaches the server.
   context_tokens=${N2WATCH_SUMMARY_CONTEXT_TOKENS:-$(env_value N2WATCH_SUMMARY_CONTEXT_TOKENS)}
   mkdir -p "$state_dir"
-  OLLAMA_CONTEXT_LENGTH=${context_tokens:-8192} OLLAMA_KEEP_ALIVE=-1 \
+  # No prompt cache, as in compose.yaml: it would only hold memory.
+  OLLAMA_CONTEXT_LENGTH=${context_tokens:-8192} OLLAMA_KEEP_ALIVE=-1 LLAMA_ARG_CACHE_RAM=0 \
     nohup ollama serve >"$log_file" 2>&1 &
   pid=$!
   echo "$pid" >"$pid_file"

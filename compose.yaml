@@ -242,6 +242,11 @@ services:
       # its prompts for (ADR-0006): without a GPU, Ollama's own default is 4096
       # tokens, and a longer prompt would be cut without an error.
       OLLAMA_CONTEXT_LENGTH: ${N2WATCH_SUMMARY_CONTEXT_TOKENS:-8192}
+      # No prompt cache (WI-024). The runner would keep a copy of each prompt's
+      # state in memory, up to 8 GiB, for a later prompt that starts the same
+      # way; parts of a transcript never do. With the model, the copies passed
+      # the 8 GB limit after four or five calls, and the runner was killed.
+      LLAMA_ARG_CACHE_RAM: "0"
     # The image's user is root, and a new named volume is root's too, so it
     # runs as root (ADR-0013); without capabilities and new privileges, root
     # cannot read others' files, bind low ports or become anyone else.
