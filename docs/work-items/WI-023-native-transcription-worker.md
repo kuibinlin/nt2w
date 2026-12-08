@@ -49,12 +49,13 @@ Where the worker runs is deployment, not code: the job protocol (leases, heartbe
 
 ## Progress
 
-2026-12-08: built and checked as below; C4 waits for the owner's run.
+2026-12-08: built and checked as below. C4 measured by the owner: about 7× real time on the CPU and about 18× on `mps`, against 0.9× in the container. Still open: the owner's check of the `mps` transcript's timestamps against the video.
 
 ## Evidence
 
 - `uv sync --locked --project asr` on the owner's Mac (M4 Max, 16 cores, 64 GB): Python 3.15.2, torch 2.15.0, transformers 5.26.0; `torch.backends.mps.is_available()` is true; PyTorch uses 12 threads.
-- **C4, CPU, 2026-12-08 (owner's run):** native on the M4 Max, `N2WATCH_TRANSCRIPTION_DEVICE` unset (so `auto`: the CPU; PyTorch uses 12 threads), Qwen3-ASR-0.6B and the aligner in float32, an English video of 29 chunks. Chunks 1 to 5: 269 s of audio in 37.8 s, about **7.1× real time** (6.6 to 8.4 s per chunk of 50 to 57 s). Loading the models took 47.3 s, once per worker. On the same machine the container (4 CPUs) ran at about 0.9× (WI-017). `mps` is still to measure; the transcript's text and timings are still to check against the video (AC-09).
+- **C4, CPU, 2026-12-08 (owner's run):** native on the M4 Max, `N2WATCH_TRANSCRIPTION_DEVICE` unset (so `auto`: the CPU; PyTorch uses 12 threads), Qwen3-ASR-0.6B and the aligner in float32, an English video of 29 chunks. Chunks 1 to 5: 269 s of audio in 37.8 s, about **7.1× real time** (6.6 to 8.4 s per chunk of 50 to 57 s). Loading the models took 47.3 s, once per worker. On the same machine the container (4 CPUs) ran at about 0.9× (WI-017). The transcript's text and timings are still to check against the video (AC-09).
+- **C4, `mps`, 2026-12-08 (owner's run, `N2WATCH_TRANSCRIPTION_DEVICE=mps` confirmed by the owner):** the same Mac's GPU through PyTorch, float32, an English video of 66 chunks (about an hour). Chunks 1 to 33: 1,827 s of audio in 88.7 s, about 20.6×. The whole transcription, from the models being ready to the transcript built, took 200.7 s: about 18× real time. The time per chunk rose from about 2.4 s (chunks 1 to 23) to about 3.3 s (chunks 24 to 65, at most 4.1 s) and stayed there, which looks like the machine's sustained speed, not growth; the next videos will show. Loading the models took 5.6 s (already on disk). 533 segments, English; the job succeeded. No unsupported-operation errors on `mps`.
 - C3, 2026-12-08: the script started the worker with no published ports: `worker started` (role transcription), then `receiving jobs failed; starting again` each second, refused at 127.0.0.1. Nothing downloaded; stopped by hand.
 - C1, C2, C3: the tests above pass. Each C3 test fails when its behaviour is removed (the script given every setting; the check for the container's worker taken out), checked 2026-12-08.
 - `make check` after the last change: see the commit's hand-over.
@@ -65,6 +66,7 @@ Where the worker runs is deployment, not code: the job protocol (leases, heartbe
 
 ## Follow-ups
 
-- **Measure** C4 on CPU and `mps`; record the real-time factor here and in WI-017.
-- **MLX backend** (owner's step 2), if the measurements leave room.
+- **Check `mps` timestamps** against the video (a few spread over the hour) before relying on it; then AC-09 needs a Mandarin video too.
+- **MLX backend** (owner's step 2): not needed for now. PyTorch on `mps` (about 18×) is already above Dongle's MLX figure (about 12×, hardware not stated), and MLX would add two dependencies and an ADR. Reconsider only if a Mac's `mps` run is slow or wrong.
+- **Whether `auto` should pick `mps`** on a Mac: after the timestamp check, and a few more videos (the time per chunk rose by about a third within one video and held).
 - A worker that cannot reach Redis logs a full traceback every second; one line with the address would do.
