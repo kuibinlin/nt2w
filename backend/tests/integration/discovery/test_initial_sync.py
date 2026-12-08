@@ -67,6 +67,10 @@ def upload(video_id: str, published_at: datetime) -> Upload:
     return Upload(video_id, f"Video {video_id}", Publication.exact(published_at))
 
 
+# Inside the specification's example window. A run's own window is counted
+# back from today's date, so a test that needs this upload saved gives its run
+# that window (only_run_in_spec_window); otherwise the test would pass only
+# for a few days.
 INSIDE = [upload("AAAAAAAAAAA", datetime(2026, 12, 6, 3, 0, tzinfo=UTC))]
 
 
@@ -130,6 +134,12 @@ async def set_spec_window(sessions: Sessions, run_id: uuid.UUID) -> None:
             .where(SyncRun.id == run_id)
             .values(window_start=WINDOW_START, window_end=WINDOW_END)
         )
+
+
+async def only_run_in_spec_window(sessions: Sessions, subscription_id: uuid.UUID) -> SyncRun:
+    """The subscription's only run, with the specification's example as its window."""
+    await set_spec_window(sessions, (await only_run(sessions, subscription_id)).id)
+    return await only_run(sessions, subscription_id)
 
 
 async def run_discovery(
@@ -233,11 +243,11 @@ async def test_ac03_a_later_subscription_gets_its_own_initial_sync_and_reuses_th
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
     first = await follow(sessions, await add_user(sessions, "first"))
-    first_run = await only_run(sessions, first.id)
+    first_run = await only_run_in_spec_window(sessions, first.id)
     await run_discovery(sessions, job_settings, first_run.job_id, FakeSource(INSIDE))
 
     second = await follow(sessions, await add_user(sessions, "second"))
-    second_run = await only_run(sessions, second.id)
+    second_run = await only_run_in_spec_window(sessions, second.id)
 
     assert second_run.id != first_run.id
     assert second_run.job_id != first_run.job_id
@@ -284,7 +294,7 @@ async def test_c7_a_worker_that_lost_its_job_mid_run_saves_nothing_and_the_new_h
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
     subscription = await follow(sessions, await add_user(sessions, "first"))
-    run = await only_run(sessions, subscription.id)
+    run = await only_run_in_spec_window(sessions, subscription.id)
     source = FakeSource(INSIDE)
     new_holder: list[Lease] = []
 
@@ -317,7 +327,7 @@ async def test_c7_a_worker_that_died_after_discovering_saved_nothing_and_the_ret
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
     subscription = await follow(sessions, await add_user(sessions, "first"))
-    run = await only_run(sessions, subscription.id)
+    run = await only_run_in_spec_window(sessions, subscription.id)
     source = FakeSource(INSIDE)
     async with sessions.begin() as session:
         first_attempt = await claim_job(session, run.job_id, job_settings)
@@ -343,7 +353,7 @@ async def test_c7_a_duplicate_message_after_success_does_nothing(
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
     subscription = await follow(sessions, await add_user(sessions, "first"))
-    run = await only_run(sessions, subscription.id)
+    run = await only_run_in_spec_window(sessions, subscription.id)
     source = FakeSource(INSIDE)
     async with sessions.begin() as session:
         lease = await claim_job(session, run.job_id, job_settings)
