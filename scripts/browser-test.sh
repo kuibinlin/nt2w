@@ -28,6 +28,9 @@ cd "$root"
 
 # Unique to this run, so that two runs (two worktrees, say) never share a stack.
 export COMPOSE_PROJECT_NAME="n2watch-browser-test-$$"
+# The default stack, whatever the operator's .env adds (no Ollama, no ports
+# opened for the native transcription worker, which would clash with theirs).
+export COMPOSE_FILE=compose.yaml COMPOSE_PROFILES=
 # Playwright reaches the stack over its network; the host port is any free one.
 export N2WATCH_PORT=0
 export N2WATCH_POSTGRES_PASSWORD N2WATCH_REDIS_PASSWORD N2WATCH_NOTIFICATION_KEY

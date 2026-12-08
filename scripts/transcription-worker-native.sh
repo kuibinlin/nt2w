@@ -3,8 +3,9 @@
 # On a Mac it uses the GPU (mps, which N2WATCH_TRANSCRIPTION_DEVICE=auto takes
 # there), which a container cannot reach. The rest of the stack runs in Docker as usual:
 #
-#   make up-for-native-transcription    the stack, with PostgreSQL and Redis
-#                                       open to this machine only
+#   make up                             the stack, with PostgreSQL and Redis open
+#                                       to this machine only: COMPOSE_FILE in
+#                                       .env names compose.native-transcription.yaml
 #   make transcription-worker-native    this script, in a terminal; Ctrl+C stops it
 #
 # It runs the same program as the container's worker, from the asr/

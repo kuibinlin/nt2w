@@ -17,7 +17,7 @@ The owner's first real run (WI-017 evidence, 2026-12-08): in its container, with
 ## In scope
 
 - `compose.native-transcription.yaml`: publishes PostgreSQL and Redis on 127.0.0.1 only (ports 55432 and 56379), used only when asked for.
-- `make up-for-native-transcription` (the stack with that file) and `make transcription-worker-native` (`scripts/transcription-worker-native.sh`): the same program as the container's worker (`worker_main transcription`), from the `asr/` environment, with the settings `compose.yaml` gives that worker, read from `.env`, never the notification key; the addresses are 127.0.0.1 and the log is for a terminal. It refuses to start while the container's worker runs. It needs FFmpeg on the machine.
+- `COMPOSE_FILE=compose.yaml:compose.native-transcription.yaml` in `.env` (documented in `.env.example`), so that the usual `make up` and `make down` use that file too, and `make transcription-worker-native` (`scripts/transcription-worker-native.sh`): the same program as the container's worker (`worker_main transcription`), from the `asr/` environment, with the settings `compose.yaml` gives that worker, read from `.env`, never the notification key; the addresses are 127.0.0.1 and the log is for a terminal. It refuses to start while the container's worker runs. It needs FFmpeg on the machine.
 - `N2WATCH_TRANSCRIPTION_DEVICE=mps`: the Mac's GPU through PyTorch. After the owner's measurement and timestamp check, `auto` takes it when there is no CUDA GPU (owner's decision, 2026-12-08); in Docker on a Mac PyTorch sees no GPU, so the container stays on the CPU.
 
 ## Out of scope
@@ -41,14 +41,14 @@ Where the worker runs is deployment, not code: the job protocol (leases, heartbe
 ## Measuring (C4, for the owner)
 
 1. Let the container's current job finish, then stop that worker: `docker compose --profile asr stop transcription-worker`.
-2. `make up-for-native-transcription` (add `COMPOSE_PROFILES=ollama` in front if the summary model runs in the bundled Ollama).
+2. In `.env`: `COMPOSE_FILE=compose.yaml:compose.native-transcription.yaml`, and `COMPOSE_PROFILES=ollama` if the summary model runs in the bundled Ollama; then `make up`.
 3. In a terminal: `make transcription-worker-native`. The first job downloads the models into `~/.cache/huggingface` (about 3.5 GB).
 4. Read the `chunk transcribed` lines: `seconds` against `audio_seconds` is the speed. Then stop it (Ctrl+C), set `N2WATCH_TRANSCRIPTION_DEVICE=mps` in `.env`, and run the next video the same way.
-5. Back to the container: Ctrl+C, `make up` with `--profile asr` as before.
+5. Back to the container: Ctrl+C, take `COMPOSE_FILE` out of `.env`, add `asr` to `COMPOSE_PROFILES`, and `make up`.
 
 ## Progress
 
-2026-12-08: built and checked as below. C4 measured by the owner: about 7× real time on the CPU and about 18× on `mps`, against 0.9× in the container. The owner checked the `mps` transcript's timestamps against the video: correct. `auto` now takes `mps` on a Mac.
+2026-12-08: built and checked as below. C4 measured by the owner: about 7× real time on the CPU and about 18× on `mps`, against 0.9× in the container. The owner checked the `mps` transcript's timestamps against the video: correct. `auto` now takes `mps` on a Mac. At the owner's request the separate `make up-for-native-transcription` gave way to `COMPOSE_FILE` and `COMPOSE_PROFILES` in `.env`, read by Compose itself, so that `make up` and `make down` cover the whole setup; the browser tests set both for their own stack.
 
 ## Evidence
 

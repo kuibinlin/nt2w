@@ -1,7 +1,9 @@
 # Opens PostgreSQL and Redis to this machine only (127.0.0.1), for the
 # transcription worker run natively, outside Docker (WI-023, spec §19.10):
 #
-#   make up-for-native-transcription    the stack, with this file
+#   COMPOSE_FILE=compose.yaml:compose.native-transcription.yaml
+#                                       in .env, so that make up and make down
+#                                       use this file too (.env.example)
 #   make transcription-worker-native    the worker, in a terminal
 #
 # Nothing else changes. Without this file neither is reachable from outside
