@@ -19,8 +19,10 @@ from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
 import pytest
+import structlog
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from structlog.testing import capture_logs
 
 from n2watch.asr.speech_models import AlignmentFailed
 from n2watch.core.settings import JobSettings
@@ -190,6 +192,45 @@ async def test_c3_a_downloaded_video_is_transcribed_and_saved_with_the_jobs_succ
         JobStatus.QUEUED,
         f"summarise_video:{video_id}",
     )
+
+
+async def test_the_jobs_progress_is_logged_with_its_video_and_job_from_download_to_transcript(
+    sessions: Sessions, settings: JobSettings, tmp_path: Path
+) -> None:
+    class FakeYouTube:
+        def download(
+            self,
+            video_id: str,
+            folder: Path,
+            approve: Approve,
+            on_progress: ProgressCallback | None = None,
+        ) -> Path:
+            return write_tone(folder / "downloaded.wav")
+
+    video_id = await add_video(sessions)
+    job_id = await enqueue_transcription(sessions, video_id)
+    work, _ = work_for(
+        sessions, settings, three_sentences(), youtube_audio(settings, FakeYouTube())
+    )
+
+    with capture_logs(processors=[structlog.contextvars.merge_contextvars]) as logs:
+        await run_job(sessions, settings, job_id, work)
+
+    progress = [entry for entry in logs if entry.get("youtube_video_id") == YOUTUBE_ID]
+    assert [entry["event"] for entry in progress] == [
+        "downloading audio",
+        "audio downloaded",
+        "audio split into chunks",
+        "speech models ready",
+        "chunk transcribed",
+        "chunk transcribed",
+        "chunk transcribed",
+        "transcript built",
+    ]
+    assert all(entry["job_id"] == str(job_id) for entry in progress)
+    # The binding ends with the thread's work: the worker's own last line is not inside it.
+    assert logs[-1]["event"] == "job succeeded"
+    assert "youtube_video_id" not in logs[-1]
 
 
 async def test_gate_the_lease_is_extended_while_inference_blocks_a_thread(

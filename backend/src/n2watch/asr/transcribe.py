@@ -5,8 +5,12 @@ is the pure pipeline of `n2watch.transcription`. Blocking: the stage runs it in
 a thread, and asks it to stop through `should_stop`, which it checks after
 decoding, while waiting for the models and before each model call, since a
 model call itself cannot be interrupted.
+
+It logs each step, and each chunk as "n of N" with how long it took, so that a
+long transcription can be followed in the worker's log.
 """
 
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -26,7 +30,7 @@ from n2watch.transcription.chunk_transcripts import (
     segments_from_chunks,
     video_language,
 )
-from n2watch.transcription.chunking import AudioChunk, split_at_quiet_points
+from n2watch.transcription.chunking import SAMPLE_RATE, AudioChunk, split_at_quiet_points
 from n2watch.transcription.reconciliation import AlignmentError, TimedToken, is_spoken
 from n2watch.videos.transcripts import Transcript
 
@@ -70,21 +74,40 @@ def transcribe_samples(
     chunk_transcripts: list[ChunkTranscript] = []
     truncated = False
     if samples:  # audio with no samples needs no model
+        chunks = split_at_quiet_points(samples, max_chunk_ms)
+        logger.info(
+            "audio split into chunks",
+            audio_seconds=round(len(samples) / SAMPLE_RATE),
+            chunks=len(chunks),
+        )
+        waiting_since = time.monotonic()
         with models.exclusive(should_stop) as speech:
-            for index, chunk in enumerate(split_at_quiet_points(samples, max_chunk_ms)):
+            # The first transcription of a worker includes loading the models.
+            logger.info("speech models ready", seconds=_seconds_since(waiting_since))
+            for index, chunk in enumerate(chunks):
+                chunk_started = time.monotonic()
                 chunk_samples = samples[chunk.start_sample : chunk.end_sample]
                 chunk_transcript, chunk_truncated = _transcribe_chunk(
                     speech, index, chunk, chunk_samples, should_stop
                 )
                 chunk_transcripts.append(chunk_transcript)
                 truncated = truncated or chunk_truncated
+                logger.info(
+                    "chunk transcribed",
+                    chunk=index + 1,
+                    chunks=len(chunks),
+                    audio_seconds=round(len(chunk_samples) / SAMPLE_RATE),
+                    seconds=_seconds_since(chunk_started),
+                )
 
     try:
         segments = segments_from_chunks(chunk_transcripts, max_segment_ms=max_segment_ms)
     except AlignmentError as error:
         raise AlignmentFailed(str(error)) from error
+    language = video_language(chunk_transcripts)
+    logger.info("transcript built", segments=len(segments), language=language)
     return Transcript(
-        language=video_language(chunk_transcripts),
+        language=language,
         segments=tuple(segments),
         truncated=truncated,
         asr_model=models.asr_model,
@@ -128,6 +151,11 @@ def _transcribe_chunk(
         for word in words
     )
     return ChunkTranscript(chunk, heard.text, heard.language, tokens), heard.truncated
+
+
+def _seconds_since(started: float) -> float:
+    """Seconds since a `time.monotonic()` reading, to a tenth, for the log."""
+    return round(time.monotonic() - started, 1)
 
 
 def _stop_if_asked(should_stop: Callable[[], bool]) -> None:

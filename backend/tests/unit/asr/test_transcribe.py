@@ -3,6 +3,7 @@
 from collections.abc import Callable
 
 import pytest
+from structlog.testing import capture_logs
 
 from n2watch.asr.speech_models import AlignedWord, AlignmentFailed, TranscriptionStopped
 from n2watch.asr.transcribe import transcribe_samples
@@ -196,3 +197,26 @@ def test_c2_a_transcription_asked_to_stop_makes_no_further_model_call() -> None:
         run(models, 25, stop_after_first_chunk)
 
     assert len(models.recognised_seconds) == 1
+
+
+def test_each_chunk_is_logged_as_n_of_n_with_counts_and_never_what_was_said() -> None:
+    """A long transcription can be followed in the log; the log carries no transcript text (§17.8)."""
+    models = FakeSpeechModels([said("One."), said("Two."), said("Three.")])
+
+    with capture_logs() as logs:
+        run(models, 25)
+
+    assert [entry["event"] for entry in logs] == [
+        "audio split into chunks",
+        "speech models ready",
+        "chunk transcribed",
+        "chunk transcribed",
+        "chunk transcribed",
+        "transcript built",
+    ]
+    assert (logs[0]["audio_seconds"], logs[0]["chunks"]) == (25, 3)
+    assert [(entry["chunk"], entry["chunks"]) for entry in logs[2:5]] == [(1, 3), (2, 3), (3, 3)]
+    assert all(isinstance(entry["seconds"], float) for entry in logs[1:5])
+    assert (logs[5]["segments"], logs[5]["language"]) == (3, "en")
+    logged_values = " ".join(str(value) for entry in logs for value in entry.values())
+    assert not any(words in logged_values for words in ("One", "Two", "Three"))

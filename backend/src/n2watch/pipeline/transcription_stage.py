@@ -9,6 +9,9 @@ heartbeat keeps its lease on the event loop (spec §19.9). When the job is
 cancelled, because its lease was lost or its worker is stopping, the thread is
 told to stop and does so before its next model call.
 
+Every line logged in that thread names the video and the job, so that the
+worker's log shows a long job's progress: the download, then each chunk.
+
 The transcript is stored in the transaction that completes the job, together
 with the video's `summarise_video` job, so a transcript never lacks its
 summary's job (spec §17.3). A video whose transcript is complete already is not
@@ -17,12 +20,14 @@ downloaded again; only its summary job is queued (FR-08).
 
 import asyncio
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 
+import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from n2watch.asr.speech_models import AlignmentFailed, SpeechModelsOnce, TranscriptionStopped
@@ -41,6 +46,8 @@ from n2watch.videos.transcripts import (
     read_video,
     store_first_transcript,
 )
+
+logger = structlog.stdlib.get_logger(__name__)
 
 
 @dataclass(frozen=True)
@@ -175,5 +182,11 @@ def _download_and_transcribe(
 ) -> Transcript:
     if stop.is_set():
         raise TranscriptionStopped
-    with audio_for(job_input, job_id, stop.is_set) as audio_path:
-        return transcribe(audio_path, models, settings, should_stop=stop.is_set)
+    with structlog.contextvars.bound_contextvars(
+        job_id=str(job_id), youtube_video_id=job_input.youtube_video_id
+    ):
+        logger.info("downloading audio")
+        download_started = time.monotonic()
+        with audio_for(job_input, job_id, stop.is_set) as audio_path:
+            logger.info("audio downloaded", seconds=round(time.monotonic() - download_started, 1))
+            return transcribe(audio_path, models, settings, should_stop=stop.is_set)
