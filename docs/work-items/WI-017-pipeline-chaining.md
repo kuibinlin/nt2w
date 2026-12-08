@@ -112,6 +112,8 @@ First speed figures, from the progress lines below (owner's runs, 2026-12-08, En
 
 The worker's log said nothing between taking a job and finishing it, so a long transcription looked stuck. It now logs, with the job ID and the YouTube video ID on each line: `downloading audio`, `audio downloaded` (seconds), `audio split into chunks` (audio seconds, chunk count), `speech models ready` (seconds, including the first load), `chunk transcribed` for each chunk (n of N, its audio seconds and how long it took) and `transcript built` (segments, language); then the worker's `job succeeded`. The chunk lines also give the benchmark's real-time factor. No transcript text is logged (spec §17.8).
 
+Before the first summary (2026-12-08): Ollama 0.40.21's `serve --help` says its context length defaults to "4k/32k/256k based on VRAM", so in the container, with no GPU, each model got 4096 tokens while the worker sized its prompts for `N2WATCH_SUMMARY_CONTEXT_TOKENS` (8192), and Ollama would have cut every long prompt without an error. The `ollama` service now gets `OLLAMA_CONTEXT_LENGTH` from that setting; `tests/integration/test_compose_summary_context.py` fails without it.
+
 ## Follow-ups
 
 - **Run AC-09 and the first benchmark** (steps above); then pin Debian's `ffmpeg` version in `backend/Dockerfile` and confirm the Ollama index digest with the registry (`docs/dependency-baseline.md`).

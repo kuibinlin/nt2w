@@ -237,6 +237,11 @@ services:
     profiles: [ollama]
     image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
     networks: [summary-model]
+    environment:
+      # The context the server gives each model must be the one the worker sizes
+      # its prompts for (ADR-0006): without a GPU, Ollama's own default is 4096
+      # tokens, and a longer prompt would be cut without an error.
+      OLLAMA_CONTEXT_LENGTH: ${N2WATCH_SUMMARY_CONTEXT_TOKENS:-8192}
     # The image's user is root, and a new named volume is root's too, so it
     # runs as root (ADR-0013); without capabilities and new privileges, root
     # cannot read others' files, bind low ports or become anyone else.
