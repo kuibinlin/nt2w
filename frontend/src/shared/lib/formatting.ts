@@ -21,12 +21,20 @@ export function formatTimestamp(milliseconds: number): string {
   return parts.map((part) => String(part).padStart(2, "0")).join(":");
 }
 
-/** "42 min" or "1 h 5 min"; "Under a minute" for shorter. */
+/**
+ * A video's length as people scan for it, to the nearest minute, in the words
+ * podcast apps use: "16 min" for 15:40, "1 hr 2 min", "2 hr" (never "2 hr 0
+ * min"), and "Under 1 min" for a short. Not "15:40", which beside a date or an
+ * age reads as a time of day; and not rounded down, which makes it look shorter.
+ */
 export function formatDuration(totalSeconds: number): string {
-  const minutes = Math.floor(totalSeconds / 60);
-  if (minutes === 0) return "Under a minute";
+  const minutes = Math.round(totalSeconds / 60);
+  if (minutes === 0) return "Under 1 min";
   const hours = Math.floor(minutes / 60);
-  return hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
+  const minutesPastTheHour = minutes % 60;
+  if (hours === 0) return `${minutes} min`;
+  if (minutesPastTheHour === 0) return `${hours} hr`;
+  return `${hours} hr ${minutesPastTheHour} min`;
 }
 
 /** "8 Dec 2026": the date of a moment, in the user's time zone. */

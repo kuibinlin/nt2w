@@ -29,9 +29,14 @@ describe("formatTimestamp", () => {
 
 describe("formatDuration", () => {
   it.each([
-    [30, "Under a minute"],
+    [20, "Under 1 min"], // a short
+    [30, "1 min"],
     [600, "10 min"],
-    [3_900, "1 h 5 min"],
+    [940, "16 min"], // 15:40, to the nearest minute, not down
+    [3_570, "1 hr"], // 59:30
+    [3_623, "1 hr"],
+    [3_720, "1 hr 2 min"],
+    [13_620, "3 hr 47 min"], // a recorded livestream
   ])("writes %d s as %s", (seconds, written) => {
     expect(formatDuration(seconds)).toBe(written);
   });

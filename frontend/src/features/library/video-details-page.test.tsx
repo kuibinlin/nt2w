@@ -137,7 +137,7 @@ describe("a video that is ready", () => {
     expect(title.getAttribute("lang")).toBe("");
     const main = screen.getByRole("article");
     expect(main.textContent).toContain("AI Technology Weekly");
-    expect(main.textContent).toContain("20 Nov 2026 · 1 h 5 min");
+    expect(main.textContent).toContain("20 Nov 2026 · 1 hr 5 min");
     expect(
       screen
         .getByRole("tab", { name: "Summary" })
