@@ -1,0 +1,18 @@
+# Points the worker at the summary model's server run natively on a Mac,
+# outside Docker, where it can use the GPU (WI-024):
+#
+#   COMPOSE_FILE=compose.yaml:compose.native-summary-model.yaml
+#                         in .env, so that make up and make down use this file
+#                         and start and stop that server too (.env.example);
+#                         `ollama` then stays out of COMPOSE_PROFILES
+#
+# The server (scripts/summary-model-native.sh) listens on this machine only,
+# on the port below; containers reach it through host.docker.internal, which
+# Docker Desktop provides. Its API has no login, like the container's, but
+# outside Docker it cannot have a network of its own: any process on this
+# machine, the native transcription worker included, could reach it
+# (ADR-0013 keeps the container's away from the transcription worker).
+services:
+  worker:
+    environment:
+      N2WATCH_SUMMARY_BASE_URL: http://host.docker.internal:51434/v1
