@@ -82,7 +82,7 @@ down: ## Stop the stack, keeping the database
 up-for-native-transcription: ## The stack, with PostgreSQL and Redis open to this machine for the native worker
 	docker compose -f compose.yaml -f compose.native-transcription.yaml up --build --detach --wait
 
-transcription-worker-native: ## Run the transcription worker on this machine, outside Docker (Mac GPU: device mps)
+transcription-worker-native: ## Run the transcription worker on this machine, outside Docker (on a Mac, on its GPU)
 	scripts/transcription-worker-native.sh
 
 create-admin: ## Create the first administrator: make create-admin ADMIN_USERNAME=name ADMIN_EMAIL=address

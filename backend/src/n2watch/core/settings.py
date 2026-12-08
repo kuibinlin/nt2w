@@ -300,7 +300,7 @@ class JobSettings(Settings):
     """The commit of Qwen3-ForcedAligner-0.6B's `-hf` checkpoint; required like the model's."""
 
     transcription_device: Literal["auto", "cpu", "cuda", "mps"] = "auto"
-    """Where the models run; auto takes a CUDA GPU when PyTorch can use one, else the CPU; mps is a Mac's GPU, for a worker running natively there."""
+    """Where the models run; auto takes a CUDA GPU when PyTorch can use one, else a Mac's GPU (mps, for a worker running natively there), else the CPU."""
 
     transcription_chunk_seconds: int = Field(default=60, ge=10, le=180)
     """The longest piece of audio sent to the models at once (spec §19.3); the aligner takes at most 180."""

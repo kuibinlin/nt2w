@@ -84,12 +84,15 @@ def transformers_checkpoint(model: str) -> str:
 def choose_device(requested: str, *, gpus: Collection[str]) -> str:
     """The device to run on, given the GPUs PyTorch can use here (`cuda`, `mps`).
 
-    `auto` takes a CUDA GPU if there is one, else the CPU. An Apple GPU (`mps`,
-    for a worker running natively on a Mac) is used only when asked for: these
-    models have not yet been measured on it (WI-023).
+    `auto` takes a CUDA GPU if there is one, else a Mac's GPU (`mps`, for a
+    worker running natively there: about 18x real time against 7x on the same
+    Mac's CPU, WI-023), else the CPU.
     """
     if requested == "auto":
-        return "cuda" if "cuda" in gpus else "cpu"
+        for gpu in ("cuda", "mps"):
+            if gpu in gpus:
+                return gpu
+        return "cpu"
     if requested != "cpu" and requested not in gpus:
         raise TranscriptionError(
             f"{ENVIRONMENT_PREFIX}TRANSCRIPTION_DEVICE is {requested}, "
@@ -101,8 +104,8 @@ def choose_device(requested: str, *, gpus: Collection[str]) -> str:
 def choose_dtype(device: str) -> str:
     """bfloat16 on a CUDA GPU halves the memory (not validated); float32 elsewhere.
 
-    On a CPU bfloat16 is often slow. On a Mac's GPU (`mps`) float32 stays until
-    the two are measured there (WI-023).
+    On a CPU bfloat16 is often slow. On a Mac's GPU (`mps`) float32 is what
+    was measured and checked against the video (WI-023); bfloat16 there is not.
     """
     return "bfloat16" if device == "cuda" else "float32"
 

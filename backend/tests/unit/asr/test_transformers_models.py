@@ -52,8 +52,9 @@ def test_the_settings_names_map_to_the_transformers_checkpoints(name: str, check
     [
         ("auto", ["cuda"], "cuda"),
         ("auto", [], "cpu"),
-        # A Mac's GPU only when asked for: not yet measured with these models (WI-023).
-        ("auto", ["mps"], "cpu"),
+        # A Mac's GPU when there is no CUDA one (WI-023).
+        ("auto", ["mps"], "mps"),
+        ("auto", ["cuda", "mps"], "cuda"),
         ("cpu", ["cuda"], "cpu"),
         ("cuda", ["cuda"], "cuda"),
         ("mps", ["mps"], "mps"),
