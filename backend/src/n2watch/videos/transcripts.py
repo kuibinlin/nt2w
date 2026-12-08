@@ -1,4 +1,4 @@
-"""Store a video's transcript whole or not at all, and read it back (FR-10, spec §17.5).
+"""Store a video's transcript whole or not at all, and read it back (FR-10, spec §17.5); note its length.
 
 The canonical transcript is the ordered segment sequence; the readable full text
 is derived from it in the same step. The functions work in the caller's
@@ -144,7 +144,9 @@ async def store_transcript(
     )
 
 
-async def record_duration(session: AsyncSession, video_id: uuid.UUID, seconds: int) -> None:
+async def record_duration(
+    session: AsyncSession, video_id: uuid.UUID, duration_seconds: int
+) -> None:
     """Note the video's length, measured on its audio, unless a source gave it already.
 
     YouTube's RSS feed, which finds most new videos, does not give a length; the
@@ -153,7 +155,7 @@ async def record_duration(session: AsyncSession, video_id: uuid.UUID, seconds: i
     await session.execute(
         update(Video)
         .where(Video.id == video_id, Video.duration_seconds.is_(None))
-        .values(duration_seconds=seconds)
+        .values(duration_seconds=duration_seconds)
     )
 
 

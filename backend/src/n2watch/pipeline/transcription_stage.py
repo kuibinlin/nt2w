@@ -13,8 +13,9 @@ Every line logged in that thread names the video and the job, so that the
 worker's log shows a long job's progress: the download, then each chunk.
 
 The transcript is stored in the transaction that completes the job, together
-with the video's length, measured on its audio, and its `summarise_video` job, so a transcript never lacks its
-summary's job (spec §17.3). A video whose transcript is complete already is not
+with the video's `summarise_video` job, so a transcript never lacks its
+summary's job (spec §17.3). The video's length, measured on its audio, is
+stored with them. A video whose transcript is complete already is not
 downloaded again; only its summary job is queued (FR-08).
 """
 
@@ -57,7 +58,7 @@ class TranscribedAudio:
     """A video's transcript, and the length of the audio it was made from."""
 
     transcript: Transcript
-    audio_seconds: int  # the video's length
+    duration_seconds: int
 
 
 @dataclass(frozen=True)
@@ -156,7 +157,7 @@ def transcription_work(
             # Neither would change on a retry, which would only download and transcribe again.
             except (VideoNotFound, AlignmentError) as error:
                 raise PermanentJobError(f"transcript not stored: {error!r}") from error
-            await record_duration(session, job_input.video_id, transcribed.audio_seconds)
+            await record_duration(session, job_input.video_id, transcribed.duration_seconds)
             await queue_summary(session, job_input.video_id)
 
         return store_and_queue_summary
@@ -201,6 +202,6 @@ def _download_and_transcribe(
         with audio_for(job_input, job_id, stop.is_set) as audio_path:
             logger.info("audio downloaded", seconds=round(time.monotonic() - download_started, 1))
             with wave.open(str(audio_path), "rb") as audio:
-                audio_seconds = round(audio.getnframes() / audio.getframerate())
+                duration_seconds = round(audio.getnframes() / audio.getframerate())
             transcript = transcribe(audio_path, models, settings, should_stop=stop.is_set)
-            return TranscribedAudio(transcript, audio_seconds)
+            return TranscribedAudio(transcript, duration_seconds)
