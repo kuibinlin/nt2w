@@ -57,14 +57,21 @@ N2WATCH_SUMMARY_MODEL=summary-model:placeholder
 N2WATCH_SUMMARY_CONTEXT_TOKENS=16384
 """
 
+# A server answers on the port once ours has started, or when the folder holds
+# `other-server`, for another one.
+ANSWERING = """\
+here="$(dirname "$0")/.."
+answering() { [ -f "$here/environment" ] || [ -f "$here/other-server" ]; }
+"""
 # The stand-in for ollama. `serve` records its environment, says so and runs
 # until SIGTERM, noting that it was stopped that way (`wait` lets the trap run
-# at once). `list` answers once the server has started, or when the folder
-# holds `other-server`, for another server on the port; `show` knows no model
-# unless the folder holds `has-model`; `pull` notes the model, and fails when
-# the folder holds `offline`.
-OLLAMA = """\
-here="$(dirname "$0")/.."
+# at once). Any other command finding no server notes that it opened the
+# Ollama app, as the real one does on a Mac. `show` knows no model unless the
+# folder holds `has-model`; `pull` notes the model, and fails when the folder
+# holds `offline`.
+OLLAMA = (
+    ANSWERING
+    + """\
 case "$1" in
   serve)
     trap 'echo stopped > "$here/stopped"; exit 0' TERM
@@ -72,19 +79,31 @@ case "$1" in
     echo serving
     while :; do sleep 1 & wait $!; done
     ;;
-  list) [ -f "$here/environment" ] || [ -f "$here/other-server" ] ;;
+esac
+answering || { echo "$*" >> "$here/opened-the-app"; exit 1; }
+case "$1" in
   show) [ -f "$here/has-model" ] ;;
   pull) [ ! -f "$here/offline" ] && echo "$2" > "$here/pulled" ;;
 esac
 """
+)
 OLLAMA_SERVE_FAILS = """\
 case "$1" in
   serve) echo 'Error: listen tcp 127.0.0.1:51434: bind: address already in use' >&2; exit 1 ;;
   *) exit 1 ;;
 esac
 """
-# The stand-in for curl notes what it was asked.
-CURL = 'echo "$@" > "$(dirname "$0")/../loaded"\n'
+# The stand-in for curl: the server's version when a server answers; any
+# other request, the model's load, is noted.
+CURL = (
+    ANSWERING
+    + """\
+case "$*" in
+  */api/version*) answering ;;
+  *) echo "$@" > "$here/loaded" ;;
+esac
+"""
+)
 
 
 def write_program(folder: Path, name: str, body: str) -> None:
@@ -144,6 +163,7 @@ def test_c2_make_up_starts_the_server_pulls_and_loads_the_model_and_make_down_st
         assert seen["OLLAMA_CONTEXT_LENGTH"] == "16384"
         assert seen["OLLAMA_KEEP_ALIVE"] == "-1"
         assert seen["LLAMA_ARG_CACHE_RAM"] == "0"
+        assert not (tmp_path / "opened-the-app").exists()  # its window would come forward
         assert "N2WATCH_NOTIFICATION_KEY" not in seen  # nothing from .env but the numbers
         assert "N2WATCH_SUMMARY_MODEL" not in seen
         assert (tmp_path / "pulled").read_text() == "summary-model:placeholder\n"
@@ -225,6 +245,7 @@ def test_c2_another_server_on_the_port_fails_make_up(tmp_path: Path) -> None:
 
     assert result.returncode == 1
     assert "Something else already answers on 127.0.0.1:51434" in result.stderr
+    assert not (tmp_path / "opened-the-app").exists()
     assert not (tmp_path / "environment").exists()  # no server of ours was started
     assert not (tmp_path / "loaded").exists()
 
@@ -239,6 +260,7 @@ def test_c2_a_server_that_cannot_start_fails_make_up_with_the_end_of_its_log(
     assert result.returncode == 1
     assert "did not start" in result.stderr
     assert "address already in use" in result.stderr
+    assert not (tmp_path / "opened-the-app").exists()
     assert not (tmp_path / "state" / "summary-model.pid").exists()
 
 

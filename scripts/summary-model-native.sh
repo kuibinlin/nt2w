@@ -86,11 +86,17 @@ esac
 command -v ollama >/dev/null || fail "Ollama is not installed on this machine: https://ollama.com/download"
 
 export OLLAMA_HOST="127.0.0.1:$PORT" # for the server, and for the ollama commands below
+
+# Whether a server answers on the port. Asked with curl: on a Mac the ollama
+# command, finding no server, opens the Ollama app, whose window comes forward.
+answers() {
+  curl --silent --fail --output /dev/null --max-time 2 "http://$OLLAMA_HOST/api/version"
+}
 if [ -n "$(running_server)" ]; then
   # It keeps the settings it started with; the model is checked again below.
   echo "The summary model's server is already running; to change its context length: make down, then make up."
 else
-  if ollama list >/dev/null 2>&1; then
+  if answers; then
     fail "Something else already answers on $OLLAMA_HOST; stop it first."
   fi
   # Of .env, only the context length reaches the server.
@@ -103,7 +109,7 @@ else
   echo "$pid" >"$pid_file"
   # Wait until it answers, so that a failure to start is seen here, not later.
   waited=0
-  until ollama list >/dev/null 2>&1; do
+  until answers; do
     if ! kill -0 "$pid" 2>/dev/null || [ "$waited" -ge "$START_WAIT_SECONDS" ]; then
       kill -TERM "$pid" 2>/dev/null || true
       rm -f "$pid_file"
