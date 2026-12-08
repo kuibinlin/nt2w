@@ -13,7 +13,7 @@ Every line logged in that thread names the video and the job, so that the
 worker's log shows a long job's progress: the download, then each chunk.
 
 The transcript is stored in the transaction that completes the job, together
-with the video's `summarise_video` job, so a transcript never lacks its
+with the video's length, measured on its audio, and its `summarise_video` job, so a transcript never lacks its
 summary's job (spec §17.3). A video whose transcript is complete already is not
 downloaded again; only its summary job is queued (FR-08).
 """
@@ -22,6 +22,7 @@ import asyncio
 import threading
 import time
 import uuid
+import wave
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -44,10 +45,19 @@ from n2watch.videos.transcripts import (
     Transcript,
     VideoNotFound,
     read_video,
+    record_duration,
     store_first_transcript,
 )
 
 logger = structlog.stdlib.get_logger(__name__)
+
+
+@dataclass(frozen=True)
+class TranscribedAudio:
+    """A video's transcript, and the length of the audio it was made from."""
+
+    transcript: Transcript
+    audio_seconds: int  # the video's length
 
 
 @dataclass(frozen=True)
@@ -61,7 +71,7 @@ class TranscriptionInput:
 AudioFor = Callable[
     [TranscriptionInput, uuid.UUID, Callable[[], bool]], AbstractContextManager[Path]
 ]
-"""The video's audio for the job with this ID, as a file that exists while the block runs.
+"""The video's audio for the job with this ID, as a WAV file that exists while the block runs.
 
 Blocking. It gives up with `TranscriptionStopped` when the third argument, `should_stop`, says so.
 """
@@ -121,7 +131,7 @@ def transcription_work(
 
         stop = threading.Event()
         try:
-            transcript = await asyncio.to_thread(
+            transcribed = await asyncio.to_thread(
                 _download_and_transcribe, job_input, lease.job_id, settings, models, audio_for, stop
             )
         except AlignmentFailed as error:
@@ -142,10 +152,11 @@ def transcription_work(
 
         async def store_and_queue_summary(session: AsyncSession) -> None:
             try:
-                await store_first_transcript(session, job_input.video_id, transcript)
+                await store_first_transcript(session, job_input.video_id, transcribed.transcript)
             # Neither would change on a retry, which would only download and transcribe again.
             except (VideoNotFound, AlignmentError) as error:
                 raise PermanentJobError(f"transcript not stored: {error!r}") from error
+            await record_duration(session, job_input.video_id, transcribed.audio_seconds)
             await queue_summary(session, job_input.video_id)
 
         return store_and_queue_summary
@@ -179,7 +190,7 @@ def _download_and_transcribe(
     models: SpeechModelsOnce,
     audio_for: AudioFor,
     stop: threading.Event,
-) -> Transcript:
+) -> TranscribedAudio:
     if stop.is_set():
         raise TranscriptionStopped
     with structlog.contextvars.bound_contextvars(
@@ -189,4 +200,7 @@ def _download_and_transcribe(
         download_started = time.monotonic()
         with audio_for(job_input, job_id, stop.is_set) as audio_path:
             logger.info("audio downloaded", seconds=round(time.monotonic() - download_started, 1))
-            return transcribe(audio_path, models, settings, should_stop=stop.is_set)
+            with wave.open(str(audio_path), "rb") as audio:
+                audio_seconds = round(audio.getnframes() / audio.getframerate())
+            transcript = transcribe(audio_path, models, settings, should_stop=stop.is_set)
+            return TranscribedAudio(transcript, audio_seconds)

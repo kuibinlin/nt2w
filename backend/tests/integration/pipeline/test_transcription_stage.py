@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 import structlog
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from structlog.testing import capture_logs
 
@@ -114,6 +114,11 @@ async def stored_segments(sessions: Sessions, video_id: uuid.UUID) -> int:
     return 0 if transcript is None else len(transcript.segments)
 
 
+async def stored_duration(sessions: Sessions, video_id: uuid.UUID) -> int | None:
+    async with sessions() as session:
+        return await session.scalar(select(Video.duration_seconds).where(Video.id == video_id))
+
+
 def given_file(path: Path) -> AudioFor:
     """An audio provider that hands every job the same file, instead of downloading."""
 
@@ -184,6 +189,8 @@ async def test_c3_a_downloaded_video_is_transcribed_and_saved_with_the_jobs_succ
     assert [segment.text for segment in transcript.segments] == ["One.", "Two.", "Three."]
     assert (transcript.language, transcript.truncated) == ("en", False)
     assert len(models.recognised_seconds) == 3 and loader.loads == 1
+    # The RSS feed gives no length; the audio gave it (resampled from 44.1 kHz).
+    assert await stored_duration(sessions, video_id) == AUDIO_SECONDS
     # The job's folder, with the audio, is gone (FR-07).
     assert list((tmp_path / "jobs").iterdir()) == []
     # The summary follows: its job was committed with the transcript (WI-017 C1).
@@ -192,6 +199,23 @@ async def test_c3_a_downloaded_video_is_transcribed_and_saved_with_the_jobs_succ
         JobStatus.QUEUED,
         f"summarise_video:{video_id}",
     )
+
+
+async def test_a_length_the_source_gave_is_kept(
+    sessions: Sessions, settings: JobSettings, wav: Path
+) -> None:
+    video_id = await add_video(sessions)
+    async with sessions.begin() as session:
+        await session.execute(
+            update(Video).where(Video.id == video_id).values(duration_seconds=1_234)
+        )
+    job_id = await enqueue_transcription(sessions, video_id)
+    work, _ = work_for(sessions, settings, three_sentences(), given_file(wav))
+
+    await run_job(sessions, settings, job_id, work)
+
+    assert (await load_job(sessions, job_id)).status == JobStatus.SUCCEEDED
+    assert await stored_duration(sessions, video_id) == 1_234
 
 
 async def test_the_jobs_progress_is_logged_with_its_video_and_job_from_download_to_transcript(

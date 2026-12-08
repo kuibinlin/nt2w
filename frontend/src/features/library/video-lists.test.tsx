@@ -119,6 +119,7 @@ describe("Feed", () => {
           video("newestVideo"),
           video("chineseVid1", {
             title: "人工智能周报",
+            duration_seconds: null,
             summary: {
               text: "## 概述\n新加坡在人工智能上投入很多。\n\n## 要点\n- 投资在增加。",
               language: "zh",
@@ -135,6 +136,7 @@ describe("Feed", () => {
     const [first, second] = items as [HTMLElement, HTMLElement];
     expect(first.textContent).toContain("AI Technology Weekly");
     expect(first.textContent).toContain("3 hours ago");
+    expect(first.textContent).toContain("10 min");
     expect(
       within(first)
         .getByRole("link", { name: "Video newestVideo" })
@@ -150,6 +152,9 @@ describe("Feed", () => {
     expect(preview.getAttribute("lang")).toBe("zh");
     expect(second.textContent).not.toContain("概述");
     expect(second.textContent).not.toContain("投资在增加");
+    // A length not yet known is left out, with its separator.
+    expect(second.textContent).not.toContain("min");
+    expect(second.textContent?.split("·")).toHaveLength(2);
     const watch = within(first).getByRole("link", { name: /Watch on YouTube/ });
     expect(watch.getAttribute("href")).toBe(
       "https://www.youtube.com/watch?v=newestVideo",

@@ -144,6 +144,19 @@ async def store_transcript(
     )
 
 
+async def record_duration(session: AsyncSession, video_id: uuid.UUID, seconds: int) -> None:
+    """Note the video's length, measured on its audio, unless a source gave it already.
+
+    YouTube's RSS feed, which finds most new videos, does not give a length; the
+    audio downloaded for the transcript does.
+    """
+    await session.execute(
+        update(Video)
+        .where(Video.id == video_id, Video.duration_seconds.is_(None))
+        .values(duration_seconds=seconds)
+    )
+
+
 async def read_transcript(session: AsyncSession, video_id: uuid.UUID) -> Transcript | None:
     """The video's complete transcript with its segments in order, or None if it has none yet.
 

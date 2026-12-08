@@ -1,13 +1,18 @@
 import { ExternalLinkIcon } from "lucide-react";
 import Link from "next/link";
 
-import { contentLang, publishedLabel } from "@/shared/lib/formatting";
+import {
+  contentLang,
+  formatDuration,
+  publishedLabel,
+} from "@/shared/lib/formatting";
 import { channelName, type Video } from "@/features/library/library-api";
 import { ProcessingLabel } from "@/features/library/processing-state";
 import { summaryPreview } from "@/features/library/summary-text";
 
 /**
- * One video in a list (design brief T1): channel and age, then the title,
+ * One video in a list (design brief T1): channel, age and length (once known:
+ * the RSS feed does not give it, the transcription does), then the title,
  * then the start of its summary or how far it has come. The title's link
  * covers the whole item, so that any of it opens the video; only "Watch on
  * YouTube" sits above it. Channel names and titles are text from YouTube in
@@ -33,6 +38,12 @@ export function VideoListItem({
           </span>
           <span aria-hidden="true">·</span>
           <span>{publishedLabel(video, now, timeZone)}</span>
+          {video.duration_seconds !== null && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{formatDuration(video.duration_seconds)}</span>
+            </>
+          )}
         </p>
         <h2 className="text-base leading-snug font-semibold">
           <Link
