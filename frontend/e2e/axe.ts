@@ -20,10 +20,13 @@ export async function checkWithAxe(page: Page) {
   expect(results.violations).toEqual([]);
 }
 
-/** Wait until nothing on the page is fading or zooming in, so that colours are measured as they stay. */
+/**
+ * Wait until nothing on the page is fading or zooming in, so that colours are measured as they stay.
+ * An animation cancelled meanwhile rejects with AbortError; it is over too, so each is only awaited.
+ */
 export async function finishAnimations(page: Page) {
   await page.evaluate(() =>
-    Promise.all(
+    Promise.allSettled(
       document.getAnimations().map((animation) => animation.finished),
     ),
   );
