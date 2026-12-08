@@ -54,6 +54,7 @@ Where the worker runs is deployment, not code: the job protocol (leases, heartbe
 ## Evidence
 
 - `uv sync --locked --project asr` on the owner's Mac (M4 Max, 16 cores, 64 GB): Python 3.15.2, torch 2.15.0, transformers 5.26.0; `torch.backends.mps.is_available()` is true; PyTorch uses 12 threads.
+- **C4, CPU, 2026-12-08 (owner's run):** native on the M4 Max, `N2WATCH_TRANSCRIPTION_DEVICE` unset (so `auto`: the CPU; PyTorch uses 12 threads), Qwen3-ASR-0.6B and the aligner in float32, an English video of 29 chunks. Chunks 1 to 5: 269 s of audio in 37.8 s, about **7.1× real time** (6.6 to 8.4 s per chunk of 50 to 57 s). Loading the models took 47.3 s, once per worker. On the same machine the container (4 CPUs) ran at about 0.9× (WI-017). `mps` is still to measure; the transcript's text and timings are still to check against the video (AC-09).
 - C3, 2026-12-08: the script started the worker with no published ports: `worker started` (role transcription), then `receiving jobs failed; starting again` each second, refused at 127.0.0.1. Nothing downloaded; stopped by hand.
 - C1, C2, C3: the tests above pass. Each C3 test fails when its behaviour is removed (the script given every setting; the check for the container's worker taken out), checked 2026-12-08.
 - `make check` after the last change: see the commit's hand-over.

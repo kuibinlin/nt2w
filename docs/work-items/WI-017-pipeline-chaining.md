@@ -108,6 +108,8 @@ Run in this session, 2026-12-08, on commit 74cd3ee (the last code change; later 
 
 With real models on a CPU (Apple Silicon, Docker VM with 31 GiB), Qwen3-ASR-0.6B and the forced aligner in float32: the transcription worker was killed for memory at the 8G default (`docker events`: `oom`, then `die 137`, on every job). With 16G it ran; the cgroup's `memory.peak` read 11.93 GiB and `docker stats` showed 8.6 GiB and about 4 CPUs during a job. The default is now 16G. Wall time per minute of audio and the AC-09 transcript check are still to record.
 
+First speed figures, from the progress lines below (owner's runs, 2026-12-08, English, Qwen3-ASR-0.6B with the aligner, float32): in the container with 4 CPUs, 196 s of work for 215 s of audio over four chunks, about 0.9× real time for the whole 24-minute video; run natively on the same Mac's CPU (WI-023), 37.8 s for 269 s over five chunks, about 7.1×.
+
 The worker's log said nothing between taking a job and finishing it, so a long transcription looked stuck. It now logs, with the job ID and the YouTube video ID on each line: `downloading audio`, `audio downloaded` (seconds), `audio split into chunks` (audio seconds, chunk count), `speech models ready` (seconds, including the first load), `chunk transcribed` for each chunk (n of N, its audio seconds and how long it took) and `transcript built` (segments, language); then the worker's `job succeeded`. The chunk lines also give the benchmark's real-time factor. No transcript text is logged (spec §17.8).
 
 ## Follow-ups
