@@ -153,6 +153,11 @@
 
     @variant md {
       scroll-padding-bottom: 0;
+      /* Where scroll bars take room (a desktop with a mouse), the room is kept
+         even on a short page, so the centred column does not move sideways
+         when a page grows past the window, as search results do while
+         typing. Narrower, the column is not centred, and needs every pixel. */
+      scrollbar-gutter: stable;
     }
   }
 
@@ -160,6 +165,14 @@
     @apply bg-background text-foreground;
     /* Keep content clear of a notch when the phone is on its side. */
     padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+
+  /* An open dialog locks the page and adds a margin the width of the scroll
+     bar, to make up for a bar it expects to vanish; the gutter above keeps
+     that room already, so the margin would push the page sideways. (An
+     !important rule in a layer wins over the dialog's unlayered one.) */
+  body[data-scroll-locked] {
+    margin-right: 0 !important;
   }
 
   :lang(zh-Hant) {

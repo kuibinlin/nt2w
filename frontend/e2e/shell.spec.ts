@@ -275,3 +275,29 @@ test("C9: animations are switched off when reduced motion is asked for", async (
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await menuAnimationSeconds()).toBeLessThan(0.001);
 });
+
+test(
+  "UX-080: on a desktop the page column stays put when the page grows past the window and when the account menu opens",
+  { tag: "@scroll-bars" },
+  async ({ page }) => {
+    const column = page.getByRole("main");
+
+    await page.goto("/search");
+    const short = await box(column);
+    await page.goto("/search?q=automated+cranes");
+    await expect(
+      page.getByRole("main").getByRole("article").first(),
+    ).toBeVisible();
+    const long = await box(column);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollHeight > window.innerHeight,
+      ),
+    ).toBe(true);
+    expect(long.x).toBe(short.x);
+
+    await page.getByRole("button", { name: "Account" }).click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    expect((await box(column)).x).toBe(short.x);
+  },
+);

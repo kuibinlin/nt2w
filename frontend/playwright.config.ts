@@ -23,6 +23,7 @@ export default defineConfig({
     {
       name: "phone",
       dependencies: ["sign in"],
+      grepInvert: /@scroll-bars/,
       use: {
         storageState: SESSION_FILE,
         viewport: { width: 375, height: 812 },
@@ -34,9 +35,22 @@ export default defineConfig({
     {
       name: "desktop",
       dependencies: ["sign in"],
+      grepInvert: /@scroll-bars/,
       use: {
         storageState: SESSION_FILE,
         viewport: { width: 1440, height: 900 },
+      },
+    },
+    {
+      // Scroll bars that take room, as on a desktop with a mouse. Playwright
+      // hides them by default, which would hide a page that shifts sideways.
+      name: "desktop with scroll bars",
+      dependencies: ["sign in"],
+      grep: /@scroll-bars/,
+      use: {
+        storageState: SESSION_FILE,
+        viewport: { width: 1440, height: 900 },
+        launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] },
       },
     },
   ],
