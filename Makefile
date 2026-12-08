@@ -91,9 +91,13 @@ create-admin: ## Create the first administrator: make create-admin ADMIN_USERNAM
 	@test -n "$(ADMIN_USERNAME)" -a -n "$(ADMIN_EMAIL)" || { echo "Usage: make create-admin ADMIN_USERNAME=name ADMIN_EMAIL=address"; exit 1; }
 	docker compose exec api python -m n2watch.accounts.create_admin --username "$(ADMIN_USERNAME)" --email "$(ADMIN_EMAIL)"
 
-db-reset: ## Delete the local database and start again from the migration (ADR-0004)
-	docker compose down --volumes
-	docker compose up --build --detach --wait
+# The two volumes by name: `down --volumes` would also delete the models of
+# the profiles .env chooses.
+db-reset: ## Delete the local database and job queue, keeping the models, and start again from the migration (ADR-0004)
+	$(MAKE) down
+	project=$$(docker compose config --format json | jq --raw-output .name) && \
+		docker volume rm "$${project}_postgres-data" "$${project}_redis-data"
+	$(MAKE) up
 
 stack-test: ## End to end: a clean copy of the committed tree, installed, started and checked
 	scripts/stack-test.sh

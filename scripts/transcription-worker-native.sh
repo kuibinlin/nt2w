@@ -9,7 +9,9 @@
 #   transcription-worker-native.sh start   in the background, when COMPOSE_FILE
 #                                          chooses it (make up); its log is
 #                                          .local/transcription-worker.log
-#   transcription-worker-native.sh stop    the one started in the background (make down)
+#   transcription-worker-native.sh stop    the one running, either way (make down)
+#
+# Only one runs at a time: each takes jobs and needs about 12 GB.
 #
 # It runs the same program as the container's worker, from the asr/
 # environment, with the settings compose.yaml gives that worker, read from
@@ -24,6 +26,8 @@ POSTGRES_PORT=55432
 REDIS_PORT=56379
 # Long enough for a job to be given back (a few seconds); its lease covers the rest.
 STOP_WAIT_SECONDS=30
+# Long enough to rebuild the asr/ environment's copy of the backend and load it.
+START_WAIT_SECONDS=120
 # Another .env and another folder only for the tests of this script.
 env_file=${N2WATCH_ENV_FILE:-.env}
 state_dir=${N2WATCH_NATIVE_STATE_DIR:-.local}
@@ -40,12 +44,19 @@ env_value() {
   sed -n "s/^$1=//p" "$env_file" | tail -n 1
 }
 
-# The process ID of the worker `start` left in the background, if it still runs.
-background_worker() {
+# Whether this process is the worker. A process ID is reused once its process
+# has ended, and one that has ended but not been collected yet no longer shows
+# its command.
+is_worker() {
+  ps -p "$1" -o command= 2>/dev/null | grep -q 'n2watch.worker_main transcription'
+}
+
+# The process ID of the worker started by this script, in the background or in
+# a terminal, if it still runs.
+running_worker() {
   [ -f "$pid_file" ] || return 0
   pid=$(cat "$pid_file")
-  # A process ID is reused once its process has ended: it must still be this worker.
-  if ps -p "$pid" -o command= 2>/dev/null | grep -q 'n2watch.worker_main transcription'; then
+  if is_worker "$pid"; then
     echo "$pid"
   fi
 }
@@ -54,13 +65,13 @@ mode=${1:-foreground}
 case "$mode" in
   foreground | start) ;;
   stop)
-    pid=$(background_worker)
+    pid=$(running_worker)
     rm -f "$pid_file"
     [ -n "$pid" ] || exit 0
     echo "Stopping the transcription worker"
-    kill -TERM "$pid"
+    kill -TERM "$pid" 2>/dev/null || exit 0 # it has just ended by itself
     waited=0
-    while kill -0 "$pid" 2>/dev/null; do
+    while is_worker "$pid"; do
       if [ "$waited" -ge "$STOP_WAIT_SECONDS" ]; then
         pkill -KILL -P "$pid" || true # uv's child, the worker itself
         kill -KILL "$pid" 2>/dev/null || true
@@ -82,13 +93,13 @@ if [ "$mode" = start ]; then
     *) exit 0 ;; # this installation keeps the worker in its container, or has none
   esac
 fi
-if [ -n "$(background_worker)" ]; then
-  [ "$mode" = start ] || fail "The transcription worker is already running in the background: make down stops it."
-  echo "The transcription worker is already running in the background."
+if [ -n "$(running_worker)" ]; then
+  [ "$mode" = start ] || fail "The transcription worker is already running: make down stops it."
+  # It runs the code as it was when it started.
+  echo "The transcription worker is already running; to run changed code: make down, then make up."
   exit 0
 fi
 
-# Both would take jobs, and each needs about 12 GB.
 if [ -n "$(docker compose --profile asr ps --status running --quiet transcription-worker 2>/dev/null)" ]; then
   fail "The container's transcription worker is running: stop it first (docker compose --profile asr stop transcription-worker)."
 fi
@@ -117,11 +128,28 @@ done
 set -- uv run --locked --project asr --reinstall-package n2watch \
   python -m n2watch.worker_main transcription
 
-if [ "$mode" = start ]; then
-  mkdir -p "$state_dir"
-  nohup "$@" >"$log_file" 2>&1 &
-  echo $! >"$pid_file"
-  echo "The transcription worker runs in the background; make transcription-log follows its log."
-  exit 0
+mkdir -p "$state_dir"
+if [ "$mode" = foreground ]; then
+  echo $$ >"$pid_file" # exec keeps the process ID
+  exec "$@"
 fi
-exec "$@"
+
+nohup "$@" >"$log_file" 2>&1 &
+pid=$!
+echo "$pid" >"$pid_file"
+# Wait until it is ready, so that a failure to start is seen here, not later.
+waited=0
+until grep -q 'worker started' "$log_file"; do
+  if ! kill -0 "$pid" 2>/dev/null; then
+    rm -f "$pid_file"
+    tail -n 20 "$log_file" >&2
+    fail "The transcription worker did not start (above, the end of $log_file)."
+  fi
+  if [ "$waited" -ge "$START_WAIT_SECONDS" ]; then
+    echo "The transcription worker is still starting; make transcription-log follows its log."
+    exit 0
+  fi
+  sleep 1
+  waited=$((waited + 1))
+done
+echo "The transcription worker runs in the background; make transcription-log follows its log."

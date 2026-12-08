@@ -19,9 +19,9 @@ is taken.
 
 import json
 import os
+import signal
 import stat
 import subprocess
-import time
 from pathlib import Path
 
 import pytest
@@ -73,14 +73,20 @@ N2WATCH_LOG_LEVEL=DEBUG
 """
 
 
-# The stand-in for uv records the environment it was given, then ends, or, for
-# the background tests, runs like the worker until it is stopped.
+# The stand-ins for uv. The first records the environment it was given and
+# ends. The second does that too, then behaves like the worker: it says it has
+# started and runs until SIGTERM, noting that it was stopped that way. (`wait`
+# lets the trap run at once; a plain `sleep 1` would hold it back until the
+# second is up.) The third fails at once, as `uv run --locked` does when the
+# lockfile is out of date.
 UV_RECORDS_ITS_ENVIRONMENT = 'env > "$(dirname "$0")/../environment"\n'
 UV_RUNS_UNTIL_STOPPED = (
     'trap \'echo stopped > "$(dirname "$0")/../stopped"; exit 0\' TERM\n'
     + UV_RECORDS_ITS_ENVIRONMENT
+    + "echo worker started\n"
     + "while :; do sleep 1 & wait $!; done\n"
 )
+UV_FAILS = "echo 'error: the lockfile needs to be updated' >&2\nexit 2\n"
 
 
 def write_program(folder: Path, name: str, body: str) -> None:
@@ -104,15 +110,20 @@ def prepare(
     (tmp_path / "test.env").write_text(env_file)
 
 
+def script_environment(tmp_path: Path) -> dict[str, str]:
+    """The stand-ins first on the path, and this test's env file and state folder."""
+    return {
+        "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "N2WATCH_ENV_FILE": str(tmp_path / "test.env"),
+        "N2WATCH_NATIVE_STATE_DIR": str(tmp_path / "state"),
+    }
+
+
 def run_script(tmp_path: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [str(SCRIPT), *arguments],
-        env={
-            "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin",
-            "HOME": str(tmp_path),
-            "N2WATCH_ENV_FILE": str(tmp_path / "test.env"),
-            "N2WATCH_NATIVE_STATE_DIR": str(tmp_path / "state"),
-        },
+        env=script_environment(tmp_path),
         capture_output=True,
         text=True,
         check=False,
@@ -122,9 +133,12 @@ def run_script(tmp_path: Path, *arguments: str) -> subprocess.CompletedProcess[s
 def environment_seen(tmp_path: Path) -> dict[str, str]:
     """What the stand-in for uv was given; empty if it never ran."""
     recorded = tmp_path / "environment"
-    if not recorded.exists():
-        return {}
-    return dict(line.partition("=")[::2] for line in recorded.read_text().splitlines())
+    seen: dict[str, str] = {}
+    if recorded.exists():
+        for line in recorded.read_text().splitlines():
+            name, _, value = line.partition("=")
+            seen[name] = value
+    return seen
 
 
 def test_c3_the_worker_gets_its_settings_and_the_local_addresses_never_the_notification_key(
@@ -175,13 +189,6 @@ def test_c3_a_password_that_cannot_go_into_a_url_is_refused_with_its_name(
 CHOSEN = "COMPOSE_FILE=compose.yaml:compose.native-transcription.yaml\n"
 
 
-def wait_until_exists(path: Path) -> None:
-    deadline = time.monotonic() + 10
-    while not path.exists():
-        assert time.monotonic() < deadline, f"{path.name} never appeared"
-        time.sleep(0.05)
-
-
 def is_running(pid: int) -> bool:
     try:
         os.kill(pid, 0)
@@ -199,29 +206,67 @@ def test_c5_make_up_starts_the_worker_in_the_background_and_make_down_stops_it(
     started = run_script(tmp_path, "start")
     try:
         assert started.returncode == 0, started.stderr
+        assert "runs in the background" in started.stdout  # it waited for "worker started"
         pid = int(pid_file.read_text())
-        wait_until_exists(tmp_path / "environment")
         assert environment_seen(tmp_path)["N2WATCH_REDIS_URL"].endswith("@127.0.0.1:56379/0")
         assert "N2WATCH_NOTIFICATION_KEY" not in environment_seen(tmp_path)
 
-        # One at a time: a second start leaves it be, and the terminal's is refused.
+        # One at a time: a second start leaves it be, and one in a terminal is refused.
         again = run_script(tmp_path, "start")
         assert again.returncode == 0
         assert "already running" in again.stdout
         assert int(pid_file.read_text()) == pid
         in_terminal = run_script(tmp_path)
         assert in_terminal.returncode == 1
-        assert "already running in the background" in in_terminal.stderr
+        assert "already running" in in_terminal.stderr
 
         stopped = run_script(tmp_path, "stop")
     finally:
         if pid_file.exists():
-            os.kill(int(pid_file.read_text()), 9)
+            os.kill(int(pid_file.read_text()), signal.SIGKILL)
 
     assert stopped.returncode == 0, stopped.stderr
     assert (tmp_path / "stopped").exists()  # stopped with SIGTERM: its job is given back
     assert not is_running(pid)
     assert not pid_file.exists()
+
+
+def test_c5_make_up_does_not_start_a_second_worker_beside_one_in_a_terminal(
+    tmp_path: Path,
+) -> None:
+    prepare(tmp_path, ENV_FILE + CHOSEN, uv=UV_RUNS_UNTIL_STOPPED)
+    in_terminal = subprocess.Popen(
+        [str(SCRIPT)], env=script_environment(tmp_path), stdout=subprocess.PIPE, text=True
+    )
+    try:
+        assert in_terminal.stdout is not None
+        assert in_terminal.stdout.readline() == "worker started\n"
+
+        started = run_script(tmp_path, "start")
+        assert started.returncode == 0, started.stderr
+        assert "already running" in started.stdout
+
+        stopped = run_script(tmp_path, "stop")  # make down stops it too
+        assert stopped.returncode == 0, stopped.stderr
+        assert in_terminal.wait(timeout=10) == 0
+    finally:
+        in_terminal.kill()
+        in_terminal.wait()
+
+    assert (tmp_path / "stopped").exists()
+
+
+def test_c5_a_worker_that_cannot_start_fails_make_up_with_the_end_of_its_log(
+    tmp_path: Path,
+) -> None:
+    prepare(tmp_path, ENV_FILE + CHOSEN, uv=UV_FAILS)
+
+    result = run_script(tmp_path, "start")
+
+    assert result.returncode == 1
+    assert "did not start" in result.stderr
+    assert "the lockfile needs to be updated" in result.stderr
+    assert not (tmp_path / "state" / "transcription-worker.pid").exists()
 
 
 def test_c5_make_up_leaves_the_worker_alone_unless_env_chooses_it(tmp_path: Path) -> None:
@@ -235,7 +280,7 @@ def test_c5_make_up_leaves_the_worker_alone_unless_env_chooses_it(tmp_path: Path
     assert environment_seen(tmp_path) == {}
 
 
-def test_c5_make_down_with_no_worker_in_the_background_does_nothing(tmp_path: Path) -> None:
+def test_c5_make_down_with_no_worker_running_does_nothing(tmp_path: Path) -> None:
     prepare(tmp_path, ENV_FILE)
 
     result = run_script(tmp_path, "stop")
