@@ -225,7 +225,7 @@ services:
       resources:
         limits:
           cpus: "${N2WATCH_TRANSCRIPTION_CPUS:-4}"
-          memory: ${N2WATCH_TRANSCRIPTION_MEMORY:-8G}
+          memory: ${N2WATCH_TRANSCRIPTION_MEMORY:-16G}
 
   # The summary model's server (spec §17.5, ADR-0006), for an installation
   # that runs it here rather than elsewhere: only with `--profile ollama`. The

@@ -104,6 +104,10 @@ Run in this session, 2026-12-08, on commit 74cd3ee (the last code change; later 
 - Mutation checks, each caught by a failing test, then reverted: no summary job queued with the transcript; a stored summary not reused; deliveries not queued with the summary; deliveries not queued when a summary is reused; discovery's callback not called; no stream bound; claims not checking the stage; no rediscovery bound; rediscovery not queueing the summary; no save retry.
 - Reviews: change-reviewer, reliability-reviewer and security-reviewer, on `git diff m1-integration HEAD`. Handled: the stage guard in the claim (C10's original assertion restored), the publish-only broker, one concurrency value per stage, the start-up test made independent of installed packages, the trimming departure recorded in §17.3 and ADR-0013, summaries queued again on rediscovery, the postponement clock, the save retry, Ollama on its own network, the notification-key test widened to the profiles.
 
+### First run by the owner, 2026-12-08
+
+With real models on a CPU (Apple Silicon, Docker VM with 31 GiB), Qwen3-ASR-0.6B and the forced aligner in float32: the transcription worker was killed for memory at the 8G default (`docker events`: `oom`, then `die 137`, on every job). With 16G it ran; the cgroup's `memory.peak` read 11.93 GiB and `docker stats` showed 8.6 GiB and about 4 CPUs during a job. The default is now 16G. Wall time per minute of audio and the AC-09 transcript check are still to record.
+
 ## Follow-ups
 
 - **Run AC-09 and the first benchmark** (steps above); then pin Debian's `ffmpeg` version in `backend/Dockerfile` and confirm the Ollama index digest with the registry (`docs/dependency-baseline.md`).
