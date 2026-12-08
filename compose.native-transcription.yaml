@@ -1,0 +1,17 @@
+# Opens PostgreSQL and Redis to this machine only (127.0.0.1), for the
+# transcription worker run natively, outside Docker (WI-023, spec §19.10):
+#
+#   make up-for-native-transcription    the stack, with this file
+#   make transcription-worker-native    the worker, in a terminal
+#
+# Nothing else changes. Without this file neither is reachable from outside
+# Docker's private network. The ports are unusual on purpose, so that a
+# database installed on this machine does not clash with them; the worker's
+# script uses the same two numbers.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:55432:5432"
+  redis:
+    ports:
+      - "127.0.0.1:56379:6379"

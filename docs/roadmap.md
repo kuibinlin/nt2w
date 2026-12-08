@@ -101,5 +101,6 @@ Exit gate: AC-19, AC-20, AC-22, AC-24, AC-32; the webhook SSRF gate check.
 | 5 | Load and benchmark | 100 accounts and 5,000 subscriptions on synthetic data; ASR, summary, search and queue measurements; SLOs set from them | OD-01, OD-24 | Not started |
 | 6 | Retention and limits | Deletion of unreferenced content, quotas, backfill ceilings | OD-23, OD-24 | Not started |
 | 7 | Release documents | Setup guide, version manifest, third-party notices, licence review | OD-25 | Not started |
+| 8 | Native transcription worker | The worker run outside Docker on a Mac, on every core or its GPU (`mps`), against the stack in Docker (spec §19.10) | | In review (WI-023) |
 
 Exit gate: every row of `docs/traceability.md` has evidence; no Open decision remains that the first release needs.

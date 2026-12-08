@@ -1,0 +1,69 @@
+# WI-023: The transcription worker can run natively on a Mac, using every core or its GPU
+
+- **Status:** In review
+- **Milestone:** M6 (slice 5, benchmark groundwork)
+- **Requirements:** FR-09 (unchanged behaviour); spec §19.10 (native worker on a Mac), §17.9 (capacity)
+- **Spec sections:** §17.1, §17.5, §17.9, §19.10
+- **Depends on:** WI-014, WI-017 · ADR-0001 (transformers), ADR-0013 (worker roles, asr profile)
+
+## Outcome
+
+An operator on a Mac can run the transcription worker outside Docker, with one command, against the stack running in Docker, so that it can use every core, or the Mac's GPU, which a container cannot. Nothing changes for an installation that keeps the worker in its container.
+
+## Why
+
+The owner's first real run (WI-017 evidence, 2026-12-08): in its container, with 4 CPUs and no GPU, the worker transcribed a 24-minute English video at about 0.9× real time. Docker on macOS cannot reach the Mac's GPU. Spec §19.10 plans a native worker for Macs; Dongle measured about 12× real time with MLX there.
+
+## In scope
+
+- `compose.native-transcription.yaml`: publishes PostgreSQL and Redis on 127.0.0.1 only (ports 55432 and 56379), used only when asked for.
+- `make up-for-native-transcription` (the stack with that file) and `make transcription-worker-native` (`scripts/transcription-worker-native.sh`): the same program as the container's worker (`worker_main transcription`), from the `asr/` environment, with the settings `compose.yaml` gives that worker, read from `.env`, never the notification key; the addresses are 127.0.0.1 and the log is for a terminal. It refuses to start while the container's worker runs. It needs FFmpeg on the machine.
+- `N2WATCH_TRANSCRIPTION_DEVICE=mps`: the Mac's GPU through PyTorch, only when asked for; `auto` is unchanged (CUDA, else CPU).
+
+## Out of scope
+
+- The MLX backend (step 2 of the owner's plan): a second adapter behind `SpeechModels`, with new dependencies and an ADR; it waits for the owner's approval of `mlx` and `mlx-qwen3-asr`.
+- Running the native worker as a service (launchd) with restarts: it runs in a terminal.
+- Changing `auto` to choose `mps`: only after it is measured.
+
+## Criteria and test plan
+
+| Criterion | Statement | Test level | What the test does |
+|---|---|---|---|
+| C1 | `mps` is a device the operator can ask for; asking for a GPU PyTorch cannot use fails the first job with the variable's name, as `cuda` does (checking at start-up would import PyTorch before any job needs it); `auto` never picks `mps` | unit | `tests/unit/asr/test_transformers_models.py::test_choose_device`, `::test_asking_for_a_missing_gpu_raises_a_transcription_error` |
+| C2 | Without the override only the frontend publishes a port; with it, PostgreSQL and Redis are published on 127.0.0.1 only | integration | `tests/integration/test_compose_native_transcription.py` |
+| C3 | The native worker gets the container worker's settings and 127.0.0.1 addresses, never the notification key; it refuses to start beside the container's worker, or with a password that cannot go into a URL | integration, and manual | `tests/integration/test_native_transcription.py` (the script with stand-ins for `uv` and `docker`); and a run with no reachable stack (below) |
+| C4 | A real job transcribes natively, with the speed recorded on CPU and on `mps` | manual, by the owner | Steps under "Measuring" |
+
+## Approach
+
+Where the worker runs is deployment, not code: the job protocol (leases, heartbeat, fencing) already lets any worker that reaches PostgreSQL and Redis take a `process_video` job, once. The script builds the two addresses from the passwords in `.env` (never printing them; they live in the environment, not on a command line) and exports only the settings `compose.yaml` gives the container's worker (`N2WATCH_TRANSCRIPTION_*`, `N2WATCH_DOWNLOAD_*`, `N2WATCH_JOB_*`, `N2WATCH_LOG_LEVEL`); a value already set in the shell wins. The process that handles downloaded media therefore never holds the notification key (ADR-0013). It rebuilds the `asr/` environment's copy of the backend each start, so the worker runs the code as it is.
+
+## Measuring (C4, for the owner)
+
+1. Let the container's current job finish, then stop that worker: `docker compose --profile asr stop transcription-worker`.
+2. `make up-for-native-transcription` (add `COMPOSE_PROFILES=ollama` in front if the summary model runs in the bundled Ollama).
+3. In a terminal: `make transcription-worker-native`. The first job downloads the models into `~/.cache/huggingface` (about 3.5 GB).
+4. Read the `chunk transcribed` lines: `seconds` against `audio_seconds` is the speed. Then stop it (Ctrl+C), set `N2WATCH_TRANSCRIPTION_DEVICE=mps` in `.env`, and run the next video the same way.
+5. Back to the container: Ctrl+C, `make up` with `--profile asr` as before.
+
+## Progress
+
+2026-12-08: built and checked as below; C4 waits for the owner's run.
+
+## Evidence
+
+- `uv sync --locked --project asr` on the owner's Mac (M4 Max, 16 cores, 64 GB): Python 3.15.2, torch 2.15.0, transformers 5.26.0; `torch.backends.mps.is_available()` is true; PyTorch uses 12 threads.
+- C3, 2026-12-08: the script started the worker with no published ports: `worker started` (role transcription), then `receiving jobs failed; starting again` each second, refused at 127.0.0.1. Nothing downloaded; stopped by hand.
+- C1, C2, C3: the tests above pass. Each C3 test fails when its behaviour is removed (the script given every setting; the check for the container's worker taken out), checked 2026-12-08.
+- `make check` after the last change: see the commit's hand-over.
+- Review (change-reviewer, fresh context), 2026-12-08:
+  - **Fixed, real:** the script passed the whole `.env` through `uv run --env-file`, so the native worker and its FFmpeg children held the notification key, which ADR-0013 keeps from the process that handles downloaded media. It now exports an allow-list, tested.
+  - **Fixed:** nothing stopped the native and container workers running together (memory, skewed timings): the script refuses. Port overrides that the script did not read from the shell: removed, the ports are fixed. A missing or unusual password now stops the script with one line naming the variable, without printing the value. `choose_dtype`'s docstring and test name now say float32 on `mps` until measured; the GPU list reads as two plain lines.
+  - **Reworded, not changed:** C1 said a missing GPU "stops start-up"; it fails the first job, as `cuda` already did.
+
+## Follow-ups
+
+- **Measure** C4 on CPU and `mps`; record the real-time factor here and in WI-017.
+- **MLX backend** (owner's step 2), if the measurements leave room.
+- A worker that cannot reach Redis logs a full traceback every second; one line with the address would do.

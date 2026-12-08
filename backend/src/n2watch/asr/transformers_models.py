@@ -8,7 +8,7 @@ real audio in M3 slice 7; the choices around them are plain functions, tested he
 """
 
 import importlib.util
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from n2watch.asr.speech_models import (
@@ -81,19 +81,29 @@ def transformers_checkpoint(model: str) -> str:
     return TRANSFORMERS_CHECKPOINTS[model]
 
 
-def choose_device(requested: str, *, cuda_available: bool) -> str:
-    """The device to run on: `auto` takes a CUDA GPU if PyTorch can use one, else the CPU."""
+def choose_device(requested: str, *, gpus: Collection[str]) -> str:
+    """The device to run on, given the GPUs PyTorch can use here (`cuda`, `mps`).
+
+    `auto` takes a CUDA GPU if there is one, else the CPU. An Apple GPU (`mps`,
+    for a worker running natively on a Mac) is used only when asked for: these
+    models have not yet been measured on it (WI-023).
+    """
     if requested == "auto":
-        return "cuda" if cuda_available else "cpu"
-    if requested == "cuda" and not cuda_available:
+        return "cuda" if "cuda" in gpus else "cpu"
+    if requested != "cpu" and requested not in gpus:
         raise TranscriptionError(
-            f"{ENVIRONMENT_PREFIX}TRANSCRIPTION_DEVICE is cuda, but PyTorch cannot use a CUDA GPU here"
+            f"{ENVIRONMENT_PREFIX}TRANSCRIPTION_DEVICE is {requested}, "
+            "but PyTorch cannot use that GPU here"
         )
     return requested
 
 
 def choose_dtype(device: str) -> str:
-    """bfloat16 on a GPU halves the memory; on a CPU it is often slow, so float32 there (not validated on CUDA)."""
+    """bfloat16 on a CUDA GPU halves the memory (not validated); float32 elsewhere.
+
+    On a CPU bfloat16 is often slow. On a Mac's GPU (`mps`) float32 stays until
+    the two are measured there (WI-023).
+    """
     return "bfloat16" if device == "cuda" else "float32"
 
 
@@ -127,7 +137,12 @@ class TransformersSpeechModels:
             ) from error
         self._numpy: Any = numpy
         self._torch: Any = torch
-        self._device = choose_device(device, cuda_available=torch.cuda.is_available())
+        gpus = []
+        if torch.cuda.is_available():
+            gpus.append("cuda")
+        if torch.backends.mps.is_available():
+            gpus.append("mps")
+        self._device = choose_device(device, gpus=gpus)
         dtype = getattr(torch, choose_dtype(self._device))
 
         checkpoint = transformers_checkpoint(model)

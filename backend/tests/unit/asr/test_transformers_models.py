@@ -48,20 +48,33 @@ def test_the_settings_names_map_to_the_transformers_checkpoints(name: str, check
 
 
 @pytest.mark.parametrize(
-    ("requested", "cuda_available", "device"),
-    [("auto", True, "cuda"), ("auto", False, "cpu"), ("cpu", True, "cpu"), ("cuda", True, "cuda")],
+    ("requested", "gpus", "device"),
+    [
+        ("auto", ["cuda"], "cuda"),
+        ("auto", [], "cpu"),
+        # A Mac's GPU only when asked for: not yet measured with these models (WI-023).
+        ("auto", ["mps"], "cpu"),
+        ("cpu", ["cuda"], "cpu"),
+        ("cuda", ["cuda"], "cuda"),
+        ("mps", ["mps"], "mps"),
+    ],
 )
-def test_choose_device(requested: str, cuda_available: bool, device: str) -> None:
-    assert choose_device(requested, cuda_available=cuda_available) == device
+def test_choose_device(requested: str, gpus: list[str], device: str) -> None:
+    assert choose_device(requested, gpus=gpus) == device
 
 
-def test_asking_for_a_missing_gpu_raises_a_transcription_error() -> None:
-    with pytest.raises(TranscriptionError, match="N2WATCH_TRANSCRIPTION_DEVICE"):
-        choose_device("cuda", cuda_available=False)
+@pytest.mark.parametrize("requested", ["cuda", "mps"])
+def test_asking_for_a_missing_gpu_raises_a_transcription_error(requested: str) -> None:
+    with pytest.raises(TranscriptionError, match=f"N2WATCH_TRANSCRIPTION_DEVICE is {requested}"):
+        choose_device(requested, gpus=[])
 
 
-def test_bfloat16_on_gpus_float32_on_cpus() -> None:
-    assert (choose_dtype("cuda"), choose_dtype("cpu")) == ("bfloat16", "float32")
+def test_bfloat16_on_cuda_float32_on_the_cpu_and_a_macs_gpu() -> None:
+    assert [choose_dtype(device) for device in ("cuda", "cpu", "mps")] == [
+        "bfloat16",
+        "float32",
+        "float32",
+    ]
 
 
 def test_the_token_budget_grows_with_the_audio() -> None:

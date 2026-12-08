@@ -17,7 +17,7 @@ FRONTEND := cd frontend && $(FNM) pnpm --silent
 export DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE ?= /var/run/docker.sock
 
-.PHONY: help install check format format-check lint types test api-types up down create-admin db-reset stack-test criteria
+.PHONY: help install check format format-check lint types test api-types up down up-for-native-transcription transcription-worker-native create-admin db-reset stack-test criteria
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-13s %s\n", $$1, $$2}'
@@ -78,6 +78,12 @@ up: ## Build and start the stack; the frontend is on http://127.0.0.1:3000
 
 down: ## Stop the stack, keeping the database
 	docker compose down
+
+up-for-native-transcription: ## The stack, with PostgreSQL and Redis open to this machine for the native worker
+	docker compose -f compose.yaml -f compose.native-transcription.yaml up --build --detach --wait
+
+transcription-worker-native: ## Run the transcription worker on this machine, outside Docker (Mac GPU: device mps)
+	scripts/transcription-worker-native.sh
 
 create-admin: ## Create the first administrator: make create-admin ADMIN_USERNAME=name ADMIN_EMAIL=address
 	@test -n "$(ADMIN_USERNAME)" -a -n "$(ADMIN_EMAIL)" || { echo "Usage: make create-admin ADMIN_USERNAME=name ADMIN_EMAIL=address"; exit 1; }
