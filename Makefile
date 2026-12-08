@@ -55,9 +55,11 @@ format-check: ## Fail if anything is not formatted
 	$(BACKEND) ruff format --check .
 	$(FRONTEND) format:check
 
-lint: ## Lint, including the import boundaries
+lint: ## Lint, including the import boundaries and the asr/ lockfile
 	$(BACKEND) ruff check .
 	$(BACKEND) lint-imports
+	# asr/ installs the backend too, so a backend dependency change must re-lock it.
+	cd asr && uv lock --check
 	$(FRONTEND) lint
 
 types: ## Strict type checks
