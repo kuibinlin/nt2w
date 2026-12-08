@@ -36,6 +36,7 @@ def run(
 
 
 def test_ac10_each_chunk_is_recognised_once_and_its_times_are_on_the_videos_timeline() -> None:
+    """AC-10: long audio is recognised chunk by chunk, once each, with times on the video's timeline."""
     models = FakeSpeechModels([said("One."), said("Two."), said("Three.")])
 
     once, _ = models_once(models)
@@ -55,6 +56,7 @@ def test_ac10_each_chunk_is_recognised_once_and_its_times_are_on_the_videos_time
 
 
 def test_ac10_a_time_past_the_end_of_its_chunk_is_kept_inside_the_chunk() -> None:
+    """AC-10: a word timed past its chunk's end stays inside the chunk, so chunks never overlap."""
     late = [AlignedWord("Late", 9.0, 99.0)]
     models = FakeSpeechModels([said("Late."), said("")], timings={"Late.": late})
 
