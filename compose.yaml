@@ -293,6 +293,37 @@ services:
       resources:
         limits: { cpus: "0.5", memory: 256M }
 
+  # Backs up the database (WI-027, ADR-0023): a pg_dump whenever the newest is
+  # older than the interval, the newest few kept, into the `backups` volume or
+  # the host folder NT2W_BACKUP_FOLDER names (writable by user 999, the image's
+  # postgres). Built on the database's own image, so that pg_dump matches the
+  # server. It never gets the notification key: no dump can hold it.
+  backup:
+    build: ./backup
+    image: nt2w-backup:local
+    environment:
+      PGHOST: postgres
+      PGUSER: nt2w
+      PGDATABASE: nt2w
+      PGPASSWORD: ${NT2W_POSTGRES_PASSWORD:?run make install to create .env}
+      NT2W_BACKUP_INTERVAL_HOURS: ${NT2W_BACKUP_INTERVAL_HOURS:-24}
+      NT2W_BACKUP_KEEP: ${NT2W_BACKUP_KEEP:-7}
+    volumes:
+      - ${NT2W_BACKUP_FOLDER:-backups}:/backups
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", "test -w /backups && pg_isready --quiet"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    stop_grace_period: 10s
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 256M }
+
   frontend:
     build: ./frontend
     image: nt2w-frontend:local
@@ -319,6 +350,7 @@ volumes:
   redis-data:
   model-cache:
   ollama-models:
+  backups:
 
 networks:
   summary-model:

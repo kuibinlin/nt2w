@@ -128,3 +128,20 @@ browser-test: ## Pages in a browser at phone and desktop widths, with the axe ac
 
 screenshots: ## Screenshots at phone and desktop widths, light and dark, into frontend/screenshots/ (Docker)
 	scripts/browser-test.sh screenshots
+
+.PHONY: backup restore backup-key restore-key
+
+backup: ## Back up the database now, into the backup folder (docs/operations/backup-and-restore.md)
+	docker compose run --rm backup nt2w-backup once
+
+restore: ## Replace the database with a backup, empty Redis and start again: make restore BACKUP=file
+	@test -n "$(BACKUP)" || { echo "Usage: make restore BACKUP=file (a dump here, or a name in the backup folder)"; exit 1; }
+	scripts/restore.sh "$(BACKUP)"
+
+backup-key: ## Write the notification key, encrypted, to a file kept apart from the backups: make backup-key KEY_BACKUP=file
+	@test -n "$(KEY_BACKUP)" || { echo "Usage: make backup-key KEY_BACKUP=file"; exit 1; }
+	scripts/notification-key.sh backup "$(KEY_BACKUP)"
+
+restore-key: ## Put the notification key from a key backup into .env: make restore-key KEY_BACKUP=file
+	@test -n "$(KEY_BACKUP)" || { echo "Usage: make restore-key KEY_BACKUP=file"; exit 1; }
+	scripts/notification-key.sh restore "$(KEY_BACKUP)"
