@@ -11,17 +11,18 @@ classify a new route, add one line:
   `USER` (a signed-in account with its own password; most routes) or `ADMIN`.
 - `names` is what the route's ID names, when it takes one outside the
   administration routes: a path parameter, or a query or body field named
-  `channel` or ending in `_id`. C1 fails until it is said. A new kind of thing
-  needs a member of `Names`, a line in `owners_things` making one for the
-  first user, and a line in `NOTHING_BY` naming none, so that C5 can aim the
-  second user at it.
+  `channel` or ending in `_id`. C1 fails until it is said. An ID under another
+  name, or nested in the body, is not noticed: name it here by hand. A new
+  kind of thing needs a member of `Names`, a line in `owners_things` making one
+  for the first user, and a line in `NOTHING_BY` naming none, so that C5 can
+  aim the second user at it.
 - `body` and `query` make an otherwise valid request; `THEIRS` marks where the
   ID goes when it is not in the path.
 
 Every other promise follows from the class: C2 (no session, 401), C3 (not an
 administrator, 403; a password still to change, 403), C4 (every POST, PUT,
 PATCH and DELETE refuses another site) and C5 (someone else's is answered as
-missing). A route whose protection is deliberately different (a bearer token,
+missing, and no list, search or setting read shows it). A route whose protection is deliberately different (a bearer token,
 say) needs a class of its own here, with the test of its promise.
 """
 
@@ -504,3 +505,29 @@ def test_c5_every_route_answers_another_users_id_exactly_as_one_that_names_nothi
 
     assert owners_view(owner, things) == before
     assert fake_platforms.requests == []
+
+
+def test_c5_no_read_without_an_id_shows_another_users_things(
+    two_user_library: TwoUserLibrary,
+) -> None:
+    """Lists, the feed, search and settings: what the first user has never reaches the second."""
+    owner, other = two_user_library.first, two_user_library.second
+    owners_ids = set(owners_things(owner, two_user_library).values())
+    reads = [
+        (path, route)
+        for (method, path), route in sorted(ROUTES.items())
+        if method == "GET" and route.access == USER and "{" not in path
+    ]
+
+    seen_by_owner: set[str] = set()
+    for path, route in reads:
+        unfiltered = {key: value for key, value in (route.query or {}).items() if value != THEIRS}
+        mine = owner.get(path, params=unfiltered)
+        theirs = other.get(path, params=unfiltered)
+
+        assert mine.status_code == theirs.status_code == HTTPStatus.OK, (path, theirs.text)
+        seen_by_owner |= {owners_id for owners_id in owners_ids if owners_id in mine.text}
+        assert [owners_id for owners_id in owners_ids if owners_id in theirs.text] == [], path
+
+    # Each of the owner's things is in one of these answers, so each check can fail.
+    assert seen_by_owner == owners_ids

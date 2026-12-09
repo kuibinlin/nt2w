@@ -1,8 +1,9 @@
 # Known vulnerabilities accepted for a while (make scan, scripts/scan.sh).
 #
 # Each entry says why it cannot be fixed yet and why it does not matter here
-# meanwhile, and expires: from `expired_at` the scan fails on it again, and the
-# entry is either removed (the fix arrived) or renewed with a new reason.
+# meanwhile, and expires: from `expired_at` the scan fails on it again. Trivy
+# does not report an entry whose vulnerability has gone, so review each entry
+# by its date: remove it once the fix is in, or renew it with a new reason.
 # Spec section 18.5 asks for exactly this: documented, time-limited exceptions.
 # Recorded in docs/work-items/WI-028-security-pass.md.
 
@@ -15,8 +16,28 @@ debian-fixed-not-yet-in-the-images: &debian
   statement: >-
     Fixed in Debian trixie; no official base image with the fix exists yet.
     Not reachable in NT2W: glibc's OUTPUT_CHARSET is set by whoever starts a
-    process, never by a request; nothing here uses OpenSSL's QUIC; and no
-    service decompresses untrusted zstd data.
+    process, never by a request, and nothing here uses OpenSSL's QUIC.
+  expired_at: 2027-01-09
+
+# zstd as the glibc and OpenSSL entries, but reachable: on Python 3.15 httpx2
+# offers zstd in Accept-Encoding and decodes such responses with the system's
+# libzstd. Only the hosts NT2W calls can send one: the approved chat platforms
+# over TLS (FR-15) and the operator's summary model. Not checked: which zstd
+# function the advisory affects. A short date, so that it is looked at again.
+debian-fixed-zstd: &zstd
+  statement: >-
+    Fixed in Debian trixie; no official base image with the fix exists yet.
+    Reached only through HTTP responses from the approved chat platforms over
+    TLS and the operator's own summary model.
+  expired_at: 2027-01-09
+
+# No fix anywhere yet. PostgreSQL uses libxml2 only for its XML type and
+# functions; NT2W stores and queries no XML, and only the API and workers, with
+# their own credentials on the private network, send it SQL.
+libxml2-in-the-postgres-image: &libxml2
+  statement: >-
+    Not fixed upstream. Reached only through PostgreSQL's XML functions, which
+    NT2W never calls; the database takes SQL from NT2W's own services only.
   expired_at: 2027-01-09
 
 # The postgres image's entrypoint drops root with gosu, a Go program built by
@@ -36,7 +57,8 @@ vulnerabilities:
   - { id: CVE-2026-136270, <<: *debian } # glibc
   - { id: CVE-2026-107494, <<: *debian } # OpenSSL, QUIC
   - { id: CVE-2026-124709, <<: *debian } # OpenSSL, QUIC
-  - { id: CVE-2026-124851, <<: *debian } # zstd
+  - { id: CVE-2026-124851, <<: *zstd }
+  - { id: CVE-2026-6653, <<: *libxml2 }
   - { id: CVE-2025-61726, <<: *gosu }
   - { id: CVE-2025-61729, <<: *gosu }
   - { id: CVE-2025-68121, <<: *gosu }
