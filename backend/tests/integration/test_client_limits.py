@@ -1,8 +1,9 @@
-"""WI-029 C8: per-client limits on sign-in, registration and search, counted in a real Redis (ADR-0020).
+"""WI-029 C8: limits on sign-in and registration per client, and on search per account, counted in a real Redis (ADR-0020).
 
 The API here trusts one proxy in front of it, so each test plays clients of
 its own by the address that proxy appends to `X-Forwarded-For`: addresses in
 a /64 no other test uses, so that tests sharing the Redis never share a count.
+Searches are counted per account, and every test's accounts are new.
 """
 
 import asyncio
@@ -41,7 +42,7 @@ def limited_settings(api_settings: Settings, redis_server_url: str) -> Settings:
             "self_registration": True,
             "sign_in_client_limit": LIMIT,
             "registration_client_limit": LIMIT,
-            "search_client_limit": LIMIT,
+            "search_account_limit": LIMIT,
         }
     )
 
@@ -62,13 +63,26 @@ def sign_in(client: TestClient, address: str, username: str) -> httpx2.Response:
     )
 
 
+def ask_for_an_account(client: TestClient, address: str) -> httpx2.Response:
+    name = f"newcomer{uuid.uuid4().hex[:8]}"
+    return client.post(
+        "/auth/register",
+        json={
+            "username": name,
+            "email": f"{name}@example.org",
+            "password": "a long enough password",
+        },
+        headers={"x-forwarded-for": address},
+    )
+
+
 def assert_refused_for_a_while(
-    response: httpx2.Response, counted_as: str, window_minutes: int
+    response: httpx2.Response, refusal: str, window_minutes: int
 ) -> None:
     assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
     problem = response.json()
     assert problem["code"] == "too_many_requests"
-    assert problem["detail"].startswith(f"Too many {counted_as} from your network just now.")
+    assert problem["detail"].startswith(f"{refusal} Try again in ")
     assert response.headers["content-type"] == "application/problem+json"
     assert 1 <= int(response.headers["retry-after"]) <= window_minutes * 60
 
@@ -83,7 +97,9 @@ def test_c8_sign_ins_past_the_limit_are_refused_for_that_client_only(
     refused = sign_in(limited_client, client, "guess-again")
 
     assert answers == [HTTPStatus.UNAUTHORIZED] * LIMIT
-    assert_refused_for_a_while(refused, "sign-in attempts", window_minutes=15)
+    assert_refused_for_a_while(
+        refused, "Too many sign-in attempts from your network just now.", window_minutes=15
+    )
     assert sign_in(limited_client, other_client, "guess0").status_code == HTTPStatus.UNAUTHORIZED
 
 
@@ -105,36 +121,53 @@ def test_c8_requests_for_an_account_past_the_limit_are_refused(
 ) -> None:
     client = new_client_address()
 
-    def ask(number: int) -> httpx2.Response:
-        return limited_client.post(
-            "/auth/register",
-            json={
-                "username": f"newcomer{number}",
-                "email": f"newcomer{number}@example.org",
-                "password": "a long enough password",
-            },
-            headers={"x-forwarded-for": client},
-        )
-
-    answers = [ask(number).status_code for number in range(LIMIT)]
+    answers = [ask_for_an_account(limited_client, client).status_code for _ in range(LIMIT)]
 
     assert answers == [HTTPStatus.NO_CONTENT] * LIMIT
-    assert_refused_for_a_while(ask(LIMIT), "requests for an account", window_minutes=60)
+    assert_refused_for_a_while(
+        ask_for_an_account(limited_client, client),
+        "Too many requests for an account from your network just now.",
+        window_minutes=60,
+    )
 
 
-def test_c8_searches_past_the_limit_are_refused(
+def test_c8_searches_past_the_limit_are_refused_for_that_account_only(
+    limited_client: TestClient, two_users: TwoUsers
+) -> None:
+    first, second = (
+        SignedInUser(user.id, user.username, user.session_token, limited_client)
+        for user in two_users
+    )
+    # From one network: the account is counted, not the address.
+    network = {"x-forwarded-for": new_client_address()}
+
+    answers = [
+        first.get("/search", params={"q": "sing"}, headers=network).status_code
+        for _ in range(LIMIT)
+    ]
+
+    assert answers == [HTTPStatus.OK] * LIMIT
+    assert_refused_for_a_while(
+        first.get("/search", params={"q": "sing"}, headers=network),
+        "Too many searches just now.",
+        window_minutes=1,
+    )
+    assert second.get("/search", params={"q": "sing"}, headers=network).status_code == HTTPStatus.OK
+
+
+def test_c8_searches_by_someone_not_signed_in_are_refused_before_they_are_counted(
     limited_client: TestClient, two_users: TwoUsers
 ) -> None:
     user = SignedInUser(two_users.first.id, "first", two_users.first.session_token, limited_client)
-    client = new_client_address()
 
-    def search() -> httpx2.Response:
-        return user.get("/search", params={"q": "sing"}, headers={"x-forwarded-for": client})
+    strangers = [
+        limited_client.get("/search", params={"q": "sing"}).status_code for _ in range(LIMIT + 1)
+    ]
 
-    answers = [search().status_code for _ in range(LIMIT)]
-
-    assert answers == [HTTPStatus.OK] * LIMIT
-    assert_refused_for_a_while(search(), "searches", window_minutes=1)
+    assert strangers == [HTTPStatus.UNAUTHORIZED] * (LIMIT + 1)
+    assert [user.get("/search", params={"q": "sing"}).status_code for _ in range(LIMIT)] == [
+        HTTPStatus.OK
+    ] * LIMIT
 
 
 def test_c8_once_the_window_has_passed_the_client_is_admitted_again(
@@ -179,15 +212,19 @@ def test_c8_the_per_username_limit_still_holds_under_the_per_client_one(
     assert answers[-1].json()["code"] == "too_many_attempts"
 
 
-def test_c8_with_no_trusted_proxy_a_forged_header_does_not_make_a_new_client(
+def test_c8_with_no_trusted_proxy_one_client_cannot_lock_everyone_out(
     limited_settings: Settings, channel_resolver: FakeChannelResolver
 ) -> None:
+    """Every request then comes from one peer, the frontend: it is not counted per client."""
     settings = limited_settings.model_copy(update={"trusted_proxy_hops": 0})
 
     with TestClient(create_app(settings, channel_resolver=channel_resolver)) as client:
-        answers = [
-            sign_in(client, new_client_address(), "guess").status_code for _ in range(LIMIT + 1)
+        sign_ins = [
+            sign_in(client, new_client_address(), f"guess{n}").status_code for n in range(LIMIT + 1)
+        ]
+        requests = [
+            ask_for_an_account(client, new_client_address()).status_code for _ in range(LIMIT + 1)
         ]
 
-    # Every request came from the one peer, the test client, whatever it wrote.
-    assert answers == [HTTPStatus.UNAUTHORIZED] * LIMIT + [HTTPStatus.TOO_MANY_REQUESTS]
+    assert sign_ins == [HTTPStatus.UNAUTHORIZED] * (LIMIT + 1)
+    assert requests == [HTTPStatus.NO_CONTENT] * (LIMIT + 1)

@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 
 import httpx2
+import structlog
 from fastapi import Depends, FastAPI
 
 from nt2w.accounts import admin_routes
@@ -119,7 +120,13 @@ def create_app_from_environment() -> FastAPI:
     if settings.redis_url is None:
         raise SettingsError(
             f"Invalid configuration. {ENVIRONMENT_PREFIX}REDIS_URL: the API counts "
-            "per-client request limits in Redis and needs its address"
+            "request limits in Redis and needs its address"
         )
     configure_logging(settings)
+    if settings.trusted_proxy_hops == 0:
+        structlog.stdlib.get_logger(__name__).warning(
+            "sign-in and registration are not counted per client: "
+            f"{ENVIRONMENT_PREFIX}TRUSTED_PROXY_HOPS is 0, so clients cannot be told apart; "
+            "behind a reverse proxy, set it to 1"
+        )
     return create_app(settings)

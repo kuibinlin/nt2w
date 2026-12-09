@@ -229,7 +229,7 @@ function describeFailure(error: Error | null): {
     }
     if (error.problem.code === "too_many_requests") {
       return {
-        title: "Too many searches just now",
+        title: "Wait a moment before searching again",
         detail: error.problem.detail,
         canRetry: true,
       };

@@ -160,7 +160,7 @@ describe("LoginForm", () => {
 
   it("WI-029 C12: shows the API's calm message after too many sign-ins from one network", async () => {
     const detail =
-      "Too many sign-ins from your network just now. Try again in 4 minutes.";
+      "Too many sign-in attempts from your network just now. Try again in 4 minutes.";
     fetchMock.mockResolvedValue(
       problem(
         429,

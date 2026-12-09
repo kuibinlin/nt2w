@@ -146,8 +146,10 @@ class Settings(BaseSettings):
     trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
     """How many reverse proxies in front of NT2W append the client's address to X-Forwarded-For (core/client_address.py).
 
-    0, the default, trusts no header: every request counts as one client.
-    Behind one reverse proxy (Caddy, nginx, Traefik) set 1.
+    0, the default, trusts no header. Every request then comes from the
+    frontend and clients cannot be told apart, so the per-client limits on
+    sign-in and registration are off. Behind one reverse proxy (Caddy, nginx,
+    Traefik) set 1.
     """
 
     sign_in_client_limit: int = Field(default=30, ge=1, le=10_000)
@@ -160,10 +162,10 @@ class Settings(BaseSettings):
 
     registration_client_window_minutes: int = Field(default=60, ge=1, le=1440)
 
-    search_client_limit: int = Field(default=60, ge=1, le=10_000)
-    """Searches, pages of results included, one client may run within the window."""
+    search_account_limit: int = Field(default=60, ge=1, le=10_000)
+    """Searches, pages of results included, one signed-in account may run within the window."""
 
-    search_client_window_minutes: int = Field(default=1, ge=1, le=1440)
+    search_account_window_minutes: int = Field(default=1, ge=1, le=1440)
 
     # Notification destinations (FR-15, spec §17.7, WI-016).
     notification_key: SecretStr | None = None
