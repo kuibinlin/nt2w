@@ -36,8 +36,8 @@ run_quietly() {
 }
 
 # Call the API through the frontend, as a browser does, with the session cookie
-# the test signed in with. The cookie is only read: the same one is sent after
-# every restart.
+# the test signed in with. Only the sign-in writes the cookie jar (it passes
+# --cookie-jar); every later call sends that same cookie and never saves a new one.
 api() {
   path=$1
   shift
@@ -90,7 +90,9 @@ wait_for_job() {
 
 # What the restart must not lose (AC-21), as the stack-test account reads it
 # through the API: who is signed in, their settings and schedule, their
-# subscription, a transcript and summary, and a video whose job waits.
+# subscription, a transcript and a summary. Then the seeded video's waiting
+# processing job, from the database: the API says "queued" for a video whose
+# job is lost too, since discovery would queue it again.
 read_back() {
   api /me | jq --compact-output '{username, timezone}'
   api /preferences | jq --compact-output '{timezone, lead_in_seconds}'
@@ -98,7 +100,7 @@ read_back() {
   api /subscriptions | jq --compact-output '[.items[].channel.youtube_channel_id]'
   api /videos/stReady0001 | jq --compact-output '{processing_state, summary: .summary.text}'
   api /videos/stReady0001/transcript | jq --compact-output '[.segments[] | [.start_ms, .end_ms, .text]]'
-  api /videos/stQueued001 | jq --compact-output '.processing_state'
+  job_state 00000000-0000-4000-8000-0000000025b0
 }
 
 expected_read_back='{"username":"stack-test","timezone":"Europe/Lisbon"}
@@ -107,7 +109,23 @@ expected_read_back='{"username":"stack-test","timezone":"Europe/Lisbon"}
 ["UCstacktestchannel000000"]
 {"processing_state":"ready","summary":"The harbour opens at dawn, and ships wait for the tide."}
 [[1200,4800,"The harbour opens at dawn."],[5100,9300,"Ships wait for the tide."]]
-"queued"'
+queued 0'
+
+# When each long-running service last started: Docker's restart policy or a
+# recreated container would change it.
+started_at() {
+  for service in api frontend dispatcher worker scheduler; do
+    printf '%s %s\n' "$service" "$(docker inspect --format '{{.State.StartedAt}}' "$(docker compose ps --quiet "$service")")"
+  done
+}
+
+# Whether the scheduler holds a connection to PostgreSQL: its pool keeps the
+# one its last successful tick used.
+scheduler_connected() {
+  address=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' \
+    "$(docker compose ps --quiet scheduler)")
+  [ "$(sql --command="SELECT count(*) FROM pg_stat_activity WHERE client_addr = '$address'")" -gt 0 ]
+}
 
 echo "Cloning the committed tree into $work"
 git clone --quiet --no-hardlinks "$root" "$work"
@@ -115,7 +133,7 @@ cd "$work"
 run_quietly install
 run_quietly up
 
-echo "C1: health through the frontend"
+echo "WI-001 C1: health through the frontend"
 health=$(curl --silent --show-error --max-time 10 "http://127.0.0.1:$NT2W_PORT/api/health")
 [ "$health" = '{"status":"ok","database":"ok"}' ] || fail "unexpected /api/health response: $health"
 
@@ -126,7 +144,7 @@ cross_site=$(curl --silent --max-time 10 --output /dev/null --write-out '%{http_
   "http://127.0.0.1:$NT2W_PORT/api/auth/login")
 [ "$cross_site" = 403 ] || fail "a cross-site sign-in answered $cross_site, not 403"
 
-echo "C4: migrate ran to the head revision before the API started"
+echo "WI-001 C4: migrate ran to the head revision before the API started"
 migrate=$(docker compose ps --all --quiet migrate)
 [ "$(docker inspect --format '{{.State.ExitCode}}' "$migrate")" = 0 ] || fail "migrate did not exit 0"
 api_waits_for=$(docker compose config --format json | jq --raw-output '.services.api.depends_on.migrate.condition')
@@ -136,12 +154,12 @@ current=$(docker compose exec -T postgres psql --username=nt2w --dbname=nt2w --t
   --command='SELECT version_num FROM alembic_version')
 [ "$current" = "$head" ] || fail "database is at revision '$current', expected '$head'"
 
-echo "C5: only the frontend publishes a port, and only on 127.0.0.1"
+echo "WI-001 C5: only the frontend publishes a port, and only on 127.0.0.1"
 published=$(docker compose ps --format json | jq --slurp --raw-output \
   '[.[] | .Service as $service | .Publishers[]? | select(.PublishedPort != 0) | "\($service) \(.URL)"] | .[]')
 [ "$published" = "frontend 127.0.0.1" ] || fail "unexpected published ports: $published"
 
-echo "C6: pinned images, health checks, non-root users"
+echo "WI-001 C6: pinned images, health checks, non-root users"
 # The services behind the asr and ollama profiles are checked too, without being built.
 unpinned=$(docker compose --profile asr --profile ollama config --format json | jq --raw-output \
   '.services | to_entries[] | select(.value.build == null and (.value.image | test("@sha256:[0-9a-f]{64}$") | not)) | .key')
@@ -201,6 +219,7 @@ echo "WI-025 C3: the job left running is reclaimed and done; the lost attempt co
 wait_for_job "$running_job" "succeeded 2" 120
 
 echo "WI-025 C4: PostgreSQL restarted alone; the services recover and no one is signed out"
+started_before=$(started_at)
 docker compose restart postgres >/dev/null 2>&1 || fail "could not restart postgres"
 wait_until "the API to answer with the same session" 60 api /me
 [ "$(read_back)" = "$expected_read_back" ] || fail "after PostgreSQL restarted, the API read back:
@@ -215,11 +234,13 @@ after_redis_job=00000000-0000-4000-8000-0000000025b4
 queue_noop_job "$after_redis_job"
 wait_for_job "$after_redis_job" "succeeded 1" 60
 
-echo "WI-025 C4, C5: no service needed Docker to restart it after PostgreSQL or Redis went away"
-for service in api frontend dispatcher worker scheduler; do
-  container=$(docker compose ps --quiet "$service")
-  restarts=$(docker inspect --format '{{.RestartCount}}' "$container")
-  [ "$restarts" = 0 ] || fail "$service was restarted $restarts time(s) by Docker"
-done
+echo "WI-025 C4, C5: the scheduler ticks again, and no service was restarted to recover"
+# The scheduler is not otherwise exercised: its next tick (one a minute) must reconnect.
+wait_until "the scheduler to connect to PostgreSQL again" 90 scheduler_connected
+started_after=$(started_at)
+[ "$started_after" = "$started_before" ] || fail "a service was restarted. Before:
+$started_before
+After:
+$started_after"
 
 echo "stack-test passed"

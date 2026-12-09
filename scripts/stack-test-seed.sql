@@ -1,8 +1,9 @@
 -- Made-up content for the restart phase of scripts/stack-test.sh (WI-025, AC-21):
 -- a channel the stack-test account follows, a video with its transcript and
--- summary, and a video whose processing job waits. Loaded after the account
--- exists, since discovery cannot reach YouTube in the test. Nothing here is
--- real: the channel, videos and text are invented.
+-- summary, and a video whose processing job waits. It is seeded because the
+-- test must not reach YouTube, so discovery cannot find any. It is loaded after
+-- the stack-test account exists, since the subscription names that account.
+-- Nothing here is real: the channel, videos and text are invented.
 
 BEGIN;
 
@@ -40,9 +41,10 @@ INSERT INTO summaries (id, video_id, language, configuration_key, summary_text) 
   (gen_random_uuid(), '00000000-0000-4000-8000-0000000025a1', 'en', 'example',
    'The harbour opens at dawn, and ships wait for the tide.');
 
--- The waiting video's processing job; no worker in the test stack runs this stage.
+-- The waiting video's processing job; no worker in the test stack runs this
+-- stage. The stack test reads it back by this ID.
 INSERT INTO processing_jobs (id, job_key, stage, status, video_id, attempts, fencing_token)
-VALUES (gen_random_uuid(), 'process_video:00000000-0000-4000-8000-0000000025a2', 'process_video', 'queued',
+VALUES ('00000000-0000-4000-8000-0000000025b0', 'process_video:00000000-0000-4000-8000-0000000025a2', 'process_video', 'queued',
         '00000000-0000-4000-8000-0000000025a2', 0, 0);
 
 COMMIT;
