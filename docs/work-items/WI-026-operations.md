@@ -1,6 +1,6 @@
 # WI-026: Administrators see the queue and its failures, operators can scrape metrics, and trouble is sent to administrators before anyone asks
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M6 (roadmap M6, slice 2)
 - **Requirements:** NFR operations (spec §17.8: dashboard, metrics, alerts, log rotation); FR-02 (administrators only); FR-15 (destinations reused for alerts)
 - **Spec sections:** §10 (a new `alerts` table and a `heartbeats` table; a column on `processing_jobs`), §11 (Admin jobs page), §12, §17.3, §17.4, §17.7, §17.8, §18.1 (`prometheus-client`)
@@ -93,26 +93,49 @@ Claiming the notice before sending makes each notice at most once per claim: a c
 
 2026-12-09: started.
 
+2026-12-10: built in steps 1 to 8. Review (change, security, reliability) found no security problem and these, all fixed with tests:
+
+- The health check ran inline in the scheduler loop, so slow sends held up ticks and the sign of life: it now runs as its own task, one at a time, cancelled at stop (C12).
+- One failing condition (a disk path that does not exist) stopped every alert: each condition now runs in a savepoint; one that fails is logged and its open alerts stay open (C9).
+- A notice that every destination failed for a passing reason waited 24 hours: it is now given back and tried at the next check; one every destination refused still waits for the repeat interval (C10).
+- A condition wavering around its threshold raised a new alert and notice each time: an alert now closes only after `NT2W_ALERT_CLEAR_MINUTES` clear (C8; a new setting).
+- `queue_wait` fired on a healthy backlog: it now needs no job of the stage started meanwhile (C9).
+- An idle second scheduler kept the heartbeat fresh while the one holding the tick lock might be stuck: only a tick that ran beats now (C5, changed deliberately from the first version).
+- The page said "Last sent to administrators" for a notice that may have reached nobody: it now says "Last tried on administrators' destinations" (C3).
+- Tests added for the failed-jobs limit and order (C1), a scheduler never seen (C3), and a suspended administrator or one who must change their password on both routes (C2).
+
+`part-two` was merged twice: WI-028's route sweep now classifies `/admin/jobs` as `ADMIN` and `/metrics` as a new `ADMIN_OR_TOKEN` class with its own test; after WI-027 the backup condition was added here at the coordinator's request (C16), and the backup service got the rotated log (C13 caught it).
+
 ## Done checklist
 
-- [ ] Every criterion has a passing test (or a dated manual check)
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] A second user cannot see or change what was added
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] Pages were looked at: screenshots at phone and desktop widths
-- [ ] Dependencies added are pinned and recorded; nothing unlisted was added without asking
-- [ ] No secret, credential or transcript text in logs, fixtures or commits
-- [ ] The schema change is in `0001_initial` and builds from empty
-- [ ] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done; findings handled
-- [ ] What was not verified is stated
+- [x] Every criterion has a passing test (or a dated manual check)
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] A second user cannot see or change what was added (C2; the route sweep)
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [x] Pages were looked at: screenshots at phone and desktop widths
+- [x] Dependencies added are pinned and recorded; nothing unlisted was added without asking (`prometheus-client` 0.26.0, named in spec §18.1 and ADR-0021)
+- [x] No secret, credential or transcript text in logs, fixtures or commits
+- [x] The schema change is in `0001_initial` and builds from empty
+- [ ] Specification, ADRs, open decisions and code agree: the specification edits are listed under Follow-ups, not made here
+- [x] Independent review done; findings handled (change, security, reliability reviewers)
+- [x] What was not verified is stated
 
 ## Evidence
 
+Run on 2026-12-10, in this worktree:
+
+- `make check` after the merge of `part-two` and the backup condition (d156f31): format, lint, import contract, strict types and API types clean; backend 1549 passed; frontend Vitest 21 files, 227 tests passed; exit 0. Run again after the last change to this work item; see the hand-over.
+- `make browser-test` after the merge: 169 passed, 5 skipped, exit 0; the Admin jobs page checked with axe at both widths, and the journey from Accounts to Jobs. The first run failed (the journey's row name matched in two tables) and was fixed by scoping it to the Queue section.
+- `make screenshots`: 61 passed; `admin-jobs-{phone,desktop}-{light,dark}-{top,end}.png` in `frontend/screenshots/` looked at (phone light top, desktop dark top, phone dark end): sections in order, tables fit at 375 px, the stale scheduler badge readable in both themes. The screenshot stack runs no scheduler, so it shows "Not ticking".
+- Targeted runs while building: `tests/integration/operations` 66 passed with the settings and compose tests; `tests/integration/scheduling/test_scheduler_main.py` 7 passed, five runs in a row; `tests/integration/test_every_route.py` 13 passed.
+- Not run: `make stack-test` (owned by another agent); no real chat platform was sent an alert (every platform faked; a real notification is the owner's to allow); the disk condition was not tried on the target host's disk.
+
 ## Follow-ups
 
-- **Specification edits** (for `/spec-change`; not made here): §10 gains the `alerts` and `heartbeats` tables and `processing_jobs.last_error_class`; §11 gains the Admin jobs page, `GET /admin/jobs` and `GET /metrics` with its token; §17.8 names the four alert conditions, their settings and the claim-then-send rule for alert notices; §17.7 says the scheduler also holds the notification key (ADR-0021).
+- **Specification edits** (for `/spec-change`; not made here): §10 gains the `alerts` and `heartbeats` tables and `processing_jobs.last_error_class`; §11 gains the Admin jobs page, `GET /admin/jobs` and `GET /metrics` with its token; §17.8 names the five alert conditions (disk, scheduler, stalled queue, repeated failures, backup), their settings, the clear period and the claim-then-send rule for alert notices; §17.7 says the scheduler also holds the notification key (ADR-0021).
 - **Retry a failed job** from the Admin jobs page: one rule per stage (see Out of scope), its own work item.
 - **Discovery lag, model health and throughput** on the page (§17.8), once the load and benchmark slice says what to show.
 - **A notice when an alert clears**: today it resolves silently and leaves the page; an administrator who was told of trouble is not told it passed.
+- **A condition that cannot be evaluated** is only logged ("alert condition failed"); an alert of its own for it would make a misconfigured `NT2W_ALERT_DISK_PATH` visible on the page.
+- **Shutdown during sends:** a health check still sending when the scheduler stops is cancelled; its claimed notices wait for the repeat interval.
 - **Setup guide** (WI-030 or whichever writes it): host monitoring for "NT2W is down", where `NT2W_ALERT_DISK_PATH` points when volumes live on another disk, and how to give Prometheus `NT2W_METRICS_TOKEN`.
