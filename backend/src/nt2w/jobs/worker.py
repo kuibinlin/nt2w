@@ -80,6 +80,10 @@ MAX_CONCURRENT_JOBS = 10
 DATABASE_RETRY_BASE_SECONDS = 1
 DATABASE_RETRY_MAX_SECONDS = 8
 
+# Tries at claiming a job while PostgreSQL is away: three waits, of 3.5 to 7
+# seconds in all, about as long as a restart takes.
+CLAIM_ATTEMPTS = 4
+
 # Wait before reconnecting after Redis went away, so a long outage is not a busy loop.
 RECONNECT_DELAY_SECONDS = 1
 
@@ -158,8 +162,7 @@ async def run_job(
             await resend_job(session, job_id)
         log.info("job not claimed and its message sent again: the worker is stopping")
         return
-    async with sessions.begin() as session:
-        lease = await claim_job(session, job_id, settings, stage=stage)
+    lease = await _claim_retrying_passing_errors(sessions, settings, job_id, stage, log)
     if lease is None:
         log.info(
             "job not claimed: finished, running elsewhere, not yet due, unknown or of another stage"
@@ -177,6 +180,41 @@ async def run_job(
     finally:
         beating.cancel()
         await asyncio.gather(beating, return_exceptions=True)
+
+
+async def _claim_retrying_passing_errors(
+    sessions: async_sessionmaker[AsyncSession],
+    settings: JobSettings,
+    job_id: uuid.UUID,
+    stage: str | None,
+    log: structlog.stdlib.BoundLogger,
+) -> Lease | None:
+    """Claim the job, trying again for a few seconds while PostgreSQL is away.
+
+    The message is acknowledged when `run_job` returns, so a claim given up
+    during a database restart leaves the job waiting for the dispatcher to send
+    it again (`NT2W_JOB_REDELIVERY_SECONDS`). A claim the database refuses (the
+    job is running elsewhere, finished or not yet due) is an answer, not an
+    error, and is not tried again.
+
+    Raises:
+        OperationalError: still failing after `CLAIM_ATTEMPTS` tries.
+    """
+    failures = 0
+    while True:
+        try:
+            async with sessions.begin() as session:
+                return await claim_job(session, job_id, settings, stage=stage)
+        except OperationalError as error:  # a restart, a lost connection
+            failures += 1
+            if failures == CLAIM_ATTEMPTS:
+                raise
+            log.warning(
+                "claiming the job failed; trying again",
+                error_type=type(error.orig).__name__,
+                failures=failures,
+            )
+            await asyncio.sleep(_database_retry_delay_seconds(failures))
 
 
 async def _work_and_save_outcome(

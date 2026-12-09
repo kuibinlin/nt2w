@@ -1,5 +1,5 @@
-"""A worker rides out a PostgreSQL restart: it saves the result it finished meanwhile once the
-database is back, without running the work again (WI-025 follow-ups, spec §17.3).
+"""A worker rides out a PostgreSQL restart: it claims once the database is back, and saves the
+result it finished meanwhile without running the work again (WI-025 follow-ups, spec §17.3).
 
 The worker connects through a relay that the test cuts (database_outage.py), so
 the driver meets the errors of a real restart: open connections dropped and new
@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime
 
+import pytest
 from psycopg.errors import DeadlockDetected
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -19,7 +20,7 @@ from nt2w.core.database import create_database_engine
 from nt2w.core.settings import JobSettings
 from nt2w.jobs.service import Lease, claim_job, reclaim_expired_leases
 from nt2w.jobs.tables import JobStatus
-from nt2w.jobs.worker import SaveResult, run_job
+from nt2w.jobs.worker import CLAIM_ATTEMPTS, SaveResult, run_job
 from tests.integration.jobs.database_outage import InterruptibleDatabase, interruptible_database
 from tests.integration.jobs.harness import (
     WAIT_TIMEOUT_SECONDS,
@@ -146,3 +147,45 @@ async def test_the_heartbeat_keeps_the_lease_while_a_save_is_tried_again(
     assert ended is not None and saved is not None
     assert saved > ended
     assert (await load_job(sessions, job_id)).status == JobStatus.SUCCEEDED
+
+
+async def test_a_claim_made_while_postgresql_is_away_is_tried_again_until_it_returns(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    """The fault: the failed claim dropped the message, and the job waited 15 minutes for another."""
+    works: list[int] = []
+
+    async def work(lease: Lease) -> None:
+        works.append(1)
+
+    job_id = await enqueue_noop_job(sessions)
+    async with worker_behind_relay(job_settings) as (database, settings, worker_sessions):
+        database.cut()
+        worker = asyncio.create_task(run_job(worker_sessions, settings, job_id, work))
+        await wait_for_a_refused_connection(database)
+        database.restore()
+        await asyncio.wait_for(worker, WAIT_TIMEOUT_SECONDS)
+
+    job = await load_job(sessions, job_id)
+    assert (job.status, job.attempts) == (JobStatus.SUCCEEDED, 1)
+    assert works == [1]
+
+
+async def test_a_claim_is_given_up_after_a_few_tries_while_postgresql_stays_away(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    async def must_not_run(lease: Lease) -> None:
+        raise AssertionError("the job was never claimed")
+
+    job_id = await enqueue_noop_job(sessions)
+    async with worker_behind_relay(job_settings) as (database, settings, worker_sessions):
+        database.cut()
+        with pytest.raises(OperationalError):
+            await asyncio.wait_for(
+                run_job(worker_sessions, settings, job_id, must_not_run), WAIT_TIMEOUT_SECONDS
+            )
+
+    assert database.refused_connections == CLAIM_ATTEMPTS
+    job = await load_job(sessions, job_id)
+    # Untouched: the dispatcher sends its message again later.
+    assert (job.status, job.attempts) == (JobStatus.QUEUED, 0)
