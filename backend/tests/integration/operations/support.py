@@ -56,6 +56,7 @@ async def add_job(
     ago: timedelta = timedelta(0),
     attempts: int = 1,
     error_class: str | None = None,
+    video_id: uuid.UUID | None = None,
 ) -> uuid.UUID:
     """A job in `status`, its times set `ago` before now as that status leaves them.
 
@@ -69,6 +70,7 @@ async def add_job(
         "stage": stage,
         "status": status,
         "attempts": attempts,
+        "video_id": video_id,
         "created_at": moment,
         "available_at": moment,
     }

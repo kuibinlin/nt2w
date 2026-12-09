@@ -3,7 +3,10 @@
 Read from PostgreSQL only, for administrators (`jobs_overview`) and for the
 metrics endpoint (`read_overview`, after its route has checked the reader).
 What it shows of a failure is the job's error class, never its message,
-which can quote outside text such as a platform's answer or a transcript.
+which can quote outside text such as a platform's answer or a transcript,
+and the video it was about. An administrator sees that video whether or not
+they follow its channel: the page is for tracing failures, and is told which
+videos' pages they can open.
 """
 
 import uuid
@@ -14,6 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from nt2w.accounts.tables import User, UserRole
+from nt2w.channels.service import video_is_visible_to
 from nt2w.core.settings import Settings
 from nt2w.jobs.tables import (
     ACTIVE_JOB_CONDITION,
@@ -22,9 +26,11 @@ from nt2w.jobs.tables import (
     JobStatus,
     ProcessingJob,
 )
+from nt2w.notifications.administrators import administrator_destination_count
 from nt2w.operations.ages import seconds_since
 from nt2w.operations.heartbeats import SCHEDULER
 from nt2w.operations.tables import Alert, Heartbeat
+from nt2w.videos.tables import Video
 
 RECENT_HOURS = 24
 FAILED_JOBS_SHOWN = 20
@@ -68,12 +74,23 @@ class SchedulerStatus:
 
 
 @dataclass(frozen=True)
+class FailedJobVideo:
+    youtube_video_id: str
+    title: str | None
+    youtube_url: str
+    can_open: bool
+    """Whether the administrator reading follows its channel, so that its NT2W page opens for them."""
+
+
+@dataclass(frozen=True)
 class FailedJob:
     id: uuid.UUID
     stage: JobStage
     error_class: str | None
     attempts: int
     finished_at: datetime
+    video: FailedJobVideo | None
+    """The video the job was about; None for discovery, which is about a channel."""
 
 
 @dataclass(frozen=True)
@@ -91,13 +108,23 @@ class JobsOverview:
     outcomes: list[StageOutcomes]
     window_hours: int
     scheduler: SchedulerStatus
-    failed_jobs: list[FailedJob]
-    """The latest jobs that failed for good, newest first."""
     alerts: list[OpenAlert]
     """Open alerts, newest first."""
 
 
-async def jobs_overview(session: AsyncSession, user: User, settings: Settings) -> JobsOverview:
+@dataclass(frozen=True)
+class AdministratorsJobsOverview(JobsOverview):
+    """The overview as one administrator sees it on the Admin jobs page."""
+
+    failed_jobs: list[FailedJob]
+    """The latest jobs that failed for good, newest first."""
+    alert_destinations: int
+    """How many of this administrator's own destinations alerts are sent to."""
+
+
+async def jobs_overview(
+    session: AsyncSession, user: User, settings: Settings
+) -> AdministratorsJobsOverview:
     """The overview, for an administrator.
 
     Raises:
@@ -105,17 +132,21 @@ async def jobs_overview(session: AsyncSession, user: User, settings: Settings) -
     """
     if user.role != UserRole.ADMIN:
         raise NotPermitted
-    return await read_overview(session, settings)
+    shared = await read_overview(session, settings)
+    return AdministratorsJobsOverview(
+        **vars(shared),
+        failed_jobs=await _failed_jobs(session, user.id),
+        alert_destinations=await administrator_destination_count(session, user.id),
+    )
 
 
 async def read_overview(session: AsyncSession, settings: Settings) -> JobsOverview:
-    """The overview, for a caller that has already checked who is reading it."""
+    """The overview's numbers, for a caller that has already checked who is reading it."""
     return JobsOverview(
         queues=await _queues(session),
         outcomes=await _outcomes(session),
         window_hours=RECENT_HOURS,
         scheduler=await _scheduler(session, settings),
-        failed_jobs=await _failed_jobs(session),
         alerts=await _open_alerts(session),
     )
 
@@ -181,7 +212,7 @@ async def _scheduler(session: AsyncSession, settings: Settings) -> SchedulerStat
     )
 
 
-async def _failed_jobs(session: AsyncSession) -> list[FailedJob]:
+async def _failed_jobs(session: AsyncSession, reader_id: uuid.UUID) -> list[FailedJob]:
     rows = await session.execute(
         select(
             ProcessingJob.id,
@@ -189,15 +220,30 @@ async def _failed_jobs(session: AsyncSession) -> list[FailedJob]:
             ProcessingJob.last_error_class,
             ProcessingJob.attempts,
             ProcessingJob.finished_at,
+            Video.youtube_video_id,
+            Video.title,
+            Video.youtube_url,
+            video_is_visible_to(reader_id, Video.channel_id),
         )
+        # Not the access rule's join: administrators trace any video's failure here.
+        .outerjoin(Video, Video.id == ProcessingJob.video_id)
         .where(ProcessingJob.status == JobStatus.FAILED, ProcessingJob.stage != JobStage.NOOP)
         .order_by(ProcessingJob.finished_at.desc(), ProcessingJob.id)
         .limit(FAILED_JOBS_SHOWN)
     )
     failed_jobs = []
-    for job_id, stage, error_class, attempts, finished_at in rows:
+    for row in rows:
+        job_id, stage, error_class, attempts, finished_at = row[:5]
+        youtube_video_id, title, youtube_url, can_open = row[5:]
         assert finished_at is not None  # a job that failed for good always has its finish time
-        failed_jobs.append(FailedJob(job_id, JobStage(stage), error_class, attempts, finished_at))
+        video = (
+            None  # no video: a discovery job, or a video purged since
+            if youtube_video_id is None
+            else FailedJobVideo(youtube_video_id, title, youtube_url, can_open)
+        )
+        failed_jobs.append(
+            FailedJob(job_id, JobStage(stage), error_class, attempts, finished_at, video)
+        )
     return failed_jobs
 
 

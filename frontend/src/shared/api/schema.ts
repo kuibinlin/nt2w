@@ -709,6 +709,18 @@ export interface components {
        */
       id: string;
       stage: components["schemas"]["JobStage"];
+      video: components["schemas"]["FailedJobVideoResponse"] | null;
+    };
+    /** FailedJobVideoResponse */
+    FailedJobVideoResponse: {
+      /** Can Open */
+      can_open: boolean;
+      /** Title */
+      title: string | null;
+      /** Youtube Url */
+      youtube_url: string;
+      /** Youtube Video Id */
+      youtube_video_id: string;
     };
     /** FieldError */
     FieldError: {
@@ -738,6 +750,8 @@ export interface components {
       "noop" | "discovery" | "process_video" | "summarise_video" | "delivery";
     /** JobsOverviewResponse */
     JobsOverviewResponse: {
+      /** Alert Destinations */
+      alert_destinations: number;
       /** Alerts */
       alerts: components["schemas"]["OpenAlertResponse"][];
       /** Failed Jobs */

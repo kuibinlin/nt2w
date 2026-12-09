@@ -48,6 +48,7 @@ const QUIET: JobsOverview = {
   },
   failed_jobs: [],
   alerts: [],
+  alert_destinations: 1,
 };
 
 const BUSY: JobsOverview = {
@@ -82,6 +83,7 @@ const BUSY: JobsOverview = {
         "SummaryModelUnavailableBecauseTheServerHasNoSuchModelLoaded",
       attempts: 5,
       finished_at: "2026-12-08T02:00:00Z",
+      video: null,
     },
   ],
   alerts: [
