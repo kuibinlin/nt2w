@@ -88,7 +88,8 @@ CLAIM_ATTEMPTS = 4
 RECONNECT_DELAY_SECONDS = 1
 
 # How long a stopping worker waits for its jobs to be given back. Giving one back
-# is one short transaction; Docker kills the process 10 seconds after SIGTERM.
+# is one short transaction; Compose kills a job service 30 seconds after SIGTERM
+# (`stop_grace_period` in compose.yaml).
 SHUTDOWN_WAIT_SECONDS = 5
 
 logger = structlog.stdlib.get_logger(__name__)
