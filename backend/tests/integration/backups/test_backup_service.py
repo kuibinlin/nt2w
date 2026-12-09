@@ -51,7 +51,8 @@ def test_c1_only_the_newest_dumps_are_kept_and_other_files_are_left_alone(
     backup_server: BackupServer, migrated_database_url: str
 ) -> None:
     older = [f"nt2w-2020010{day}T030000Z.dump" for day in (1, 2, 3)]
-    unrelated = ["notes.txt", "nt2w-copied-by-hand.sql"]
+    # An operator's own dump, named like the service's but not by a time.
+    unrelated = ["notes.txt", "nt2w-before-upgrade.dump"]
     backup_server.shell("cd /backups && touch " + " ".join(older + unrelated))
 
     outcome = backup_server.run(
@@ -150,6 +151,8 @@ def test_c2_the_schedule_waits_while_the_newest_dump_is_younger_than_the_interva
 ) -> None:
     recent = "nt2w-20200101T030000Z.dump"
     backup_server.shell(f"touch -d '1 hour ago' /backups/{recent}")
+    # Left by a dump killed with the service; the schedule removes it on starting.
+    backup_server.shell("touch /backups/.nt2w-20200102T030000Z.dump.partial")
     written_at = int(backup_server.shell(f"stat -c %Y /backups/{recent}"))
 
     outcome = run_schedule_until(
@@ -159,7 +162,8 @@ def test_c2_the_schedule_waits_while_the_newest_dump_is_younger_than_the_interva
         {"NT2W_BACKUP_INTERVAL_HOURS": "2"},
     )
 
-    # Due two hours after the newest dump was written; nothing made meanwhile.
+    # Due two hours after the newest dump was written; nothing made meanwhile,
+    # and the partial file is gone.
     due_at = datetime.fromtimestamp(written_at + 2 * 3600, UTC)
     assert f"Next backup at {due_at:%Y-%m-%dT%H:%M:%SZ}" in outcome
     assert backup_server.backups() == [recent]
@@ -174,6 +178,7 @@ def test_c8_a_bad_setting_stops_the_service_and_names_the_variable(
         ("NT2W_BACKUP_KEEP", "07", "1 to 1000"),
         ("NT2W_BACKUP_INTERVAL_HOURS", "often", "1 to 720"),
         ("NT2W_BACKUP_INTERVAL_HOURS", "721", "1 to 720"),
+        ("NT2W_BACKUP_INTERVAL_HOURS", "99999999999999999999", "1 to 720"),
     ):
         outcome = backup_server.run(["nt2w-backup", "schedule"], database, {variable: value})
 

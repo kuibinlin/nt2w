@@ -58,9 +58,24 @@ restore() {
   printf '%s\n' "$key_line" | grep -Eqx "$KEY_LINE_PATTERN" ||
     fail "$file does not hold a notification key; $ENV_FILE is unchanged"
 
+  # Another key in .env may be the only one that opens the current database's
+  # destinations; make install's random key on a new machine is another too.
+  current_line=$(grep "^$VARIABLE=" "$ENV_FILE") || current_line=
+  if [ "$current_line" = "$key_line" ]; then
+    echo "$ENV_FILE already holds the key in $file; nothing to do."
+    return
+  fi
+  if printf '%s\n' "$current_line" | grep -Eqx "$KEY_LINE_PATTERN"; then
+    echo "$ENV_FILE holds another key. Destinations saved under it will not open after this;"
+    printf 'on a machine in use, back it up first with make backup-key. Type replace to go on: '
+    read -r answer
+    [ "$answer" = replace ] || fail "$ENV_FILE is unchanged"
+  fi
+
   # The line is replaced where it is, or added; the key reaches awk through its
   # environment, never on a command line that others could see.
   umask 077
+  trap 'rm -f "$ENV_FILE.restoring"' EXIT
   KEY_LINE=$key_line awk -v variable="$VARIABLE" '
     index($0, variable "=") == 1 { if (!written) print ENVIRON["KEY_LINE"]; written = 1; next }
     { print }

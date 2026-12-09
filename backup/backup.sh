@@ -27,7 +27,9 @@ RETRY_SECONDS=900
 require_number() {
   name=$1 value=$2 lowest=$3 highest=$4
   case $value in
-    '' | *[!0-9]* | 0?*) is_number=false ;;
+    # Five digits or more is out of range anyway, and a very long one would
+    # make the comparisons below fail as errors rather than as false.
+    '' | *[!0-9]* | 0?* | ?????*) is_number=false ;;
     *) is_number=true ;;
   esac
   if [ "$is_number" = false ] || [ "$value" -lt "$lowest" ] || [ "$value" -gt "$highest" ]; then
@@ -52,9 +54,13 @@ VALUES (:'started_at', :'finished_at', :'succeeded',
 SQL
 }
 
-# The dumps, oldest first: their names are their UTC times.
+# The dumps this service made, oldest first: their names are their UTC times.
+# Only that form, so that an operator's own nt2w-before-upgrade.dump is never
+# counted, timed from or removed.
 dumps_oldest_first() {
-  find "$BACKUP_FOLDER" -maxdepth 1 -type f -name 'nt2w-*.dump' | sort
+  find "$BACKUP_FOLDER" -maxdepth 1 -type f \
+    -name 'nt2w-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z.dump' |
+    sort
 }
 
 # Take one backup, record it and remove the dumps beyond the kept count.
@@ -102,9 +108,11 @@ seconds_until_due() {
 }
 
 schedule() {
-  # Stop at once when Docker asks; a dump being written is removed by the trap below.
+  # Stop when Docker asks: at once while waiting, or once a dump being written
+  # has finished, which the shell waits for. A dump that outlasts the stop's
+  # grace period is killed with the shell, and its partial file is left
+  # behind for the sweep below, at the next start.
   trap 'exit 0' TERM INT
-  # A dump still being written when the service was killed outright.
   find "$BACKUP_FOLDER" -maxdepth 1 -type f -name '.nt2w-*.dump.partial' -delete
   echo "Backing up every $interval_hours hours, keeping the newest $keep"
   while :; do

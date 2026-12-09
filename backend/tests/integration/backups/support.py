@@ -11,10 +11,16 @@ OTHER_LINES = "# Settings\nNT2W_POSTGRES_PASSWORD=placeholder\nNT2W_PORT=3000\n"
 
 
 def key_script(
-    action: str, key_backup: Path, env_file: Path, passphrase: str = PASSPHRASE
+    action: str,
+    key_backup: Path,
+    env_file: Path,
+    passphrase: str = PASSPHRASE,
+    answer: str = "",
 ) -> subprocess.CompletedProcess[str]:
+    """Run the script; `answer` is what is typed at its question, if it asks one."""
     return subprocess.run(
         [str(SCRIPT), action, str(key_backup)],
+        input=answer,
         capture_output=True,
         text=True,
         env={

@@ -12,6 +12,12 @@
 # restored schema up to the code's.
 set -eu
 
+restore_failed() {
+  echo "The restore did not finish; nt2w-restore says above what became of the database." >&2
+  echo "The rest of the stack is stopped: make up starts it again." >&2
+  exit 1
+}
+
 backup=${1:?Usage: scripts/restore.sh FILE}
 if [ -f "$backup" ]; then
   described="the file $backup"
@@ -31,14 +37,10 @@ fi
 
 make down
 docker compose up --detach --wait postgres
-stopped_unchanged() {
-  echo "The database is as it was; the rest of the stack is stopped: make up starts it again." >&2
-  exit 1
-}
 if [ -f "$backup" ]; then
-  docker compose run --rm --no-deps -T backup nt2w-restore <"$backup" || stopped_unchanged
+  docker compose run --rm --no-deps -T backup nt2w-restore <"$backup" || restore_failed
 else
-  docker compose run --rm --no-deps backup nt2w-restore "/backups/$backup" || stopped_unchanged
+  docker compose run --rm --no-deps backup nt2w-restore "/backups/$backup" || restore_failed
 fi
 
 redis_volume="$(docker compose config --format json | jq --raw-output .name)_redis-data"

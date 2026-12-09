@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from cryptography.fernet import Fernet
 from pydantic import SecretStr
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
@@ -108,7 +109,7 @@ def restored_database_url(postgres_server_url: str) -> Iterator[str]:
     """The address of a database that does not exist yet: the restore makes it."""
     name = f"restored_{uuid.uuid4().hex}"
     yield make_url(postgres_server_url).set(database=name).render_as_string(hide_password=False)
-    drop_databases(postgres_server_url, name, f"{name}_restoring")
+    drop_databases(postgres_server_url, name, f"{name}_restoring", f"{name}_previous")
 
 
 def drop_databases(server_url: str, *names: str) -> None:
@@ -176,9 +177,9 @@ def test_c4_a_seeded_database_dumped_and_restored_into_an_empty_one_is_the_same(
     assert api_settings.notification_key is not None
     key_backup = tmp_path / "notification-key.enc"
     old_machine = env_file_with_key(tmp_path, api_settings.notification_key.get_secret_value())
-    new_machine = env_file_with_key(tmp_path, "made-by-make-install", "new.env")
+    new_machine = env_file_with_key(tmp_path, Fernet.generate_key().decode(), "new.env")
     assert key_script("backup", key_backup, old_machine).returncode == 0
-    assert key_script("restore", key_backup, new_machine).returncode == 0
+    assert key_script("restore", key_backup, new_machine, answer="replace\n").returncode == 0
     dump = back_up(backup_server, source_url)
 
     outcome = backup_server.run(
@@ -205,10 +206,23 @@ def test_c4_a_seeded_database_dumped_and_restored_into_an_empty_one_is_the_same(
     assert CredentialCipher(SecretStr(restored_key)).decrypt(encrypted) == TELEGRAM
 
 
+def restore_command(dump_path: str, given: str) -> list[str]:
+    """nt2w-restore given the dump's path, or reading it from standard input as make restore does for a host file."""
+    if given == "file":
+        return ["nt2w-restore", dump_path]
+    return ["sh", "-c", f"nt2w-restore < {dump_path}"]
+
+
+GIVEN = pytest.mark.parametrize("given", ["file", "standard input"])
+
+
+@GIVEN
 def test_c5_a_restore_replaces_a_database_that_holds_other_data(
+    given: str,
     backup_server: BackupServer,
     migrated_database_url: str,
     restored_database_url: str,
+    postgres_server_url: str,
 ) -> None:
     dump = back_up(backup_server, migrated_database_url)
     restored = database_name(restored_database_url)
@@ -216,12 +230,15 @@ def test_c5_a_restore_replaces_a_database_that_holds_other_data(
     add_other_user(restored_database_url)
     assert database_contents(restored_database_url) != database_contents(migrated_database_url)
 
-    outcome = backup_server.run(["nt2w-restore", f"/backups/{dump}"], restored)
+    outcome = backup_server.run(restore_command(f"/backups/{dump}", given), restored)
 
     assert outcome.exit_code == 0, outcome.output
     assert database_contents(restored_database_url) == database_contents(migrated_database_url)
+    for left_over in ("_restoring", "_previous"):
+        assert not database_exists(postgres_server_url, restored + left_over)
 
 
+@GIVEN
 @pytest.mark.parametrize(
     "damage",
     [
@@ -236,6 +253,7 @@ def test_c5_a_restore_replaces_a_database_that_holds_other_data(
 )
 def test_c5_a_damaged_or_wrong_file_leaves_the_current_database_as_it_was(
     damage: str,
+    given: str,
     backup_server: BackupServer,
     migrated_database_url: str,
     restored_database_url: str,
@@ -248,9 +266,45 @@ def test_c5_a_damaged_or_wrong_file_leaves_the_current_database_as_it_was(
     before = database_contents(restored_database_url)
     backup_server.shell(damage.format(dump=dump))
 
-    outcome = backup_server.run(["nt2w-restore", "/backups/damaged.dump"], restored)
+    outcome = backup_server.run(restore_command("/backups/damaged.dump", given), restored)
 
     assert outcome.exit_code == 1
     assert f"the database {restored} is unchanged" in outcome.output
     assert database_contents(restored_database_url) == before
     assert not database_exists(postgres_server_url, f"{restored}_restoring")
+
+
+def test_c5_after_a_restore_stopped_between_its_renames_the_next_one_touches_nothing(
+    backup_server: BackupServer,
+    migrated_database_url: str,
+    restored_database_url: str,
+    postgres_server_url: str,
+) -> None:
+    dump = back_up(backup_server, migrated_database_url)
+    restored = database_name(restored_database_url)
+    assert backup_server.run(["nt2w-restore", f"/backups/{dump}"], restored).exit_code == 0
+    # As if stopped after renaming the current database away, before the new one took its name.
+    rename_database(postgres_server_url, restored, f"{restored}_previous")
+    previous_url = (
+        make_url(restored_database_url)
+        .set(database=f"{restored}_previous")
+        .render_as_string(hide_password=False)
+    )
+    kept = database_contents(previous_url)
+
+    outcome = backup_server.run(["nt2w-restore", f"/backups/{dump}"], restored)
+
+    assert outcome.exit_code == 1
+    assert f"{restored}_previous exists" in outcome.output
+    assert database_contents(previous_url) == kept
+    assert not database_exists(postgres_server_url, restored)
+    assert not database_exists(postgres_server_url, f"{restored}_restoring")
+
+
+def rename_database(server_url: str, name: str, new_name: str) -> None:
+    administrator = create_engine(server_url, isolation_level="AUTOCOMMIT")
+    try:
+        with administrator.connect() as connection:
+            connection.execute(text(f'ALTER DATABASE "{name}" RENAME TO "{new_name}"'))
+    finally:
+        administrator.dispose()

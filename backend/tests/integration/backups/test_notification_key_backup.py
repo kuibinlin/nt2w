@@ -44,14 +44,50 @@ def test_c6_restoring_the_key_backup_puts_the_same_key_into_another_env_file(
     # A new machine: make install wrote a key of its own.
     new_machine = env_file_with_key(tmp_path, Fernet.generate_key().decode(), "new.env")
 
-    result = key_script("restore", key_backup, new_machine)
+    result = key_script("restore", key_backup, new_machine, answer="replace\n")
 
     assert result.returncode == 0, result.stderr
     assert new_machine.read_text() == (
         f"{OTHER_LINES}NT2W_NOTIFICATION_KEY={key}\nNT2W_LOG_LEVEL=INFO\n"
     )
     assert stat.S_IMODE(new_machine.stat().st_mode) == 0o600
+    assert not (tmp_path / "new.env.restoring").exists()
     assert key not in result.stdout + result.stderr
+
+
+def test_c6_another_key_in_the_env_file_is_replaced_only_when_the_operator_says_so(
+    tmp_path: Path,
+) -> None:
+    key_backup = tmp_path / "notification-key.enc"
+    env_file = env_file_with_key(tmp_path, Fernet.generate_key().decode())
+    assert key_script("backup", key_backup, env_file).returncode == 0
+    # The machine's key is changed since: it may be the only one opening its destinations.
+    in_use = env_file_with_key(tmp_path, Fernet.generate_key().decode(), "in-use.env")
+    before = in_use.read_text()
+
+    result = key_script("restore", key_backup, in_use, answer="yes\n")
+
+    assert result.returncode == 1
+    assert "holds another key" in result.stdout
+    assert in_use.read_text() == before
+    assert sorted(path.name for path in tmp_path.iterdir()) == [
+        ".env",
+        "in-use.env",
+        "notification-key.enc",
+    ]
+
+
+def test_c6_restoring_the_key_already_in_the_env_file_changes_nothing(tmp_path: Path) -> None:
+    key_backup = tmp_path / "notification-key.enc"
+    env_file = env_file_with_key(tmp_path, Fernet.generate_key().decode())
+    assert key_script("backup", key_backup, env_file).returncode == 0
+    before = env_file.read_text()
+
+    result = key_script("restore", key_backup, env_file)
+
+    assert result.returncode == 0, result.stderr
+    assert "already holds the key" in result.stdout
+    assert env_file.read_text() == before
 
 
 def test_c6_a_wrong_passphrase_leaves_the_env_file_as_it_was(tmp_path: Path) -> None:
