@@ -41,6 +41,8 @@ Add or update the row in `docs/dependency-baseline.md` (create the file on first
 
 Run the full check commands from `CLAUDE.md`. For an upgrade: one dependency per change, read its changelog for breaking changes, and say in the commit what was checked.
 
+The tests fake every outside service, so they cannot notice that a new version of its client behaves differently. When the package is one an adapter is built on and `backend/tests/live/` has a check for that adapter, run it too and record the result in the baseline row. For yt-dlp: `cd backend && uv run python tests/live/youtube_history_walk.py` (one small channel, three requests).
+
 ## Removing
 
 When a dependency is no longer imported, remove it from the manifest, the lockfile and the baseline in the same change.
