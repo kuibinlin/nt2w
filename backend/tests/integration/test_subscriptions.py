@@ -330,6 +330,19 @@ def test_c6_removing_a_subscription_keeps_the_shared_channel_and_other_subscript
     )
 
 
+def test_wi029_c6_removing_a_subscription_records_when_the_channel_was_last_followed(
+    two_users: TwoUsers, api_settings: Settings
+) -> None:
+    subscription = followed(two_users.first, CHANNEL_ID)
+    never_left = "SELECT last_followed_at IS NULL FROM channels"
+    assert table_rows(api_settings, never_left) == [(True,)]
+
+    two_users.first.delete(f"/subscriptions/{subscription['id']}")
+
+    left_just_now = "SELECT now() - last_followed_at < interval '1 minute' FROM channels"
+    assert table_rows(api_settings, left_just_now) == [(True,)]
+
+
 def test_wi015_c6_following_through_the_api_queues_each_users_own_initial_sync(
     two_users: TwoUsers, api_settings: Settings
 ) -> None:

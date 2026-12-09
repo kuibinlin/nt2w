@@ -41,6 +41,12 @@ class Channel(Base):
     name: Mapped[str | None]
     """As YouTube gives it. Unknown for a channel added by its ID until discovery reads it."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_followed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """When a subscription to it was last removed; None until one is.
+
+    For a channel nobody follows, the moment its last follower left: what an
+    administrator weighs before purging it (ADR-0019).
+    """
 
 
 class Subscription(Base):

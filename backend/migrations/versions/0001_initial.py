@@ -85,7 +85,7 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "action IN ('account_created', 'account_approved', 'account_rejected', "
             "'account_suspended', 'account_reactivated', 'role_changed', "
-            "'password_reset', 'password_changed')",
+            "'password_reset', 'password_changed', 'channel_purged')",
             name="audit_action",
         ),
     )
@@ -99,6 +99,8 @@ def upgrade() -> None:
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
+        # WI-029
+        sa.Column("last_followed_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
             "youtube_channel_id ~ '^UC[0-9A-Za-z_-]{22}$'", name="youtube_channel_id_format"
         ),

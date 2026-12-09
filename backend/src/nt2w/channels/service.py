@@ -15,7 +15,7 @@ its WHERE clause.
 import uuid
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import ColumnElement, delete, func, select, tuple_
+from sqlalchemy import ColumnElement, delete, func, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import QueryableAttribute, joinedload
@@ -153,17 +153,23 @@ async def remove_subscription(
 ) -> None:
     """Stop following a channel. The channel itself stays: others may follow it.
 
+    The channel records when it was last followed, which an administrator
+    weighs once nobody follows it (ADR-0019).
+
     Raises:
         SubscriptionNotFound: the user has no subscription with that ID.
     """
     async with session.begin():
-        removed = await session.scalar(
+        channel_id = await session.scalar(
             delete(Subscription)
             .where(Subscription.id == subscription_id, Subscription.user_id == user_id)
-            .returning(Subscription.id)
+            .returning(Subscription.channel_id)
         )
-    if removed is None:
-        raise SubscriptionNotFound
+        if channel_id is None:
+            raise SubscriptionNotFound
+        await session.execute(
+            update(Channel).where(Channel.id == channel_id).values(last_followed_at=func.now())
+        )
 
 
 async def _save_channel(session: AsyncSession, found: FoundChannel) -> uuid.UUID:
