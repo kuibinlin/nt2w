@@ -131,6 +131,10 @@ class Settings(BaseSettings):
     manual_syncs_per_hour: int = Field(default=10, ge=1, le=1000)
     """Checks one user may ask for by hand in an hour."""
 
+    # Quotas and per-client request limits (ADR-0020, WI-029).
+    channels_per_user: int = Field(default=200, ge=1, le=10_000)
+    """The most channels one user may follow, paused ones included; four times the most the specification expects (§17.9)."""
+
     # Notification destinations (FR-15, spec §17.7, WI-016).
     notification_key: SecretStr | None = None
     """Encrypts destinations' tokens and webhook URLs in the database. Without it none can be saved or used.

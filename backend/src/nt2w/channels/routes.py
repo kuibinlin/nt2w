@@ -83,6 +83,7 @@ async def follow_channel(
             user.id,
             body.channel,
             user_timezone(user, settings.default_timezone),
+            channel_limit=settings.channels_per_user,
         )
     except InvalidChannelLink as refusal:
         raise ProblemError(
@@ -104,6 +105,14 @@ async def follow_channel(
     except service.AlreadySubscribed:
         raise ProblemError(
             HTTPStatus.CONFLICT, ProblemCode.ALREADY_SUBSCRIBED, "You already follow this channel."
+        ) from None
+    except service.ChannelLimitReached as refusal:
+        # Nothing to wait for, unlike a rate limit: 409, not 429.
+        raise ProblemError(
+            HTTPStatus.CONFLICT,
+            ProblemCode.CHANNEL_LIMIT_REACHED,
+            f"You follow {refusal.channel_limit} channels, the most one person may follow "
+            "here. Remove one you no longer need to follow another.",
         ) from None
     return SubscriptionResponse.of(subscription)
 

@@ -25,6 +25,7 @@ from nt2w.notifications import routes as notifications_routes
 from nt2w.notifications.credentials import CredentialCipher
 from nt2w.notifications.sending import platform_client
 from nt2w.preferences import routes as preferences_routes
+from nt2w.retention import routes as retention_routes
 from nt2w.scheduling import routes as scheduling_routes
 from nt2w.search import routes as search_routes
 
@@ -87,6 +88,7 @@ def create_app(
     app.include_router(health_routes.router)
     app.include_router(accounts_routes.router)
     app.include_router(admin_routes.router)
+    app.include_router(retention_routes.router)
     app.include_router(channels_routes.router)
     app.include_router(library_routes.router)
     app.include_router(notifications_routes.router)

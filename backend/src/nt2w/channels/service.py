@@ -36,6 +36,14 @@ class SubscriptionNotFound(Exception):
     """No subscription of this user has that ID: it does not exist, or it is someone else's."""
 
 
+class ChannelLimitReached(Exception):
+    """The user already follows as many channels as one user may (ADR-0020)."""
+
+    def __init__(self, channel_limit: int) -> None:
+        super().__init__(f"a user may follow at most {channel_limit} channels")
+        self.channel_limit = channel_limit
+
+
 def video_is_visible_to(
     user_id: uuid.UUID, video_channel_id: QueryableAttribute[uuid.UUID]
 ) -> ColumnElement[bool]:
@@ -73,14 +81,19 @@ async def follow_channel(
     user_id: uuid.UUID,
     link: str,
     user_timezone: ZoneInfo,
+    *,
+    channel_limit: int,
 ) -> Subscription:
     """Subscribe the user to the channel that the pasted text names, and queue its initial sync.
+
+    A user may follow at most `channel_limit` channels, paused ones included.
 
     Raises:
         InvalidChannelLink: the text is not a channel ID, a handle or a channel link.
         ChannelNotFound: YouTube has no channel at the page the text names.
         YouTubeUnavailable: YouTube could not be asked.
         AlreadySubscribed: the user follows this channel already.
+        ChannelLimitReached: the user follows `channel_limit` channels already.
     """
     reference = parse_channel_link(link)
     if isinstance(reference, ChannelPage):
@@ -89,6 +102,11 @@ async def follow_channel(
         found = FoundChannel(youtube_channel_id=reference, name=None)
 
     async with session.begin():
+        # One follow of this user's at a time, so that two at once cannot both
+        # take the last place. A sign-in's KEY SHARE lock does not wait for it.
+        await session.execute(
+            select(User.id).where(User.id == user_id).with_for_update(key_share=True)
+        )
         channel_id = await _save_channel(session, found)
         subscription_id = await session.scalar(
             insert(Subscription)
@@ -98,6 +116,11 @@ async def follow_channel(
         )
         if subscription_id is None:
             raise AlreadySubscribed
+        # Counted after the insert, so that following a channel twice is
+        # answered as such even at the limit; a refusal undoes the insert.
+        followed = await session.scalar(select(func.count()).where(Subscription.user_id == user_id))
+        if followed is not None and followed > channel_limit:
+            raise ChannelLimitReached(channel_limit)
         subscription = await _subscription(session, user_id, subscription_id)
         await start_initial_sync(session, subscription, user_timezone)
     return subscription

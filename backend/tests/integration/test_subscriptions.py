@@ -236,10 +236,20 @@ def test_c4_two_users_adding_a_new_channel_at_the_same_moment_make_one_channel(
             ):
                 await asyncio.gather(
                     service.follow_channel(
-                        one, channel_resolver, two_users.first.id, CHANNEL_ID, TIMEZONE
+                        one,
+                        channel_resolver,
+                        two_users.first.id,
+                        CHANNEL_ID,
+                        TIMEZONE,
+                        channel_limit=10,
                     ),
                     service.follow_channel(
-                        other, channel_resolver, two_users.second.id, CHANNEL_ID, TIMEZONE
+                        other,
+                        channel_resolver,
+                        two_users.second.id,
+                        CHANNEL_ID,
+                        TIMEZONE,
+                        channel_limit=10,
                     ),
                 )
         finally:
