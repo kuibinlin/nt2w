@@ -263,6 +263,32 @@ describe("the Admin jobs page", () => {
     expect(within(discovery!).queryByRole("link")).toBeNull();
   });
 
+  it("UX-086: tells an administrator with no destination turned on that alerts reach them only here, and where to add one", async () => {
+    fetchMock.mockResolvedValue(json(200, { ...QUIET, alert_destinations: 0 }));
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Queue" });
+    const alerts = section("Open alerts");
+    expect(alerts.textContent).toContain(
+      "You have no notification destination turned on, so alerts reach you only on this page.",
+    );
+    expect(
+      within(alerts)
+        .getByRole("link", { name: "Add one in Notifications" })
+        .getAttribute("href"),
+    ).toBe("/notifications");
+  });
+
+  it("UX-086: says nothing of destinations to an administrator who has one", async () => {
+    fetchMock.mockResolvedValue(json(200, QUIET));
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Queue" });
+    expect(section("Open alerts").textContent).not.toContain(
+      "no notification destination",
+    );
+  });
+
   it("UX-082: does not call an empty alert list all clear while the scheduler, which runs the checks, is not ticking", async () => {
     fetchMock.mockResolvedValue(
       json(200, { ...QUIET, scheduler: { ...BUSY.scheduler } }),

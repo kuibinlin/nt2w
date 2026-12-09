@@ -67,6 +67,7 @@ export function JobsPage() {
       <OpenAlerts
         alerts={jobs.alerts}
         checksMayHaveStopped={jobs.scheduler.is_stale}
+        reachesYou={jobs.alert_destinations > 0}
       />
       <Scheduler scheduler={jobs.scheduler} />
       <Queues queues={jobs.queues} />
@@ -94,13 +95,16 @@ export function NotPermitted() {
 /**
  * The checks that raise alerts run in the scheduler's process (ADR-0021), so
  * while the scheduler is not ticking an empty list is no sign that all is well.
+ * `reachesYou` is false when no destination of this administrator is sent alerts.
  */
 function OpenAlerts({
   alerts,
   checksMayHaveStopped,
+  reachesYou,
 }: {
   alerts: JobsOverview["alerts"];
   checksMayHaveStopped: boolean;
+  reachesYou: boolean;
 }) {
   const timeZone = useTimeZone();
   return (
@@ -155,6 +159,18 @@ function OpenAlerts({
             </li>
           ))}
         </ul>
+      )}
+      {!reachesYou && (
+        <p className="mt-3 text-sm">
+          You have no notification destination turned on, so alerts reach you
+          only on this page.{" "}
+          <Link
+            href="/notifications"
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Add one in Notifications
+          </Link>
+        </p>
       )}
     </section>
   );
