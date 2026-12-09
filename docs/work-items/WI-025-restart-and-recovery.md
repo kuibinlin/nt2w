@@ -1,6 +1,6 @@
 # WI-025: The stack is stopped and started again, and nothing is lost
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M6 (slice 1)
 - **Requirements:** FR-07 ("recover interrupted jobs after restart"), FR-08; spec §12 (reliability)
 - **Spec sections:** §5, §12, §13 (AC-21), §17.3, §17.8
@@ -76,16 +76,62 @@ Failure cases tested: the interruption itself (C2, C3), the database going away 
 
 2026-12-09: drafted.
 
+2026-12-09: built on the branch this session was given (not `wi-025-restart-and-recovery` from `first-version`, as step 1 says). Steps 2 to 4 done; the test exposed no fault, so step 5 had nothing to fix. The roadmap row is left to the owner. Choices made along the way:
+- **Seed.** A small seed of its own, `scripts/stack-test-seed.sql`, not `frontend/e2e/library-seed.sql`: that one names the `browser-test` account and carries content for page tests. Reusing it would have meant naming the stack-test account `browser-test`.
+- **No YouTube.** The full stack runs here, scheduler and worker included. A seeded subscription would get the operator's default schedule on the scheduler's next tick, and a check at 08:00, 12:00 or 20:00 would send discovery to YouTube for a made-up channel. So the account saves a paused schedule through `PUT /api/schedule` before the seed is loaded. The schedule is also read back as a setting.
+- **Same cookie.** curl writes the cookie jar only at sign-in. Every later call sends that cookie and never saves a new one, so "still signed in" means the same session token.
+- **Read back exactly.** The account, preferences, schedule, subscription, video with summary, and transcript timings are compared with one fixed expected text, before and after each restart. That proves the seed is right as well as kept. The waiting `process_video` job is read from the database. The API says "queued" even for a video whose job is lost, since discovery would queue it again.
+- **C2.** The worker is stopped, the job queued, and the test waits until its message is in the `nt2w:jobs:noop` stream. The outbox would send a lost message again only after 900 seconds, so finishing within 60 seconds shows that Redis kept it.
+- **C3.** The dispatcher is stopped before the `running` row is written, so the reclaim can only happen after the restart. The retry delay is the default (30 to 60 seconds), not shortened, so the test waits up to 120 seconds.
+- **C4.** After `docker compose restart postgres` the test waits for `pg_isready`, then reads everything back once, without retrying. A stale pooled connection in the API would fail that read. It also waits for the scheduler to connect to PostgreSQL again: its connection shows in `pg_stat_activity`. Nothing else exercises the scheduler.
+- **C5, stronger than planned.** Redis is stopped, a job is queued, and the test waits until the dispatcher logs that it could not publish and the outbox event is still unpublished. Then Redis is started, and the job must succeed. A `restart` would have been too short to make anything fail (reliability review).
+- **No service restarted.** Each long-running service's `StartedAt` is the same before C4 and after C5, so none recovered by being restarted by Docker.
+- `make criteria` now also reads `scripts/stack-test.sh`, which names AC-21.
+- The stack test takes about 1 minute 35 seconds with cached images, about a minute more than before. It is not split into its own target.
+
 ## Done checklist
 
-- [ ] Every criterion has a passing test, recorded in `docs/traceability.md` for `AC-` criteria
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] No secret, credential or transcript text in logs, fixtures or commits
-- [ ] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done; findings handled
-- [ ] What was not verified is stated
+- [x] Every criterion has a passing test, recorded in `docs/traceability.md` for `AC-` criteria
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [x] No secret, credential or transcript text in logs, fixtures or commits (the stack-test password is random per run, sent on standard input, and never printed; the seed is invented text)
+- [x] Specification, ADRs, open decisions and code agree
+- [x] Independent review done; findings handled (change reviewer and reliability reviewer; two faults outside the test are under Follow-ups)
+- [x] What was not verified is stated
 
 ## Evidence
 
+All of these ran in this session, on 2026-12-09.
+
+- `make stack-test` passed on cb60779 (the last change to the scripts), printing every WI-001 and WI-025 line and then `stack-test passed`. Earlier runs on each step's commit (83c0df2, e6d0dab, 69cecdc, 3d7d8ae, 69316e6) also passed.
+- `make check` passed after the last change to code, scripts and traceability, with only this work item's text edited since: Ruff ("All checks passed!"), import boundaries, mypy ("no issues found in 241 source files"), 1429 backend tests passed, 221 frontend tests passed, and the API types up to date.
+- `make criteria`: AC-21 is no longer listed; AC-09 and AC-33 remain.
+- Reviews: the change reviewer said "ready after small fixes". Its findings were handled in 69316e6:
+  - the waiting job is read from the database, not the API;
+  - the scheduler must reconnect;
+  - `StartedAt` replaces the restart count;
+  - comments fixed, and the WI-001 labels prefixed.
+
+  The reliability reviewer's findings on the test were handled in 69316e6 and cb60779: read back once after `pg_isready`, a real Redis outage, and the seeded job's outbox row. Its findings in the code are under Follow-ups.
+
+**Not verified:**
+- A Redis crash that loses the last second of AOF. Every stop here is graceful, and outbox replay after a loss is covered only by `backend/tests/integration/jobs/test_queue_gate.py`.
+- A job in flight while the stack stops under Compose (out of scope; AC-31 covers SIGTERM).
+- A lease that is still live at the restart and expires afterwards.
+- The transcription worker and the summary model (out of scope).
+- CI. The test ran on this Mac with Docker Desktop, not in GitHub Actions.
+
 ## Follow-ups
+
+- **A result finished while PostgreSQL restarts is lost, and the work is done again** (reliability review; found by reading, not by the test).
+  - Where: `backend/src/nt2w/jobs/worker.py`, `_complete_retrying_passing_errors`. It tries the save `SAVE_ATTEMPTS = 3` times, 0.5 seconds apart, so it gives up after about a second.
+  - What happens: a PostgreSQL restart takes a few seconds. The save and then `_fail` both fail, and the job stays `running`. After its lease expires it is reclaimed, and the download and transcription, or the summary, run again.
+  - Proposed fix: keep retrying with backoff while the lease has time left. The heartbeat stopped at most `NT2W_JOB_HEARTBEAT_SECONDS` before, and fencing rejects a save that comes too late.
+  - Test: an integration test that refuses connections for about 5 seconds during the save.
+  - Not fixed here because it changes lease and save behaviour, a risky area in which CLAUDE.md asks for the owner to see the approach first. It needs its own fix item.
+- **A claim that fails while PostgreSQL is away leaves its job waiting 15 minutes** (reliability review).
+  - Where: `worker.py`, `run_job`. When `claim_job` raises, Taskiq still acknowledges the message.
+  - What happens: the job waits for `rearm_unanswered_events`, which re-arms it after `NT2W_JOB_REDELIVERY_SECONDS` (900). A backlog read during a short database restart stalls the same way. Nothing is lost.
+  - Proposed fix: retry a transient `OperationalError` around the claim for a few seconds before giving up. It fits with the fix above.
+- `worker.py` says "Docker kills the process 10 seconds after SIGTERM". `compose.yaml` gives the job services `stop_grace_period: 30s`. The comment needs correcting; nothing is wrong in behaviour, since the 5-second wait is under both.
+- Roadmap: the M6 slice 1 row is for the owner to update at merge.
