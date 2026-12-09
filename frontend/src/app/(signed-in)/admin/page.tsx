@@ -6,8 +6,10 @@ import { redirect } from "next/navigation";
 import { fetchCurrentUser } from "@/features/accounts/current-user";
 import { signInPathFor } from "@/features/accounts/sign-in-path";
 import { AccountList } from "@/features/admin/account-list";
+import { AdminSections } from "@/features/admin/admin-sections";
 import { fetchAccounts } from "@/features/admin/accounts";
 import { CreateAccountForm } from "@/features/admin/create-account-form";
+import { UnreferencedChannels } from "@/features/admin/unreferenced-channels";
 import { WaitingAccounts } from "@/features/admin/waiting-accounts";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
@@ -16,7 +18,8 @@ export const metadata: Metadata = { title: "Admin" };
 
 /**
  * Accounts: those waiting for approval first, then everyone else, then a form
- * to create one (design brief T8). The API decides who may see it.
+ * to create one (design brief T8); last, the channels no one follows, to purge
+ * (WI-029). The API decides who may see it.
  */
 export default async function AdminPage() {
   const [accounts, user] = await Promise.all([
@@ -53,7 +56,8 @@ export default async function AdminPage() {
   return (
     <>
       <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
+      <AdminSections current="/admin" />
+      <p className="mt-4 text-sm text-muted-foreground">
         Approve requests, create accounts and decide who may sign in. Every
         change is recorded with your name.
       </p>
@@ -83,6 +87,10 @@ export default async function AdminPage() {
           It can sign in at once, with a temporary password you pass on.
         </p>
         <CreateAccountForm />
+      </section>
+
+      <section aria-labelledby="unreferenced-heading" className="mt-10">
+        <UnreferencedChannels />
       </section>
     </>
   );

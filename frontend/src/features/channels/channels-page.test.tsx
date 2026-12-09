@@ -283,6 +283,25 @@ describe("following a channel", () => {
     expect(field.getAttribute("aria-describedby")).toContain("channel-error");
   });
 
+  it("WI-029 C12: says so when following one more channel would pass the limit", async () => {
+    serve([]);
+    renderPage();
+    await screen.findByText("No channels yet");
+    const detail =
+      "You follow 200 channels, the most one person may follow here. Remove one you no longer need to follow another.";
+    fetchMock.mockResolvedValueOnce(
+      json(409, { code: "channel_limit_reached", detail }),
+    );
+
+    follow("@onemore");
+
+    expect((await screen.findByRole("alert")).textContent).toBe(detail);
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Channel link, handle or ID")
+        .value,
+    ).toBe("@onemore");
+  });
+
   it("says when NT2W cannot be reached", async () => {
     serve([]);
     renderPage();

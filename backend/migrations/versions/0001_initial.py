@@ -85,7 +85,7 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "action IN ('account_created', 'account_approved', 'account_rejected', "
             "'account_suspended', 'account_reactivated', 'role_changed', "
-            "'password_reset', 'password_changed')",
+            "'password_reset', 'password_changed', 'channel_purged')",
             name="audit_action",
         ),
     )
@@ -99,6 +99,8 @@ def upgrade() -> None:
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
+        # WI-029
+        sa.Column("last_followed_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
             "youtube_channel_id ~ '^UC[0-9A-Za-z_-]{22}$'", name="youtube_channel_id_format"
         ),
@@ -140,6 +142,7 @@ def upgrade() -> None:
         sa.Column("finished_at", sa.DateTime(timezone=True)),
         sa.Column("postponed_since", sa.DateTime(timezone=True)),
         sa.Column("last_error", sa.Text()),
+        sa.Column("last_error_class", sa.Text()),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
@@ -162,6 +165,14 @@ def upgrade() -> None:
         unique=True,
         postgresql_where=sa.text("status IN ('queued', 'running', 'retry_wait')"),
     )
+    # The Admin jobs page and the metrics (WI-026).
+    op.create_index(
+        "ix_processing_jobs_active_stage_available_at",
+        "processing_jobs",
+        ["stage", "available_at"],
+        postgresql_where=sa.text("status IN ('queued', 'running', 'retry_wait')"),
+    )
+    op.create_index("ix_processing_jobs_finished_at", "processing_jobs", ["finished_at"])
     op.create_index(
         "ix_processing_jobs_running_lease_expires_at",
         "processing_jobs",
@@ -479,6 +490,56 @@ def upgrade() -> None:
         ["destination_id", "updated_at"],
     )
 
+    # operations (WI-026): the scheduler's heartbeat, and alerts (ADR-0021)
+    op.create_table(
+        "heartbeats",
+        sa.Column("service", sa.Text(), primary_key=True),
+        sa.Column("beat_at", sa.DateTime(timezone=True), nullable=False),
+    )
+    op.create_table(
+        "alerts",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("condition", sa.Text(), nullable=False),
+        sa.Column("subject", sa.Text(), nullable=False),
+        sa.Column("message", sa.Text(), nullable=False),
+        sa.Column(
+            "raised_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "last_seen_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
+        sa.Column("notified_at", sa.DateTime(timezone=True)),
+        sa.Column("resolved_at", sa.DateTime(timezone=True)),
+    )
+    op.create_index(
+        "uq_alerts_open_condition_subject",
+        "alerts",
+        ["condition", "subject"],
+        unique=True,
+        postgresql_where=sa.text("resolved_at IS NULL"),
+    )
+
+    # backups (WI-027): written by the backup service with psql, hence the ID's default
+    op.create_table(
+        "backup_runs",
+        sa.Column("id", sa.Uuid(), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column("started_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("finished_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("succeeded", sa.Boolean(), nullable=False),
+        sa.Column("file_name", sa.String(), nullable=True),
+        sa.Column("size_bytes", sa.BigInteger(), nullable=True),
+        sa.Column("failure", sa.String(), nullable=True),
+        sa.CheckConstraint(
+            "CASE WHEN succeeded"
+            " THEN file_name IS NOT NULL AND size_bytes IS NOT NULL AND failure IS NULL"
+            " ELSE failure IS NOT NULL END",
+            name="outcome",
+        ),
+    )
+
     # search (WI-020) compares lower(normalize(text, NFC)) and maps offsets in
     # it back to the text as shown, so lower() must map one character to one
     # and know more than ASCII, as a libc UTF-8 locale's does. A C-locale or
@@ -515,6 +576,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_table("backup_runs")
+    op.drop_table("alerts")
+    op.drop_table("heartbeats")
     op.drop_table("notification_deliveries")
     op.drop_table("notification_destinations")
     op.drop_table("schedules")

@@ -1,0 +1,340 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { ShieldXIcon, TriangleAlertIcon } from "lucide-react";
+import Link from "next/link";
+import { cn } from "cn";
+
+import {
+  fetchJobsOverview,
+  jobsOverviewKey,
+  REFRESH_EVERY_MS,
+  STAGE_NAMES,
+  type JobsOverview,
+} from "@/features/admin/jobs-api";
+import { ApiError } from "@/shared/api/request";
+import { formatDuration, formatMoment } from "@/shared/lib/formatting";
+import { useTimeZone } from "@/shared/lib/time-zone";
+import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
+import { EmptyState } from "@/shared/ui/empty-state";
+import { ErrorState } from "@/shared/ui/error-state";
+import { LoadingState } from "@/shared/ui/loading-state";
+
+/**
+ * The Admin jobs page (spec §17.8): open alerts first, since they are what an
+ * administrator must act on, then the scheduler, the queue, the last day's
+ * outcomes and the latest failures. Asked again every 30 seconds while open.
+ * What a failure shows is its error class, never its message: the API sends
+ * nothing else.
+ */
+export function JobsPage() {
+  const overview = useQuery({
+    queryKey: jobsOverviewKey,
+    queryFn: fetchJobsOverview,
+    refetchInterval: REFRESH_EVERY_MS,
+  });
+
+  if (overview.isPending) {
+    return <LoadingState label="Loading jobs…" />;
+  }
+  if (overview.isError && overview.data === undefined) {
+    if (overview.error instanceof ApiError && overview.error.status === 403) {
+      return <NotPermitted />;
+    }
+    return (
+      <ErrorState
+        title="The jobs could not be loaded"
+        description="Nothing has changed. Try again; if it keeps failing, NT2W may be restarting."
+        action={
+          <Button variant="outline" onClick={() => void overview.refetch()}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  }
+
+  const jobs = overview.data;
+  return (
+    <div className="space-y-10">
+      {overview.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          The latest refresh did not work; this is what was loaded before. It is
+          tried again every 30 seconds.
+        </p>
+      )}
+      <OpenAlerts alerts={jobs.alerts} />
+      <Scheduler scheduler={jobs.scheduler} />
+      <Queues queues={jobs.queues} />
+      <Outcomes outcomes={jobs.outcomes} windowHours={jobs.window_hours} />
+      <FailedJobs failedJobs={jobs.failed_jobs} />
+    </div>
+  );
+}
+
+export function NotPermitted() {
+  return (
+    <EmptyState
+      icon={<ShieldXIcon />}
+      title="Only administrators can open this page"
+      description="Administrators see the queue, failed jobs and alerts here. If something seems stuck, tell one of them."
+      action={
+        <Button asChild size="lg">
+          <Link href="/">Go to the feed</Link>
+        </Button>
+      }
+    />
+  );
+}
+
+function OpenAlerts({ alerts }: { alerts: JobsOverview["alerts"] }) {
+  const timeZone = useTimeZone();
+  return (
+    <section aria-labelledby="alerts-heading">
+      <h2 id="alerts-heading" className="text-lg font-semibold">
+        Open alerts
+        {alerts.length > 0 && (
+          <span className="text-muted-foreground"> ({alerts.length})</span>
+        )}
+      </h2>
+      {alerts.length === 0 ? (
+        <p className="mt-2 text-sm text-muted-foreground">
+          None. NT2W regularly checks disk space, the scheduler, waiting jobs,
+          repeated failures and backups, and sends each new alert to the
+          destinations of every administrator.
+        </p>
+      ) : (
+        <ul className="mt-3 space-y-3">
+          {alerts.map((alert) => (
+            <li
+              key={`${alert.condition}:${alert.subject}`}
+              className="flex gap-3 rounded-md border border-destructive p-4"
+            >
+              <TriangleAlertIcon
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-destructive"
+              />
+              <div className="min-w-0 space-y-1">
+                <p className="font-medium [overflow-wrap:anywhere]">
+                  {alert.message}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Raised {formatMoment(alert.raised_at, timeZone)}.{" "}
+                  {alert.notified_at
+                    ? `Last tried on administrators’ destinations ${formatMoment(alert.notified_at, timeZone)}.`
+                    : "Not tried on administrators’ destinations yet."}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Scheduler({ scheduler }: { scheduler: JobsOverview["scheduler"] }) {
+  const timeZone = useTimeZone();
+  return (
+    <section aria-labelledby="scheduler-heading">
+      <h2 id="scheduler-heading" className="text-lg font-semibold">
+        Scheduler
+      </h2>
+      <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+        {scheduler.is_stale ? (
+          <Badge variant="destructive">Not ticking</Badge>
+        ) : (
+          <Badge variant="secondary">Ticking</Badge>
+        )}
+        {scheduler.last_beat_at === null || scheduler.age_seconds === null ? (
+          <span>It has not finished a tick yet.</span>
+        ) : (
+          <span>
+            Last tick {formatDuration(scheduler.age_seconds).toLowerCase()} ago,{" "}
+            {formatMoment(scheduler.last_beat_at, timeZone)}.
+          </span>
+        )}
+      </p>
+      {scheduler.is_stale && (
+        <p className="mt-1 text-sm text-muted-foreground">
+          Scheduled checks are not starting. Its log says why; an alert is
+          raised after {scheduler.stale_after_minutes} minutes.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Queues({ queues }: { queues: JobsOverview["queues"] }) {
+  return (
+    <section aria-labelledby="queue-heading">
+      <h2 id="queue-heading" className="text-lg font-semibold">
+        Queue
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Jobs waiting to start or to retry, and how long the oldest that may
+        start now has waited.
+      </p>
+      <table className="mt-3 w-full text-sm">
+        <caption className="sr-only">
+          Jobs waiting and running, by stage
+        </caption>
+        <thead>
+          <tr className="border-b text-left text-muted-foreground">
+            <th scope="col" className="py-2 pr-3 font-medium">
+              Stage
+            </th>
+            <th scope="col" className="py-2 pr-3 text-right font-medium">
+              Waiting
+            </th>
+            <th scope="col" className="py-2 pr-3 text-right font-medium">
+              Running
+            </th>
+            <th scope="col" className="py-2 text-right font-medium">
+              Oldest due
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {queues.map((queue) => (
+            <tr key={queue.stage} className="border-b align-top">
+              <th scope="row" className="py-2 pr-3 text-left font-medium">
+                {STAGE_NAMES[queue.stage]}
+              </th>
+              <td className="py-2 pr-3 text-right tabular-nums">
+                {queue.waiting}
+                {queue.waiting_to_retry > 0 && (
+                  <span className="block text-muted-foreground">
+                    {queue.waiting_to_retry} to retry
+                  </span>
+                )}
+              </td>
+              <td className="py-2 pr-3 text-right tabular-nums">
+                {queue.running}
+              </td>
+              <td className="py-2 text-right tabular-nums">
+                {queue.oldest_due_seconds === null
+                  ? "None due"
+                  : formatDuration(queue.oldest_due_seconds)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function Outcomes({
+  outcomes,
+  windowHours,
+}: {
+  outcomes: JobsOverview["outcomes"];
+  windowHours: number;
+}) {
+  return (
+    <section aria-labelledby="outcomes-heading">
+      <h2 id="outcomes-heading" className="text-lg font-semibold">
+        Last {windowHours} hours
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Jobs that finished, and how many of them needed more than one attempt.
+      </p>
+      <table className="mt-3 w-full text-sm">
+        <caption className="sr-only">
+          Jobs finished in the last {windowHours} hours, by stage
+        </caption>
+        <thead>
+          <tr className="border-b text-left text-muted-foreground">
+            <th scope="col" className="py-2 pr-3 font-medium">
+              Stage
+            </th>
+            <th scope="col" className="py-2 pr-3 text-right font-medium">
+              Succeeded
+            </th>
+            <th scope="col" className="py-2 pr-3 text-right font-medium">
+              Failed
+            </th>
+            <th scope="col" className="py-2 text-right font-medium">
+              Retried
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {outcomes.map((outcome) => (
+            <tr key={outcome.stage} className="border-b">
+              <th scope="row" className="py-2 pr-3 text-left font-medium">
+                {STAGE_NAMES[outcome.stage]}
+              </th>
+              <td className="py-2 pr-3 text-right tabular-nums">
+                {outcome.succeeded}
+              </td>
+              <td
+                className={cn(
+                  "py-2 pr-3 text-right tabular-nums",
+                  outcome.failed > 0 && "font-semibold text-destructive",
+                )}
+              >
+                {outcome.failed}
+              </td>
+              <td className="py-2 text-right tabular-nums">
+                {outcome.retried}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function FailedJobs({
+  failedJobs,
+}: {
+  failedJobs: JobsOverview["failed_jobs"];
+}) {
+  const timeZone = useTimeZone();
+  return (
+    <section aria-labelledby="failed-heading">
+      <h2 id="failed-heading" className="text-lg font-semibold">
+        Latest failed jobs
+      </h2>
+      {failedJobs.length === 0 ? (
+        <p className="mt-2 text-sm text-muted-foreground">
+          No job has failed for good. A job that does is listed here with the
+          kind of error; its full message is in the logs, by its job ID.
+        </p>
+      ) : (
+        <>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Each failed for good after its retries. The full message is in the
+            logs, by its job ID.
+          </p>
+          <ul className="mt-3 divide-y border-y">
+            {failedJobs.map((job) => (
+              <li key={job.id} className="space-y-1 py-3 text-sm">
+                <p className="font-medium">
+                  {STAGE_NAMES[job.stage]}:{" "}
+                  <code className="font-mono [overflow-wrap:anywhere]">
+                    {job.error_class ?? "Unknown error"}
+                  </code>
+                </p>
+                <p className="text-muted-foreground">
+                  {formatMoment(job.finished_at, timeZone)}, after{" "}
+                  {job.attempts === 1
+                    ? "1 attempt"
+                    : `${job.attempts} attempts`}
+                  .
+                </p>
+                <p className="font-mono text-xs [overflow-wrap:anywhere] text-muted-foreground">
+                  Job {job.id}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
