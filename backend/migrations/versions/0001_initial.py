@@ -140,6 +140,7 @@ def upgrade() -> None:
         sa.Column("finished_at", sa.DateTime(timezone=True)),
         sa.Column("postponed_since", sa.DateTime(timezone=True)),
         sa.Column("last_error", sa.Text()),
+        sa.Column("last_error_class", sa.Text()),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
@@ -162,6 +163,14 @@ def upgrade() -> None:
         unique=True,
         postgresql_where=sa.text("status IN ('queued', 'running', 'retry_wait')"),
     )
+    # The Admin jobs page and the metrics (WI-026).
+    op.create_index(
+        "ix_processing_jobs_active_stage_available_at",
+        "processing_jobs",
+        ["stage", "available_at"],
+        postgresql_where=sa.text("status IN ('queued', 'running', 'retry_wait')"),
+    )
+    op.create_index("ix_processing_jobs_finished_at", "processing_jobs", ["finished_at"])
     op.create_index(
         "ix_processing_jobs_running_lease_expires_at",
         "processing_jobs",
@@ -476,6 +485,38 @@ def upgrade() -> None:
         ["destination_id", "updated_at"],
     )
 
+    # operations (WI-026): the scheduler's heartbeat, and alerts (ADR-0021)
+    op.create_table(
+        "heartbeats",
+        sa.Column("service", sa.Text(), primary_key=True),
+        sa.Column("beat_at", sa.DateTime(timezone=True), nullable=False),
+    )
+    op.create_table(
+        "alerts",
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("condition", sa.Text(), nullable=False),
+        sa.Column("subject", sa.Text(), nullable=False),
+        sa.Column("message", sa.Text(), nullable=False),
+        sa.Column(
+            "raised_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "last_seen_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
+        sa.Column("notified_at", sa.DateTime(timezone=True)),
+        sa.Column("resolved_at", sa.DateTime(timezone=True)),
+    )
+    op.create_index(
+        "uq_alerts_open_condition_subject",
+        "alerts",
+        ["condition", "subject"],
+        unique=True,
+        postgresql_where=sa.text("resolved_at IS NULL"),
+    )
+
     # search (WI-020) compares lower(normalize(text, NFC)) and maps offsets in
     # it back to the text as shown, so lower() must map one character to one
     # and know more than ASCII, as a libc UTF-8 locale's does. A C-locale or
@@ -512,6 +553,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_table("alerts")
+    op.drop_table("heartbeats")
     op.drop_table("notification_deliveries")
     op.drop_table("notification_destinations")
     op.drop_table("schedules")

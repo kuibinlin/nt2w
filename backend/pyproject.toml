@@ -110,6 +110,9 @@ root_package = "nt2w"
 # next daily check.
 # notifications shares the library line too (WI-022): a delivery goes to each
 # user the access rule lets see a video, and carries its summary.
+# operations (WI-026) shares the preferences line: its alerts are sent to
+# administrators' destinations through notifications, and its overview reads
+# jobs; the scheduler's entry point runs its health check.
 [[tool.importlinter.contracts]]
 name = "entry points import features, features import transcription, accounts and core, core imports none of them"
 type = "layers"
@@ -117,7 +120,7 @@ containers = ["nt2w"]
 layers = [
     "openapi | worker_main | scheduler_main",
     "main | all_tables | pipeline",
-    "preferences",
+    "operations | preferences",
     "library | notifications | scheduling | search",
     "asr | channels | health | summaries",
     "discovery",
