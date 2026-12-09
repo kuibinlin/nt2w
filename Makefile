@@ -113,6 +113,14 @@ stack-test: ## End to end: a clean copy of the committed tree, installed, starte
 criteria: ## List acceptance criteria that no test names
 	scripts/untested-criteria.sh
 
+.PHONY: scan sbom
+
+scan: ## Known vulnerabilities with a fix in the lockfiles and images, with Trivy (Docker); exceptions in .trivyignore.yaml
+	scripts/scan.sh scan
+
+sbom: ## A CycloneDX bill of materials for each image, into .local/sbom/ (Docker)
+	scripts/scan.sh sbom
+
 .PHONY: browser-test screenshots
 
 browser-test: ## Pages in a browser at phone and desktop widths, with the axe accessibility check (Docker)

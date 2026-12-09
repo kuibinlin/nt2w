@@ -8,7 +8,7 @@ set -eu
 cd "$(git rev-parse --show-toplevel)"
 
 criteria=$(grep -oE '^\| AC-[0-9]+ \|' NT2W_Production_Spec_v0.5.md | grep -oE 'AC-[0-9]+')
-named=$(git grep -hoE 'AC-[0-9]+' -- 'backend/tests' 'frontend/src/**/*.test.ts' 'frontend/src/**/*.test.tsx' 'frontend/e2e' 2>/dev/null | sort -u || true)
+named=$(git grep -hoE 'AC-[0-9]+' -- 'backend/tests' 'frontend/src/**/*.test.ts' 'frontend/src/**/*.test.tsx' 'frontend/e2e' 'scripts/stack-test.sh' 2>/dev/null | sort -u || true)
 
 untested=0
 for criterion in $criteria; do

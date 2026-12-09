@@ -43,7 +43,10 @@ FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7acca
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*
-RUN groupadd --system --gid 10001 nt2w \
+# The base image's pip installs nothing here (uv built the environment), and
+# the packages it vendors carry known vulnerabilities (WI-028).
+RUN python -m pip uninstall --yes --quiet pip \
+    && groupadd --system --gid 10001 nt2w \
     && useradd --system --uid 10001 --gid nt2w --no-create-home nt2w \
     && mkdir /models \
     && chown nt2w:nt2w /models
@@ -58,7 +61,9 @@ USER nt2w
 CMD ["python", "-m", "nt2w.worker_main", "transcription"]
 
 FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS app
-RUN groupadd --system --gid 10001 nt2w \
+# As in the asr stage: no pip at run time.
+RUN python -m pip uninstall --yes --quiet pip \
+    && groupadd --system --gid 10001 nt2w \
     && useradd --system --uid 10001 --gid nt2w --no-create-home nt2w
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
