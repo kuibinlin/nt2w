@@ -40,6 +40,8 @@ def test_c1_a_backup_is_a_whole_custom_format_dump_named_by_its_time(
     [name] = backup_server.backups()
     assert DUMP_NAME.match(name), name
     assert f"Backed up to {name}" in outcome.output
+    # It holds every account: readable by the backup service's user only.
+    assert backup_server.shell(f"stat -c %a /backups/{name}").strip() == "600"
     contents = backup_server.shell(f"pg_restore --list /backups/{name}")
     assert "Format: CUSTOM" in contents
     assert "TABLE public backup_runs" in contents

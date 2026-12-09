@@ -32,7 +32,7 @@ fi
 make down
 docker compose up --detach --wait postgres
 stopped_unchanged() {
-  echo "The database is as it was, and the stack is stopped: make up starts it again." >&2
+  echo "The database is as it was; the rest of the stack is stopped: make up starts it again." >&2
   exit 1
 }
 if [ -f "$backup" ]; then

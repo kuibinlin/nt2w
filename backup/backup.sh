@@ -16,6 +16,8 @@
 # pg_dump's own messages go to the service's log. A backup that cannot reach
 # the database cannot be recorded either: the alert sees the last success age.
 set -eu
+# A dump holds every account: readable by this user only, in a host folder too.
+umask 077
 
 BACKUP_FOLDER=/backups
 # After a failed backup, the schedule tries again this much later.

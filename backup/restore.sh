@@ -16,7 +16,9 @@ target=${PGDATABASE:?PGDATABASE must name the database to replace}
 staging="${target}_restoring"
 
 on_server() {
-  psql --no-psqlrc --quiet --set=ON_ERROR_STOP=1 --dbname=postgres --command="$1"
+  # Warnings only: not "does not exist, skipping" for the usual first restore.
+  PGOPTIONS="-c client_min_messages=warning" \
+    psql --no-psqlrc --quiet --set=ON_ERROR_STOP=1 --dbname=postgres --command="$1"
 }
 
 # Left over from a restore that was interrupted.
