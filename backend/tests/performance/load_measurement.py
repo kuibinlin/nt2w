@@ -337,22 +337,24 @@ def measure_queue(connection: psycopg.Connection[Any]) -> None:
     rows = connection.execute(
         """
         SELECT extract(epoch FROM o.published_at - j.created_at) * 1000,
+               extract(epoch FROM j.finished_at - o.published_at) * 1000,
                extract(epoch FROM j.finished_at - j.created_at) * 1000, j.status, j.attempts
         FROM processing_jobs j JOIN outbox_events o ON o.job_id = j.id
         WHERE j.job_key LIKE 'load-burst:%'
         """
     ).fetchall()
-    succeeded = [row for row in rows if row[2] == "succeeded"]
+    succeeded = [row for row in rows if row[3] == "succeeded"]
     print(f"## Queue: a burst of {QUEUE_BURST_JOBS} no-op jobs\n")
     print(
         f"{len(succeeded)} of {len(rows)} succeeded; "
-        f"{sum(1 for row in rows if row[3] > 1)} needed more than one attempt.\n"
+        f"{sum(1 for row in rows if row[4] > 1)} needed more than one attempt.\n"
     )
     print(
         _latency_table(
             {
-                "written to published": [float(row[0]) for row in succeeded],
-                "written to succeeded": [float(row[1]) for row in succeeded],
+                "written to published (the dispatcher)": [float(row[0]) for row in succeeded],
+                "published to succeeded (the worker)": [float(row[1]) for row in succeeded],
+                "written to succeeded": [float(row[2]) for row in succeeded],
             }
         )
     )

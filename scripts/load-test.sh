@@ -29,6 +29,10 @@ NT2W_DATABASE_URL="postgresql+psycopg://nt2w:${NT2W_POSTGRES_PASSWORD}@postgres:
 # The harness reaches the frontend over plain HTTP, at http://frontend:3000.
 export NT2W_SESSION_COOKIE_SECURE=false
 export NT2W_DATABASE_URL  # for the harness, which seeds and reads the database directly
+# The test measures what the instance can serve, so the per-account search limit
+# (60 a minute by default, WI-029) is raised to its highest: each client
+# searches without pause. Sign-in is not limited per client without a trusted proxy.
+export NT2W_SEARCH_ACCOUNT_LIMIT=10000
 
 clean_up() {
   docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true

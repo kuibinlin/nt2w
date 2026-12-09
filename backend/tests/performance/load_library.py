@@ -87,6 +87,9 @@ def seed_library(connection: psycopg.Connection[Any], password_hash: str, now: d
 
     text = _TextMaker(randomness)
     long_ago = now - timedelta(days=LIBRARY_DAYS + 1)
+    # Everything in the history happened before `now`, so that the load test
+    # can tell a job a worker claimed during the run from one seeded as done.
+    history_end = now - timedelta(hours=1)
 
     channel_ids = [new_id() for _ in range(CHANNELS)]
     youtube_channel_ids = [f"UCload{n:018d}" for n in range(CHANNELS)]
@@ -155,7 +158,7 @@ def seed_library(connection: psycopg.Connection[Any], password_hash: str, now: d
     jobs = _JobHistory(new_id)
     for day in range(LIBRARY_DAYS):
         for check in range(DISCOVERY_CHECKS_PER_DAY):
-            checked_at = now - timedelta(days=day, hours=8 * check)
+            checked_at = history_end - timedelta(days=day, hours=8 * check)
             for channel_id in channel_ids:
                 jobs.add("discovery", f"discovery:load:{channel_id}:{day}:{check}", checked_at)
 
@@ -181,7 +184,9 @@ def seed_library(connection: psycopg.Connection[Any], password_hash: str, now: d
             library.a_video_of.setdefault(youtube_channel_id, youtube_video_id)
             is_english = number % 2 == 0
             language = "en" if is_english else "zh"
-            published_at = now - timedelta(minutes=randomness.randrange(LIBRARY_DAYS * 24 * 60))
+            published_at = history_end - timedelta(
+                minutes=randomness.randrange(LIBRARY_DAYS * 24 * 60)
+            )
             share = randomness.random()
             is_waiting = share < WAITING_SHARE
             is_summarised = share >= WAITING_SHARE + TRANSCRIPT_ONLY_SHARE
