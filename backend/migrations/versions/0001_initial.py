@@ -476,6 +476,24 @@ def upgrade() -> None:
         ["destination_id", "updated_at"],
     )
 
+    # backups (WI-027): written by the backup service with psql, hence the ID's default
+    op.create_table(
+        "backup_runs",
+        sa.Column("id", sa.Uuid(), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column("started_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("finished_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("succeeded", sa.Boolean(), nullable=False),
+        sa.Column("file_name", sa.String(), nullable=True),
+        sa.Column("size_bytes", sa.BigInteger(), nullable=True),
+        sa.Column("failure", sa.String(), nullable=True),
+        sa.CheckConstraint(
+            "CASE WHEN succeeded"
+            " THEN file_name IS NOT NULL AND size_bytes IS NOT NULL AND failure IS NULL"
+            " ELSE failure IS NOT NULL END",
+            name="outcome",
+        ),
+    )
+
     # search (WI-020) compares lower(normalize(text, NFC)) and maps offsets in
     # it back to the text as shown, so lower() must map one character to one
     # and know more than ASCII, as a libc UTF-8 locale's does. A C-locale or
@@ -512,6 +530,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_table("backup_runs")
     op.drop_table("notification_deliveries")
     op.drop_table("notification_destinations")
     op.drop_table("schedules")
