@@ -94,7 +94,7 @@ Exit gate: AC-19, AC-20, AC-22, AC-24, AC-32; the webhook SSRF gate check.
 | # | Slice | Delivers | Blocked by | Status |
 |---|---|---|---|---|
 | 1 | Restart and recovery | Everything persists across restarts; interrupted jobs resume (AC-21) | | In review (WI-025) |
-| 2 | Operations | The **Admin jobs page** (jobs and failures), metrics endpoint, alerts, log rotation (spec §17.8); alerts in the app, sent to administrators (ADR-0021) | | In progress (WI-026) |
+| 2 | Operations | The **Admin jobs page** (jobs and failures), metrics endpoint, alerts, log rotation (spec §17.8); alerts in the app, sent to administrators (ADR-0021) | | In review (WI-026) |
 | 3 | Backup and restore | Automated dumps, key backup, a rehearsed restore, migration rollback notes | | In review (WI-027) |
 | 4 | Security pass | Full IDOR, CSRF, SSRF and role tests; dependency and image scans; SBOM | | In review (WI-028) |
 | 4a | Experience pass | Every key task in `docs/ux/design-brief.md` walked at phone and desktop widths; keyboard and screen-reader pass on search and forms; open severity 3 and 4 findings cleared; three to five people watched using it | | Not started |
