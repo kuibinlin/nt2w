@@ -1,4 +1,4 @@
-"""WI-029 C4: work running for a channel when it is purged saves nothing and brings no row back.
+"""WI-029 C4, C5: work running for a channel when it is purged saves nothing and brings no row back.
 
 Written before the purge. Each job runs through the worker's own `run_job`,
 with its real stage code and a fake at YouTube's or the model's edge that
@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from functools import partial
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from nt2w.accounts.tables import User, UserRole
 from nt2w.channels import service as channels
@@ -23,11 +23,14 @@ from nt2w.core.settings import JobSettings
 from nt2w.discovery.sources import Upload, UploadList
 from nt2w.discovery.windows import Publication
 from nt2w.jobs.service import enqueue_job
-from nt2w.jobs.tables import JobStage
+from nt2w.jobs.tables import JobStage, ProcessingJob
 from nt2w.jobs.worker import run_job
 from nt2w.pipeline.summary_stage import summary_work
+from nt2w.pipeline.transcription_stage import transcription_work
 from nt2w.retention import service as retention
+from nt2w.videos.transcripts import store_transcript
 from tests.integration.pipeline.fakes import ScriptedChatModel
+from tests.integration.pipeline.test_transcription_stage import ONE_SEGMENT, must_not_download
 from tests.integration.retention.support import (
     UNFOLLOWED_CHANNEL,
     Sessions,
@@ -35,7 +38,9 @@ from tests.integration.retention.support import (
     count,
     rows_of,
     seed_channel,
+    wait_for_lock_waits,
 )
+from tests.unit.asr.fakes import FakeSpeechModels, models_once
 
 SINGAPORE = ZoneInfo("Asia/Singapore")
 WAIT_SECONDS = 20
@@ -130,6 +135,41 @@ async def test_c4_a_discovery_whose_answer_comes_after_the_purge_saves_no_video_
         assert await session.scalar(select(Channel.id)) is None
     assert await count(sessions, "SELECT count(*) FROM videos") == 0
     assert await count(sessions, "SELECT count(*) FROM processing_jobs") == 0
+
+
+async def test_c5_jobs_a_worker_makes_while_the_purge_waits_for_it_are_purged_too(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    administrator = await add_account(sessions, "admin", UserRole.ADMIN)
+    channel = await seed_channel(sessions, UNFOLLOWED_CHANNEL, administrator.id)
+    queued = channel.video_ids[1]
+    async with sessions.begin() as session:
+        # Its transcript is complete, so its processing job's save only queues a summary job.
+        await store_transcript(session, queued, ONE_SEGMENT)
+        job_id = await session.scalar(
+            select(ProcessingJob.id).where(
+                ProcessingJob.video_id == queued, ProcessingJob.stage == JobStage.PROCESS_VIDEO
+            )
+        )
+    assert job_id is not None
+    models, _ = models_once(FakeSpeechModels([]))
+    work = transcription_work(sessions, job_settings, models, must_not_download)
+
+    async with sessions() as blocker, blocker.begin():
+        # The worker saves the new summary job while holding its own job, and
+        # stops at the new job's outbox event, uncommitted.
+        await blocker.execute(text("LOCK TABLE outbox_events IN ACCESS EXCLUSIVE MODE"))
+        working = asyncio.create_task(run_job(sessions, job_settings, job_id, work))
+        await wait_for_lock_waits(sessions, 1)
+        # The purge waits for the worker's job.
+        purging = asyncio.create_task(purge(sessions, administrator, channel.id))
+        await wait_for_lock_waits(sessions, 2)
+    await asyncio.wait_for(purging, WAIT_SECONDS)
+    await asyncio.wait_for(working, WAIT_SECONDS)
+
+    assert all(rows == 0 for rows in (await rows_of(sessions, channel)).values())
+    assert await count(sessions, "SELECT count(*) FROM processing_jobs") == 0
+    assert await count(sessions, "SELECT count(*) FROM outbox_events") == 0
 
 
 async def test_c4_a_message_for_a_purged_job_is_dropped(

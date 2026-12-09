@@ -11,7 +11,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from nt2w.channels import service
 from nt2w.core.database import create_database_engine
@@ -19,6 +20,7 @@ from nt2w.core.settings import Settings
 from nt2w.main import create_app
 from tests.integration.accounts_support import run_sql
 from tests.integration.conftest import FakeChannelResolver, SignedInUser, TwoUsers
+from tests.integration.retention.support import wait_for_lock_waits
 
 QUOTA = 2
 FIRST, SECOND, THIRD = (f"UC{number:022d}" for number in (1, 2, 3))
@@ -92,25 +94,29 @@ def test_c7_two_follows_at_once_for_the_last_place_make_one(
 
     async def follow_two_at_once() -> list[object]:
         engine = create_database_engine(api_settings)
-        try:
-            async with (
-                AsyncSession(engine, expire_on_commit=False) as one,
-                AsyncSession(engine, expire_on_commit=False) as other,
-            ):
-                return await asyncio.gather(
-                    *(
-                        service.follow_channel(
-                            session,
-                            channel_resolver,
-                            two_users.first.id,
-                            channel,
-                            timezone,
-                            channel_limit=1,
-                        )
-                        for session, channel in ((one, FIRST), (other, SECOND))
-                    ),
-                    return_exceptions=True,
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+
+        async def follow_one(channel: str) -> object:
+            async with sessions() as session:
+                return await service.follow_channel(
+                    session,
+                    channel_resolver,
+                    two_users.first.id,
+                    channel,
+                    timezone,
+                    channel_limit=1,
                 )
+
+        try:
+            async with sessions() as blocker, blocker.begin():
+                # The first follow has counted its place and stops at its first
+                # sync's outbox event, uncommitted, while the second one starts.
+                await blocker.execute(text("LOCK TABLE outbox_events IN ACCESS EXCLUSIVE MODE"))
+                first = asyncio.create_task(follow_one(FIRST))
+                await wait_for_lock_waits(sessions, 1)
+                second = asyncio.create_task(follow_one(SECOND))
+                await wait_for_lock_waits(sessions, 2)
+            return list(await asyncio.gather(first, second, return_exceptions=True))
         finally:
             await engine.dispose()
 

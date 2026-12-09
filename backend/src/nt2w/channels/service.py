@@ -103,7 +103,8 @@ async def follow_channel(
 
     async with session.begin():
         # One follow of this user's at a time, so that two at once cannot both
-        # take the last place. A sign-in's KEY SHARE lock does not wait for it.
+        # take the last place. FOR NO KEY UPDATE, so that rows referring to the
+        # user, such as a new session at sign-in, are not held up by it.
         await session.execute(
             select(User.id).where(User.id == user_id).with_for_update(key_share=True)
         )
@@ -118,8 +119,10 @@ async def follow_channel(
             raise AlreadySubscribed
         # Counted after the insert, so that following a channel twice is
         # answered as such even at the limit; a refusal undoes the insert.
-        followed = await session.scalar(select(func.count()).where(Subscription.user_id == user_id))
-        if followed is not None and followed > channel_limit:
+        followed = (
+            await session.execute(select(func.count()).where(Subscription.user_id == user_id))
+        ).scalar_one()
+        if followed > channel_limit:
             raise ChannelLimitReached(channel_limit)
         subscription = await _subscription(session, user_id, subscription_id)
         await start_initial_sync(session, subscription, user_timezone)

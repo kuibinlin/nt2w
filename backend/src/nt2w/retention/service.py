@@ -22,6 +22,9 @@ locks in this order:
    transaction waited for the lock. A follow that waited instead finds the row
    deleted when the purge commits, and its `INSERT … ON CONFLICT` makes a new
    channel with a first sync of its own.
+4. The channel's jobs again, which now include any a worker it waited for
+   committed. Nothing can add more: every new job of a channel comes from a
+   job or a follow of that channel, and the purge holds both.
 
 Rows of several features' tables are deleted here because only one
 transaction can delete them all safely; no feature's service could.
@@ -36,7 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 from sqlalchemy.sql.selectable import Exists
 
-from nt2w.accounts.administration import NotPermitted
+from nt2w.accounts.administration import NotPermitted, require_administrator
 from nt2w.accounts.audit import record_audit_event
 from nt2w.accounts.tables import AuditAction, User, UserRole, UserStatus
 from nt2w.channels.tables import Channel, Subscription, SyncRequest, SyncRun
@@ -66,7 +69,7 @@ async def list_unreferenced_channels(
     session: AsyncSession, administrator: User
 ) -> list[UnreferencedChannel]:
     """The channels no subscription refers to, those no one has followed for longest first."""
-    _require_administrator(administrator)
+    require_administrator(administrator)
     video_count = select(func.count()).where(Video.channel_id == Channel.id).scalar_subquery()
     async with session.begin():
         rows = await session.execute(
@@ -99,10 +102,13 @@ async def purge_channel(session: AsyncSession, administrator: User, channel_id: 
         # The order of the module's docstring: the jobs, the channel, then the check.
         videos = select(Video.id).where(Video.channel_id == channel_id)
         runs = select(SyncRun.job_id).where(SyncRun.channel_id == channel_id)
-        jobs = select(ProcessingJob.id).where(
-            or_(ProcessingJob.video_id.in_(videos), ProcessingJob.id.in_(runs))
+        lock_jobs = (
+            select(ProcessingJob.id)
+            .where(or_(ProcessingJob.video_id.in_(videos), ProcessingJob.id.in_(runs)))
+            .order_by(ProcessingJob.id)
+            .with_for_update()
         )
-        job_ids = list(await session.scalars(jobs.order_by(ProcessingJob.id).with_for_update()))
+        await session.scalars(lock_jobs)
 
         channel = await session.scalar(
             select(Channel).where(Channel.id == channel_id).with_for_update()
@@ -111,6 +117,11 @@ async def purge_channel(session: AsyncSession, administrator: User, channel_id: 
             raise ChannelNotFound
         if await session.scalar(select(_is_referenced(channel_id))):
             raise ChannelFollowed
+
+        # Again, now that nothing can add to them: a worker this purge waited
+        # for may have committed new jobs (a summary after a transcript), which
+        # the first statement, begun before the wait, could not see.
+        job_ids = list(await session.scalars(lock_jobs))
 
         # Deliveries, segments and summaries go with their videos (ON DELETE CASCADE).
         deleted_videos = await session.scalars(
@@ -149,11 +160,6 @@ async def purge_channel(session: AsyncSession, administrator: User, channel_id: 
 def _is_referenced(channel_id: uuid.UUID | InstrumentedAttribute[uuid.UUID]) -> Exists:
     """Whether any subscription, enabled or paused, refers to the channel."""
     return exists().where(Subscription.channel_id == channel_id)
-
-
-def _require_administrator(user: User) -> None:
-    if user.role != UserRole.ADMIN or user.status != UserStatus.ACTIVE:
-        raise NotPermitted
 
 
 async def _check_administrator_again(session: AsyncSession, administrator: User) -> None:
