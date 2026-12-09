@@ -4,7 +4,7 @@ How an operator goes from a clean host to a running NT2W that people reach over 
 
 ## 1. What the host needs
 
-- **Docker** with **Compose v2** (`docker compose`, not `docker-compose`). On Linux, Docker Engine started at boot, so that the stack comes back after a restart (every service has `restart: unless-stopped`). On a Mac, Docker Desktop.
+- **Docker** with **Compose v2** (`docker compose`, not `docker-compose`). On Linux, Docker Engine started at boot, so that the stack comes back after a restart (every long-running service has `restart: unless-stopped`). On a Mac, Docker Desktop.
 - **git**, **make**, **openssl** and **jq**.
 - **uv**, **fnm** (with `fnm env --use-on-cd` in the shell) and **pnpm**. `make install` installs the backend's and frontend's locked development environments with them, and the native transcription worker on a Mac runs from uv's. The versions are in `docs/dependency-baseline.md` and `docs/release/version-manifest.md`.
 - **Memory and disk**: up to about 4 GB of memory for the default stack (the sum of its services' limits in `compose.yaml`). The transcription worker needs about 12 GB more while it runs (16 GB is its default limit), and the summary model what its size asks for. Models take a few GB of disk, backups grow with the library. Measured numbers are in `docs/operations/load-test-results.md`; the benchmark on a deployment host is still to be done (OD-01).
@@ -57,7 +57,7 @@ The default stack signs people in, follows channels and finds videos, but transc
 COMPOSE_PROFILES=asr,ollama
 ```
 
-- **Transcription** needs the two model revisions: the 40-character commits of `Qwen/Qwen3-ASR-0.6B-hf` (or `-1.7B-hf`, with `NT2W_TRANSCRIPTION_MODEL`) and `Qwen/Qwen3-ForcedAligner-0.6B-hf` on Hugging Face. Without them the worker refuses to start. Each repository's page lists its commits; the newest is also `curl -s https://huggingface.co/api/models/Qwen/Qwen3-ASR-0.6B-hf | jq -r .sha`. Set `NT2W_TRANSCRIPTION_MODEL_REVISION` and `NT2W_TRANSCRIPTION_ALIGNER_REVISION`, and the CPU and memory limits `NT2W_TRANSCRIPTION_CPUS` and `NT2W_TRANSCRIPTION_MEMORY`. The models are downloaded on the first job, into the `model-cache` volume (about 3.5 GB).
+- **Transcription** needs the two model revisions: the 40-character commits of `Qwen/Qwen3-ASR-0.6B-hf` and `Qwen/Qwen3-ForcedAligner-0.6B-hf` on Hugging Face. For the larger model, set `NT2W_TRANSCRIPTION_MODEL=Qwen/Qwen3-ASR-1.7B` and take its revision from `Qwen/Qwen3-ASR-1.7B-hf`. Without them the worker refuses to start. Each repository's page lists its commits; the newest is also `curl -s https://huggingface.co/api/models/Qwen/Qwen3-ASR-0.6B-hf | jq -r .sha`. Set `NT2W_TRANSCRIPTION_MODEL_REVISION` and `NT2W_TRANSCRIPTION_ALIGNER_REVISION`, and the CPU and memory limits `NT2W_TRANSCRIPTION_CPUS` and `NT2W_TRANSCRIPTION_MEMORY`. The models are downloaded on the first job, into the `model-cache` volume (about 3.5 GB for the default models, as `scripts/transcription-worker-native.sh` notes).
 - **Summaries** need a model: set `NT2W_SUMMARY_MODEL` to an Ollama tag (no default is chosen yet, OD-12) and `NT2W_SUMMARY_CONTEXT_TOKENS` to the context the worker sizes its prompts for. After `make up`, pull the model once: `docker compose exec ollama ollama pull <model>:<tag>`. Check its licence with `docker compose exec ollama ollama show --license <model>:<tag>`: model licences differ, and some forbid commercial use (`docs/release/licence-review.md`).
 
 **Natively on a Mac**, to use its GPU, which a container cannot reach: keep `asr` and `ollama` out of `COMPOSE_PROFILES` and name the native compose files instead (`.env.example` explains each):
@@ -158,7 +158,7 @@ The `backup` service dumps the database every `NT2W_BACKUP_INTERVAL_HOURS` and k
 2. Get the new release: `git pull`, or `git checkout <tag>`.
 3. Read `.env.example` for new settings (`git diff <previous> -- .env.example`); add those you want to `.env`.
 4. `make up`. It rebuilds the images; the `migrate` job applies the new schema once, before the API and the workers start. If it fails, nothing new starts, and `docker compose logs migrate` says why.
-5. `make version-manifest` writes `.local/version-manifest-host.md`: this host's CPU architecture, Docker's versions and the IDs of the images just built. Keep it with your notes for this deployment.
+5. `make version-manifest` writes `.local/version-manifest-host.md`: this host's CPU architecture, GPU, Docker's versions and runtimes, and the IDs of the images just built. Keep it with your notes for this deployment. It also rewrites `docs/release/version-manifest.md`, which stays unchanged unless you changed a pinned file; `git checkout -- docs/release/version-manifest.md` puts it back before the next `git pull`.
 
 Going back to the previous release, with or without a schema change, is in `docs/operations/backup-and-restore.md` ("Upgrades, and going back"). Until the owner declares the first release whose data is kept, the schema is one migration edited in place (ADR-0004): an upgrade across such a change may need the database rebuilt.
 

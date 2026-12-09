@@ -15,6 +15,8 @@
 # Not checked in CI: the asr/ environment is not installed there. Regenerate it
 # before a release and after a dependency change (docs/release/licence-review.md).
 set -eu
+# The same sort order and character handling on every machine.
+export LC_ALL=C
 cd "$(dirname "$0")/.."
 
 notices=THIRD_PARTY_NOTICES.md
@@ -46,7 +48,7 @@ python_licences() {
   for metadata in "$1"/.venv/lib/python*/site-packages/*.dist-info/METADATA; do
     licence_file=$(find "$(dirname "$metadata")" -iname 'licen[cs]e*' -type f | sort | head -n 1)
     first_line=""
-    [ -n "$licence_file" ] && first_line=$(grep -m 1 '[A-Za-z]' "$licence_file" | sed 's/^[ \t]*//; s/[ \t]*$//')
+    [ -n "$licence_file" ] && first_line=$(grep -m 1 '[A-Za-z]' "$licence_file" | sed 's/^[[:blank:]]*//; s/[[:blank:]]*$//')
     awk -v first_line="$first_line" '
       /^$/ { exit }
       /^Name: / { name = substr($0, 7) }

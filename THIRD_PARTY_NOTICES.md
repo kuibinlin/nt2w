@@ -23,9 +23,9 @@ Shipped in an image (the backend, transcription and frontend images):
 | BSD | 2 |
 | Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib | 2 |
 | Apache Software License | 2 |
+| not declared; its licence file begins "MIT License" | 1 |
 | Unlicense AND MIT AND ISC | 1 |
 | Unlicense | 1 |
-| not declared; its licence file begins "MIT License" | 1 |
 | MPL-2.0 AND MIT | 1 |
 | MPL-2.0 | 1 |
 | MIT-0 | 1 |
@@ -35,9 +35,9 @@ Shipped in an image (the backend, transcription and frontend images):
 | ISC License | 1 |
 | GPL-2.0-or-later | 1 |
 | CC-BY-4.0 | 1 |
-| BSD, Public Domain | 1 |
 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | 1 |
 | BSD-2-Clause | 1 |
+| BSD, Public Domain | 1 |
 | BSD License | 1 |
 | Apache-2.0 OR BSD-3-Clause | 1 |
 | Apache-2.0 OR BSD-2-Clause | 1 |

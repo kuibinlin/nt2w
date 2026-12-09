@@ -67,7 +67,7 @@ def test_c2_the_committed_manifest_is_current() -> None:
 def test_c2_a_stale_manifest_fails_the_check_and_says_how_to_fix_it(tmp_path: Path) -> None:
     stale = tmp_path / "version-manifest.md"
     current = (ROOT / "docs" / "release" / "version-manifest.md").read_text()
-    stale.write_text(current.replace("| next | 16.5.0 |", "| next | 16.4.0 |"))
+    stale.write_text(current + "| a package since removed | 1.0.0 |\n")
 
     result = run_check(stale)
 

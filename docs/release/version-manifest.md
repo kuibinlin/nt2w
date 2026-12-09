@@ -18,6 +18,7 @@ What this file does not hold: the date each version was checked upstream, its co
 |---|---|---|
 | uv | 0.13.13 | `.github/workflows/ci.yml`; the `uv` image below for the backend image |
 | pnpm | 12.26.0 | `frontend/package.json` (`packageManager`) |
+| pnpm, building the frontend image | 12.26.0 | `frontend/Dockerfile` |
 | Docker Engine and Compose v2 | not pinned | The host's; recorded in the host record |
 
 GitHub Actions, pinned to a commit in `.github/workflows/ci.yml`:

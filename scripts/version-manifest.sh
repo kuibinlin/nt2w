@@ -13,6 +13,8 @@
 # architecture, Docker's versions, the IDs of the images built there) goes into
 # the host record, which the operator keeps with the deployment's notes.
 set -eu
+# The same sort order on every machine, so that the check compares like with like.
+export LC_ALL=C
 cd "$(dirname "$0")/.."
 
 # Another target only for the tests of this script.
@@ -79,6 +81,7 @@ What this file does not hold: the date each version was checked upstream, its co
 |---|---|---|
 | uv | $(sed -n 's/^ *version: "\(.*\)"$/\1/p' .github/workflows/ci.yml) | \`.github/workflows/ci.yml\`; the \`uv\` image below for the backend image |
 | pnpm | $(jq -r '.packageManager | sub("^pnpm@"; "")' frontend/package.json) | \`frontend/package.json\` (\`packageManager\`) |
+| pnpm, building the frontend image | $(sed -n 's/^RUN npm install --global pnpm@\(.*\)$/\1/p' frontend/Dockerfile) | \`frontend/Dockerfile\` |
 | Docker Engine and Compose v2 | not pinned | The host's; recorded in the host record |
 
 GitHub Actions, pinned to a commit in \`.github/workflows/ci.yml\`:
@@ -176,6 +179,19 @@ docker_value() {
   "$@" 2>/dev/null || echo "not available (is Docker running?)"
 }
 
+# The GPUs the transcription worker could use (spec section 18.5): NVIDIA's,
+# for a container given Docker's nvidia runtime (OD-18), or a Mac's, which the
+# worker reaches only when run natively (mps).
+gpu_runtime() {
+  if command -v nvidia-smi >/dev/null; then
+    nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader | paste -s -d ';' -
+  elif [ "$(uname -s)" = Darwin ]; then
+    echo "$(sysctl -n machdep.cpu.brand_string): its GPU, through PyTorch's mps, for the worker run natively only"
+  else
+    echo "none found (no nvidia-smi)"
+  fi
+}
+
 write_host_record() {
   cat <<EOF
 # Host record
@@ -188,6 +204,8 @@ Written by \`make version-manifest\` on $(date -u +%Y-%m-%dT%H:%M:%SZ), at commi
 | Operating system | $(uname -sr) |
 | Docker Engine | $(docker_value docker version --format '{{.Server.Version}} ({{.Server.Os}}/{{.Server.Arch}})') |
 | Docker Compose | $(docker_value docker compose version --short) |
+| Docker's runtimes | $(docker_value docker info --format '{{range $name, $runtime := .Runtimes}}{{$name}} {{end}}') |
+| GPU | $(gpu_runtime) |
 
 Images built on this host (\`docker image ls nt2w-*\`):
 
