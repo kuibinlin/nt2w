@@ -1,6 +1,6 @@
 # WI-012: A completed transcript becomes one stored summary per video and variant, written by a local model and never written twice
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M3 (slice 6)
 - **Requirements:** FR-11; FR-07 and FR-08 (the summary stage's idempotency); §12 (privacy, maintainability)
 - **Spec sections:** §5, §7, §10 (summaries), §13 (AC-07, AC-08), §15, §17.5, §18.1
@@ -66,6 +66,8 @@ Unit tests are in `backend/tests/unit/summaries/` and `backend/tests/unit/test_s
 ## Progress
 
 2026-12-08: built, reviewed, merged with m1-integration (WI-008 and WI-013) and checked; ready for the owner's review. Next: M3 slice 7 wires the three steps into a summary job.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Done checklist
 

@@ -1,6 +1,6 @@
 # WI-011: A worker can turn a video ID into a temporary 16 kHz mono WAV, refusing what it must not download and never keeping the audio
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M3 (slice 3)
 - **Requirements:** FR-07 (temporary audio, job folder), FR-08 (bounded, classified retries), FR-06 and OD-09 (live and upcoming are skipped), FR-09 (English and Mandarin)
 - **Spec sections:** §5, §15 (no stored audio), §17.3 (permanent and transient failures), §18.1, §18.4, §19.2, §19.8, §19.9 (clean-up, messages for users), §19.12 ("Download")
@@ -73,6 +73,8 @@ Port Dongle's `pipeline/download.py` and `youtube.py` (ID check and URL only) wi
 ## Progress
 
 2026-12-08: built, reviewed by three independent reviewers, findings handled, `make check` passing; ready for the owner's review. Next: the transcription worker or pipeline slice wires `downloaded_audio` into a job (see Follow-ups) and settles OD-35.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done. GitHub's ubuntu-24.04 runner has no FFmpeg, the doubt recorded under Evidence: CI now installs the runner's package, and the FFmpeg tests run there.
 
 ## Done checklist
 

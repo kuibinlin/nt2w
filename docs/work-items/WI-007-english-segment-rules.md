@@ -1,6 +1,6 @@
 # WI-007: English and mixed-language transcripts become sentence-like segments, joined across chunks and never longer than the maximum
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M3 (slice 2)
 - **Requirements:** FR-09 (sentence-like segments, English and Mandarin, mixed language), FR-10, FR-12 (the joining rule)
 - **Spec sections:** §6, §8 (FR-12 joining), §19.2 step 7, §19.6, §19.7, §19.12
@@ -63,6 +63,8 @@ No ADR: OD-17 is a Proposed default, confirmed; the reading of "on either side" 
 ## Progress
 
 2026-12-08: built, reviewed and checked; ready for the owner's review. Next: M3 slice 3 or 4; slice 4 wires these functions into the worker.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Done checklist
 

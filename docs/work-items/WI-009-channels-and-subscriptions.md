@@ -1,6 +1,6 @@
 # WI-009: A user follows a YouTube channel by pasting any form of its link, and manages the channels they follow
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M2 (roadmap M2, slice 2)
 - **Requirements:** FR-03 (channel management), FR-02 (shared channel, private subscription), FR-01 (authorisation in every operation)
 - **Spec sections:** §3, §4 (FR-03; FR-04 for what "initial sync" will mean), §10 (channels, subscriptions), §11 (Channels page, subscription routes), §17.2, §19.2 and §19.8 (links become validated IDs at the boundary)
@@ -83,6 +83,8 @@ Risky work item (the access rule over user data): the failure tests (C2, C3) wer
 - Removal keeps one confirmation and offers pausing; it has no undo, because re-adding would be a new subscription and, from M2 slice 4, a new initial sync. Pause and resume are immediate and each other's undo.
 - The TanStack Query provider lives in `app/(signed-in)/`: leaving the signed-in pages discards every cached answer. A 401 from any query or mutation sends the browser to sign in and back.
 - Accepted (security review, low): a channel's name, once anyone has looked it up, is shared content (FR-02); a second user adding the same channel by ID sees it, which shows that the channel is known on this instance. No count and nothing about any person is revealed (C3).
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Done checklist
 

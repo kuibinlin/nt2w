@@ -1,6 +1,6 @@
 # WI-010: An administrator approves, creates, suspends and resets accounts, and every such change is audited
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M1
 - **Requirements:** FR-01 (roles, account states, registration), §17.2 (administration, password reset, last administrator, audit)
 - **Spec sections:** §3, §10 (users, sessions, audit_events), §11 (Admin page), §17.2, §17.8 (gate checks)
@@ -99,6 +99,8 @@ Risky work item: failure tests first; `security-reviewer` as well as `change-rev
 2026-12-08: steps 1 to 4 built. Failure tests (C1 to C8) written and seen failing before the code; then the service, routes, pages, browser tests and screenshots. m1-integration (WI-008, WI-012, WI-013) merged in twice; conflicts in the migration, settings and compose resolved by keeping both sides.
 
 2026-12-08: change, security and UX reviews; findings fixed (see Evidence). m1-integration merged a third time, now with WI-009: problem codes, settings, `main.py`, the signed-in layout (forced-change redirect kept, `QueryProvider` added), traceability and the e2e page lists resolved by keeping both sides; API types regenerated. WI-009's subscription routes take `CurrentUser`, so the forced change holds them back too; a test now shows it. Status: in review.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Done checklist
 

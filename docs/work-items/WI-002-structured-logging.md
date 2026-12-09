@@ -1,6 +1,6 @@
 # WI-002: The backend writes structured, redacted logs in which every line of a request carries its request ID
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M1
 - **Requirements:** §12 (operations, security), §17.8
 - **Spec sections:** §12, §17.8, §18.1 (structlog)
@@ -55,6 +55,8 @@ structlog's standard-library integration: `structlog.stdlib.ProcessorFormatter` 
 ## Progress
 
 2026-12-07: built and checked; handed over as In review.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done. The Done checklist below was left unticked at hand-over; the evidence and the independent review are recorded under it.
 
 ## Done checklist
 

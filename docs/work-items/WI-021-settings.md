@@ -1,6 +1,6 @@
 # WI-021: A user sets their own time zone and playback lead-in, and every page, check and link follows them
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M4 (slice 2)
 - **Requirements:** FR-14 (the lead-in, clamped at zero), FR-13 (a user-configurable lead-in; times in the user's time zone), FR-01 (each user manages their own time zone and preferences), FR-02 (preferences are private), FR-04 and FR-05 (windows and daily schedules in the user's time zone), FR-06 (manual dates in the user's time zone)
 - **Spec sections:** §2 (time zone row), §3, §4, §8 (FR-13, FR-14), §10 (`users.timezone`, preferences), §11 (Settings page, `GET /me`), §13 (AC-02, AC-04, AC-16, AC-17)
@@ -81,6 +81,8 @@ Failure cases: wrong user (C3) · bad or hostile input (C2) · a daylight-saving
 - **The discovery job's catch-up fallback** reads its first run's user's zone. Runs share a scheduled job only when their windows start at the same moment *and* their lookbacks do (the same local midnight), so the fallback is right for every run in it (FR-02): Singapore and Kuala Lumpur share, Singapore and Los Angeles do not.
 - **Running text names a zone by place and offset** ("Singapore (GMT+8)"); the tz name appears only in the Settings hint. Until a user chooses, Settings and Schedule say the zone is NT2W's default (`timezone_is_default` in both answers).
 - **Dates on every page** (library, search, Channels' first sync, Admin, Schedule) are written in the user's zone by `shared/lib/formatting.ts`; Admin's dates were in UTC and Channels' in the browser's zone.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Done checklist
 

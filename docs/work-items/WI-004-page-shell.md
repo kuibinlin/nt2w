@@ -1,6 +1,6 @@
 # WI-004: Every page sits in one shell, with navigation, light and dark tokens and shared states, checked for accessibility at phone and desktop widths
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M1 (roadmap M1, slice 4)
 - **Requirements:** none directly; §11 (pages), §12, §17.1, §18.1; the design brief
 - **Spec sections:** §11, §17.1, §18.1; `docs/ux/design-brief.md`; `.claude/rules/ui-ux.md`; `docs/process/sdlc.md` section 7
@@ -77,6 +77,8 @@ Failure cases: the not-found page (a navigation entry whose page does not exist 
 ## Progress
 
 2026-12-07 to 2026-12-08: built, reviewed (change and UX), review findings fixed, all checks pass. Handed over as In review.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Done checklist
 

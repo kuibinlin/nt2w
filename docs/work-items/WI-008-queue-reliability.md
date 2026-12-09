@@ -1,6 +1,6 @@
 # WI-008: A job written to PostgreSQL is delivered through Redis and run exactly once to completion, through crashes, duplicate deliveries and the loss of Redis
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M2 (slice 1, the queue reliability gate)
 - **Requirements:** FR-07, FR-08
 - **Spec sections:** §5, §10 (`outbox_events`, `processing_jobs`), §17.1, §17.3, §18, §18.1, §18.3, §19.9
@@ -78,6 +78,8 @@ Failure cases to test: duplicate (gate, C1, C2) · crash or interruption (gates,
 2026-12-08: started.
 
 2026-12-08: all steps done; in review. The failure-case tests were written first and failed for want of the code (commit `90a295f`). Two taskiq-redis defaults were found wrong for this design by those tests and changed (ADR-0005). OD-05 is confirmed and OD-11 decided (ADR-0005), both under the owner's delegation. The branch was brought up to date by merging `m1-integration` (WI-004, WI-006, WI-007): the job tables are listed in `all_tables.py`, the duplicate migration helpers and schema test were folded into those of `m1-integration`, and the sign-in settings join the shared backend environment in `compose.yaml`. Not merged into `m1-integration`: that is the owner's.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Done checklist
 

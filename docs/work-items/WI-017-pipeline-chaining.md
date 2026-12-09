@@ -1,6 +1,6 @@
 # WI-017: A queued video becomes a transcript, a summary and its deliveries, each stage once, through the queue, with live streams and model outages waiting instead of failing
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M3 (slice 7, as far as it can go without real models or YouTube)
 - **Requirements:** FR-07, FR-08, FR-09 (the worker), FR-11 (the summary job), FR-15 (deliveries queued with the summary)
 - **Spec sections:** §5, §7, §10 (`processing_jobs.video_id`), §13 (AC-07, AC-08, AC-09), §17.1, §17.3, §17.5, §18.3, §18.4, §19.9, §19.10
@@ -69,6 +69,8 @@ Failure cases to test: crash or interruption (lost lease before the commit, a st
 ## Progress
 
 2026-12-08: started; built; merged m1-integration three times; in review.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done. Still open: AC-09 for Mandarin (`docs/traceability.md`) and the first benchmark.
 
 ## Done checklist
 

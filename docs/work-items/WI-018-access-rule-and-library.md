@@ -1,6 +1,6 @@
 # WI-018: A user reads the videos of the channels they follow, and nothing else: the access rule, the Feed, Videos and Video details pages
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M1 (slice 7) and M4 (slice 1), built as one vertical item
 - **Requirements:** FR-01 (authorisation in every operation, video details and transcript retrieval named), FR-02 (shared content, isolated user data; OD-08 the visibility rule), FR-10 (Summary, Full transcript and Timestamped transcript tabs, MM:SS or HH:MM:SS, copy, a playback link per segment), FR-14 (the link, without the lead-in until M4 slice 2)
 - **Spec sections:** §3, §6 (FR-10), §8 (FR-14), §10, §11 (Feed, Videos, Video details; `GET /videos`, `GET /videos/{id}`, `GET /videos/{id}/transcript`), §12 (Interface), §13 (AC-18), §17.2
@@ -97,6 +97,8 @@ Failure cases to test: wrong user (AC-18, C1, C2) · paused, removed, suspended 
 - **The third tab reads "Timestamped" on a phone** and "Timestamped transcript" (FR-10) on wider screens and to screen readers, so that three tabs fit 320 px.
 - **The tab panels stay mounted**, hidden while not chosen, so that each tab keeps its scroll place (T5). A transcript is fetched once a video has one, whichever tab is open, as before.
 - The Feed page's former reading sample is gone; the shell's reading-text browser test (WI-004 C4) now measures a real summary and transcript from the seed, and its skip-link test expects the Feed's first link, "All videos".
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Done checklist
 
