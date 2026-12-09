@@ -12,8 +12,9 @@ classify a new route, add one line:
 - `names` is what the route's ID names, when it takes one outside the
   administration routes: a path parameter, or a query or body field named
   `channel` or ending in `_id`. C1 fails until it is said. A new kind of thing
-  needs a member of `Names` and a line in `owners_things` making one for the
-  first user, so that C5 can aim the second user at it.
+  needs a member of `Names`, a line in `owners_things` making one for the
+  first user, and a line in `NOTHING_BY` naming none, so that C5 can aim the
+  second user at it.
 - `body` and `query` make an otherwise valid request; `THEIRS` marks where the
   ID goes when it is not in the path.
 
@@ -138,9 +139,7 @@ ROUTES: dict[tuple[str, str], Route] = {
     ("GET", "/videos"): Route(USER, names=Names.CHANNEL, query={"channel": THEIRS}),
     ("GET", "/videos/{youtube_video_id}"): Route(USER, names=Names.VIDEO),
     ("GET", "/videos/{youtube_video_id}/transcript"): Route(USER, names=Names.VIDEO),
-    ("GET", "/search"): Route(
-        USER, names=Names.CHANNEL, query={"q": "Singapore", "channel": THEIRS}
-    ),
+    ("GET", "/search"): Route(USER, names=Names.CHANNEL, query={"q": "新加坡", "channel": THEIRS}),
     # Administration: an administrator may name any account.
     ("GET", "/admin/accounts"): Route(ADMIN),
     ("POST", "/admin/accounts"): Route(
@@ -492,6 +491,10 @@ def test_c5_every_route_answers_another_users_id_exactly_as_one_that_names_nothi
 
     for (method, path), names in naming_routes:
         assert names is not None
+        if method == "GET":  # the owner's own answer is not empty, so the line can fail
+            mine = send(api_client, method, path, things[names], owner.session_token)
+            assert mine.status_code == HTTPStatus.OK, (method, path, mine.text)
+            assert not holds_nothing(mine), (method, path)
         theirs = send(api_client, method, path, things[names], other.session_token)
         nothing = send(api_client, method, path, NOTHING_BY[names], other.session_token)
 

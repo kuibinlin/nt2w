@@ -19,6 +19,13 @@ set -eu
 
 TRIVY_IMAGE="aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
 mode="${1:-scan}"
+case "$mode" in
+scan | sbom) ;;
+*)
+	echo "Usage: scripts/scan.sh scan|sbom [IMAGE...]" >&2
+	exit 2
+	;;
+esac
 [ $# -gt 0 ] && shift
 
 cd "$(dirname "$0")/.."
@@ -26,6 +33,8 @@ root="$PWD"
 images_dir="$root/.local/scan"
 sbom_dir="$root/.local/sbom"
 mkdir -p "$root/.local/trivy-cache" "$images_dir" "$sbom_dir"
+# The saved images are large: removed however the script ends.
+trap 'rm -f "$images_dir"/*.tar' EXIT
 
 # The vulnerability database is downloaded once a day into the cache; the
 # repository is read-only to the scanner; it runs as this user.
@@ -92,10 +101,5 @@ sbom)
 	done
 	ls -l "$sbom_dir"
 	;;
-*)
-	echo "Usage: scripts/scan.sh scan|sbom [IMAGE...]" >&2
-	exit 2
-	;;
 esac
-rm -f "$images_dir"/*.tar
 exit "$failed"

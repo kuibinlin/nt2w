@@ -66,8 +66,8 @@ jobs:
         run: make stack-test
 
       # After the stack test, so that the image builds reuse its layers. Fails on
-      # a HIGH or CRITICAL vulnerability with a fix, or an expired exception in
-      # .trivyignore.yaml (spec section 18.5, WI-028).
+      # a HIGH or CRITICAL vulnerability with a fix that no unexpired exception
+      # in .trivyignore.yaml covers (spec section 18.5, WI-028).
       - name: Known vulnerabilities in the lockfiles and images (Trivy)
         run: make scan
 
