@@ -200,4 +200,19 @@ echo "WI-025 C3: the job left running is reclaimed and done; the lost attempt co
 # The reclaimed job first waits its retry delay: up to NT2W_JOB_RETRY_BASE_SECONDS (60).
 wait_for_job "$running_job" "succeeded 2" 120
 
+echo "WI-025 C4: PostgreSQL restarted alone; the services recover and no one is signed out"
+docker compose restart postgres >/dev/null 2>&1 || fail "could not restart postgres"
+wait_until "the API to answer with the same session" 60 api /me
+[ "$(read_back)" = "$expected_read_back" ] || fail "after PostgreSQL restarted, the API read back:
+$(read_back)"
+after_postgres_job=00000000-0000-4000-8000-0000000025b3
+queue_noop_job "$after_postgres_job"
+wait_for_job "$after_postgres_job" "succeeded 1" 60
+
+echo "WI-025 C5: Redis restarted alone; work queued afterwards still flows"
+docker compose restart redis >/dev/null 2>&1 || fail "could not restart redis"
+after_redis_job=00000000-0000-4000-8000-0000000025b4
+queue_noop_job "$after_redis_job"
+wait_for_job "$after_redis_job" "succeeded 1" 60
+
 echo "stack-test passed"
