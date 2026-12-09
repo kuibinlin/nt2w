@@ -1,6 +1,6 @@
 # WI-019: Channels are checked at the times each user chooses, catch up after downtime, and can be checked for any past date on request
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M2 (slices 5 and 6)
 - **Requirements:** FR-05, FR-06, FR-02 (private schedules, shared discovery), FR-01 (authorisation of manual sync), FR-08
 - **Spec sections:** §4, §10 (`schedules`, `sync_history`), §11 (Schedule page; schedule and sync routes), §13, §16, §17.3, §17.4
@@ -95,6 +95,8 @@ Shared discovery: one job per channel and window per tick. `sync_history.job_id`
 - **Run errors are not shown to users** (they can hold paths); the page says a channel could not be checked and what tries again, and claims no cause.
 - Everyone has `NT2W_DEFAULT_TIMEZONE` until M4 slice 2; the page names it as NT2W's time zone.
 - `compose.yaml` now passes `NT2W_DEFAULT_TIMEZONE` to the backend services; it did not before.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Done checklist
 

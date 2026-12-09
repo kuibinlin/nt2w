@@ -1,6 +1,6 @@
 # WI-006: An administrator created at installation signs in and out, and only an active account with a valid session reaches the API
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M1
 - **Requirements:** FR-01 (accounts, passwords, account states), §17.2 (sessions, CSRF, rate limits, enumeration)
 - **Spec sections:** §3, §10 (users, sessions), §11 (Login page, auth routes), §12 (security), §17.2
@@ -73,6 +73,8 @@ Risky work item: these tests were written before the code they test.
 2026-12-08: steps 1 to 5 built, reviewed (change and security) and fixed; the backend is done.
 
 2026-12-08: step 6 built on `m1-integration` (WI-004's shell merged in): the Login page, the signed-in layout, the proxy's redirect without a session cookie, sign-out in the account menu. Reviewed (change, UX, security) and fixed. Ready for the owner.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Done checklist
 

@@ -1,6 +1,6 @@
 # WI-014: A video's audio is downloaded and becomes a timed transcript in one job under its lease, with the models loaded once, the lease kept during inference and a stopped worker costing no attempt
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M3 (slice 4)
 - **Requirements:** FR-07, FR-08, FR-09
 - **Spec sections:** §5, §6, §12 (Maintainability: one seam per speech backend), §13, §16, §17.3, §17.5, §18.2, §18.4, §19.3 to §19.6, §19.9 to §19.13
@@ -90,6 +90,8 @@ Ported from Dongle at commit `677bf600c384a80807bd0f58f6280b08ff56d186`: `pipeli
 ## Progress
 
 2026-12-08: started. Steps 1 to 6 done; m1-integration (WI-009 to WI-013) merged in before the done check. In review.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Done checklist
 

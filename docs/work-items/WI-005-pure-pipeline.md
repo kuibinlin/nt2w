@@ -1,6 +1,6 @@
 # WI-005: Audio is split at quiet points and recognised text becomes timed segments, in integer milliseconds, without a model
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M3 (slice 1)
 - **Requirements:** FR-09, FR-10 (segments in integer milliseconds)
 - **Spec sections:** §6, §19.2, §19.3, §19.6, §19.7 (left open for slice 2), §19.11, §19.12, §19.13
@@ -65,6 +65,8 @@ Source: Dongle at commit `677bf600c384a80807bd0f58f6280b08ff56d186` (2026-12-06)
 ## Progress
 
 2026-12-08: built, reviewed and checked; ready for the owner's review. Next: M3 slice 2 once OD-17 is decided, or slice 4.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Done checklist
 

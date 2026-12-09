@@ -1,6 +1,6 @@
 # WI-023: The transcription worker can run natively on a Mac, using every core or its GPU
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6 (slice 5, benchmark groundwork)
 - **Requirements:** FR-09 (unchanged behaviour); spec §19.10 (native worker on a Mac), §17.9 (capacity)
 - **Spec sections:** §17.1, §17.5, §17.9, §19.10
@@ -50,6 +50,8 @@ Where the worker runs is deployment, not code: the job protocol (leases, heartbe
 ## Progress
 
 2026-12-08: built and checked as below. C4 measured by the owner: about 7× real time on the CPU and about 18× on `mps`, against 0.9× in the container. The owner checked the `mps` transcript's timestamps against the video: correct. `auto` now takes `mps` on a Mac. At the owner's request the separate `make up-for-native-transcription` gave way to `COMPOSE_FILE` and `COMPOSE_PROFILES` in `.env`, read by Compose itself, so that `make up` and `make down` cover the whole setup; the browser tests set both for their own stack. Then, also at the owner's request, `make up` starts the native worker in the background when `COMPOSE_FILE` names the override (its process ID and log in `.local/`), and `make down` stops it first: one command each way (C5).
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Evidence
 

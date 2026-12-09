@@ -1,6 +1,6 @@
 # WI-022: Each follower gets one message per new summarised video on each of their destinations, and the message is enough to decide
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M5 (roadmap M5, slices 2 and 3)
 - **Requirements:** FR-16 (delivery rules), FR-08 (idempotency and recovery for deliveries), FR-02 (shared content, private destinations), FR-15 (adapters, retry guidance)
 - **Spec sections:** §5 (FR-08), §9 (FR-15, FR-16), §10 (notification_deliveries), §11, §12, §13 (AC-19, AC-20, AC-22, AC-32), §17.3, §17.7
@@ -79,6 +79,8 @@ Every way a delivery's job can end failed leaves the delivery visibly not sent. 
 ## Progress
 
 2026-12-08: started; built in steps 1 to 5; reviewed (reliability, security, change, UX) and the findings handled; all checks run after the last code change. In review.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Done checklist
 

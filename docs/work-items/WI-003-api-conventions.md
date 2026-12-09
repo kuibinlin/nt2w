@@ -1,6 +1,6 @@
 # WI-003: Every API error answers in one documented format, and the frontend's wire types come from the API
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M1
 - **Requirements:** §11 (API conventions), §12 (interface, security)
 - **Spec sections:** §11, §12, §17.8
@@ -50,6 +50,8 @@ Starlette's exception handlers cover what FastAPI raises itself. An exception no
 ## Progress
 
 2026-12-08: built and checked; handed over as In review.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Done checklist
 

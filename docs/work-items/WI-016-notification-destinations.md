@@ -1,6 +1,6 @@
 # WI-016: A user adds their own Telegram, Google Chat and Slack destinations and sends each a test message
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M5 (roadmap M5, slice 1)
 - **Requirements:** FR-15 (supported destinations, test message, secrets stored securely, provider hosts only), FR-01 (each user manages their own destinations; credentials encrypted and redacted), FR-02 (destinations are private)
 - **Spec sections:** §3, §9 (FR-15), §10 (notification_destinations), §11 (Notifications page, destination routes), §12 (security, maintainability), §13 (AC-24), §17.7, §17.8, §18.1 (cryptography)
@@ -70,6 +70,8 @@ Risky work item (secrets, SSRF, user data): the cross-user tests (C1) and the ho
 ## Progress
 
 2026-12-08: started. ADR-0012 and OD-21; `cryptography` 51.0.1 pinned. Failure tests first (C1, C3), then credentials, notifiers, sending, table, service and routes; the Notifications page; browser tests and screenshots. Merged m1-integration twice (WI-010, then WI-014). Done-check: three reviews, findings handled below. In review.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Decisions taken
 

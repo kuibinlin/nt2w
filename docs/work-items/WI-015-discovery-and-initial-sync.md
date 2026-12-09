@@ -1,6 +1,6 @@
 # WI-015: Following a channel discovers its uploads of the last three local calendar dates, once, and queues each new video for processing
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M2 (slices 3 and 4)
 - **Requirements:** FR-02, FR-04, FR-06 (discovery sources, Shorts and livestreams, date precision), FR-07, FR-08
 - **Spec sections:** §4, §5, §10, §13, §17.3, §17.4, §19.8
@@ -69,6 +69,7 @@ The import layers change: `discovery` sits between the features that use it (`ch
 - 2026-12-08: done-check. Three reviewers (change, reliability, security); their findings and what was done with them are under Evidence.
 - Decisions taken here: OD-09 confirmed and OD-10 decided (ADR-0011), both under delegation. The watermark `last_successful_discovery_at` is on `subscriptions`, not `channels` (§10, §17.4). `processing_jobs.video_id` has no foreign key, because the dispatcher loads only the jobs tables. The run table is `sync_history`, as §10 names it.
 - Next: owner review.
+- 2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Evidence
 

@@ -1,6 +1,6 @@
 # WI-020: A user finds where a word or phrase was said in the videos they follow, and opens YouTube at that moment
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M4 (slices 3, 4, 5 and 6)
 - **Requirements:** FR-12 (literal matching), FR-13 (results and navigation), FR-14 (the playback link), FR-02 (only what the user may see)
 - **Spec sections:** §8, §10, §11 (Search page, `GET /api/search`), §13 (AC-12 to AC-15, AC-18), §15 (no semantic search), §17.6
@@ -79,6 +79,8 @@ Failure cases to test: wrong user · bad or hostile input (wildcards, HTML, very
 2026-12-08: backend built without the access rule: normalisation and escaping, cross-segment matching, the route with filters, cursor pages and the time limit, trigram indexes with stored normalised transcript and summary columns, the plan test and the measurement script. A first measurement (no access rule yet) showed that normalising each candidate's 15,000-character transcript in every search cost 5 to 6 s for frequent words; storing the normalised text as generated columns brought the same searches to 116 to 181 ms (final figures below, after the access rule). Waiting for WI-018 (the access rule) before AC-18 and the Search page. WI-018 also adds `videos/playback.py` (without the lead-in) and a `library` import layer on which search belongs: reconcile both at the merge.
 
 2026-12-08, later: m1-integration merged twice (WI-018, then WI-019). The access rule is in all three search queries; one `playback_url` with the 3 s lead-in serves search and the library; search sits on the `library | scheduling | search` layer. Plans measured again with the access rule (Evidence). The Search page built, with component tests, browser tests on SQL-seeded data (no worker runs in the browser-test stack) and screenshots. Security, change and UX reviews done and handled (below). In review.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Done checklist
 

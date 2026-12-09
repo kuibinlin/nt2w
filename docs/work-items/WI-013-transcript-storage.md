@@ -1,6 +1,6 @@
 # WI-013: A video's transcript is stored as ordered, timed segments with its readable full text, replaced whole or not at all
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M3 (slice 5)
 - **Requirements:** FR-10 (one canonical transcript, two representations), FR-09 (integer milliseconds, valid and stable order), FR-08 (a partial transcript is never complete)
 - **Spec sections:** §5 (FR-07, FR-08), §6 (FR-09, FR-10), §8 (FR-12, what search will need), §10 (`videos`, `transcript_segments`), §17.3 (results commit with the job), §17.5, §17.6, §19.6
@@ -65,6 +65,8 @@ Failure cases to test: crash or failure in the middle of a replacement · duplic
 ## Progress
 
 2026-12-08: built, merged with m1-integration (WI-008), reviewed and checked; ready for the owner's review. Next: M3 slice 4 calls `store_transcript` from the worker.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done.
 
 ## Done checklist
 

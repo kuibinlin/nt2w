@@ -1,6 +1,6 @@
 # WI-024: The summary model's server can run natively on a Mac, on its GPU
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6 (slice 9)
 - **Requirements:** FR-11 (unchanged behaviour); spec §17.5, §17.9
 - **Spec sections:** §17.1, §17.5, §18

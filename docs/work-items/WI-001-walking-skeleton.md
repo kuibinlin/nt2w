@@ -1,6 +1,6 @@
 # WI-001: `docker compose up` serves a health check from the frontend through the API to PostgreSQL
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M1
 - **Requirements:** none directly; §12 (operations, maintainability), §17.1, §17.8, §18, §18.2, §18.5
 - **Spec sections:** §2, §12, §17.1, §17.8, §18 (with 18.1, 18.2, 18.5); `docs/process/sdlc.md` sections 5 and 11
@@ -68,6 +68,8 @@ See ADR-0003 (layout) and ADR-0004 (one migration). The frontend forwards `/api/
 ## Progress
 
 2026-12-07: built, all criteria checked except C14 on GitHub. Handed over as In review.
+
+2026-12-09: merged into `main` with pull request #1 (squash commit `0cf4607`), CI passing. Done. C14 is now met: the workflow ran every step on GitHub's ubuntu-24.04 runner and passed on the pull request's last commit, which is also the first run of the stack on Linux and amd64.
 
 ## Done checklist
 
