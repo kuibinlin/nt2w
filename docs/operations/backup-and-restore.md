@@ -42,7 +42,7 @@ To put it back, on the same machine or after `make install` on a new one:
 make restore-key KEY_BACKUP=/path/to/nt2w-notification-key.enc
 ```
 
-It asks for the passphrase and replaces the `NT2W_NOTIFICATION_KEY` line of `.env`; a wrong passphrase changes nothing. Start or restart the stack (`make up`) for the services to use it. For a run with no one at the terminal, either command takes the passphrase from the variable `NT2W_KEY_BACKUP_PASSPHRASE`.
+It asks for the passphrase and replaces the `NT2W_NOTIFICATION_KEY` line of `.env`; a wrong passphrase changes nothing. When `.env` holds another key, as it does after `make install`, it asks you to type `replace` first: on a machine in use, that other key may be the only one that opens its destinations, so back it up with `make backup-key` before replacing it. Start or restart the stack (`make up`) for the services to use it. For a run with no one at the terminal, either command takes the passphrase from the variable `NT2W_KEY_BACKUP_PASSPHRASE`.
 
 ## Restore
 
@@ -54,7 +54,7 @@ make restore BACKUP=/path/to/nt2w-20261209T030000Z.dump   # a file on this machi
 It asks you to type `restore`, then:
 
 1. stops the stack (`make down`) and starts PostgreSQL alone;
-2. restores the dump into a new database, `nt2w_restoring`, and only when that has worked drops the current `nt2w` and renames the new one in its place. A damaged or wrong file stops here with the current database as it was, and the rest of the stack stopped: `make up` starts it again;
+2. restores the dump into a new database, `nt2w_restoring`, and only when that has worked renames the current `nt2w` to `nt2w_previous`, the new one to `nt2w`, and drops `nt2w_previous`. A damaged or wrong file stops here with the current database as it was, and the rest of the stack stopped: `make up` starts it again. If a restore was ever stopped between the two renames, the next one refuses to start and says so: `nt2w_previous` then holds the database as it was, and is renamed back by hand (`docker compose exec postgres psql -U nt2w -d postgres -c 'ALTER DATABASE nt2w_previous RENAME TO nt2w'` when `nt2w` is missing);
 3. deletes Redis's volume (see below);
 4. starts the stack (`make up`). The `migrate` job brings the restored schema up to the code's.
 
