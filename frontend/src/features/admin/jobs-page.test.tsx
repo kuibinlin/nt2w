@@ -1,0 +1,261 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { JobsOverview } from "@/features/admin/jobs-api";
+import { JobsPage } from "@/features/admin/jobs-page";
+import { TimeZoneProvider } from "@/shared/lib/time-zone";
+
+// WI-026 C3: the Admin jobs page in each of its states, from the
+// administrator's side, with the API replaced by a stub.
+
+const fetchMock = vi.fn<typeof fetch>();
+
+function json(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+const STAGES = [
+  "discovery",
+  "process_video",
+  "summarise_video",
+  "delivery",
+] as const;
+
+const QUIET: JobsOverview = {
+  queues: STAGES.map((stage) => ({
+    stage,
+    waiting: 0,
+    waiting_to_retry: 0,
+    running: 0,
+    oldest_due_seconds: null,
+  })),
+  outcomes: STAGES.map((stage) => ({
+    stage,
+    succeeded: 0,
+    failed: 0,
+    retried: 0,
+  })),
+  window_hours: 24,
+  scheduler: {
+    last_beat_at: "2026-12-08T03:59:00Z",
+    age_seconds: 60,
+    is_stale: false,
+    stale_after_minutes: 10,
+  },
+  failed_jobs: [],
+  alerts: [],
+};
+
+const BUSY: JobsOverview = {
+  ...QUIET,
+  queues: QUIET.queues.map((queue) =>
+    queue.stage === "process_video"
+      ? {
+          ...queue,
+          waiting: 3,
+          waiting_to_retry: 1,
+          running: 1,
+          oldest_due_seconds: 5 * 3600 + 120,
+        }
+      : queue,
+  ),
+  outcomes: QUIET.outcomes.map((outcome) =>
+    outcome.stage === "summarise_video"
+      ? { ...outcome, succeeded: 12, failed: 2, retried: 3 }
+      : outcome,
+  ),
+  scheduler: {
+    last_beat_at: "2026-12-08T03:30:00Z",
+    age_seconds: 1800,
+    is_stale: true,
+    stale_after_minutes: 10,
+  },
+  failed_jobs: [
+    {
+      id: "6f1c8a5e-1d0b-4b8e-9d55-0a2f3c4d5e6f",
+      stage: "summarise_video",
+      error_class:
+        "SummaryModelUnavailableBecauseTheServerHasNoSuchModelLoaded",
+      attempts: 5,
+      finished_at: "2026-12-08T02:00:00Z",
+    },
+  ],
+  alerts: [
+    {
+      condition: "disk_free",
+      subject: "/",
+      message: "Disk space is low at /: 3.0% free (3.0 GiB of 100.0 GiB).",
+      raised_at: "2026-12-08T03:00:00Z",
+      notified_at: "2026-12-08T03:00:00Z",
+    },
+    {
+      condition: "queue_wait",
+      subject: "process_video",
+      message: "Download and transcription: 3 due jobs not started.",
+      raised_at: "2026-12-08T03:50:00Z",
+      notified_at: null,
+    },
+  ],
+};
+
+function renderPage() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <TimeZoneProvider timeZone="Asia/Singapore">
+        <JobsPage />
+      </TimeZoneProvider>
+    </QueryClientProvider>,
+  );
+}
+
+function section(name: string) {
+  return screen.getByRole("region", { name });
+}
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  fetchMock.mockReset();
+});
+
+describe("the Admin jobs page", () => {
+  it("says it is loading until the API answers", async () => {
+    fetchMock.mockReturnValue(new Promise(() => undefined));
+    renderPage();
+
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "Loading jobs…",
+    );
+  });
+
+  it("says plainly when the jobs cannot be loaded, and tries again", async () => {
+    fetchMock.mockResolvedValueOnce(json(500, { code: "internal_error" }));
+    renderPage();
+
+    expect(
+      await screen.findByText("The jobs could not be loaded"),
+    ).toBeTruthy();
+    fetchMock.mockResolvedValue(json(200, QUIET));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Queue" })).toBeTruthy();
+  });
+
+  it("tells someone who is not an administrator that the page is not theirs", async () => {
+    fetchMock.mockResolvedValue(json(403, { code: "not_permitted" }));
+    renderPage();
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Only administrators can open this page",
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Queue" })).toBeNull();
+  });
+
+  it("says when all is quiet: no alerts, nothing waiting, nothing failed", async () => {
+    fetchMock.mockResolvedValue(json(200, QUIET));
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Queue" });
+    expect(within(section("Open alerts")).getByText(/^None\./)).toBeTruthy();
+    expect(within(section("Scheduler")).getByText("Ticking")).toBeTruthy();
+    expect(
+      within(section("Scheduler")).getByText(
+        "Last tick 1 min ago, Tue 8 Dec, 11:59.",
+      ),
+    ).toBeTruthy();
+    expect(within(section("Queue")).getAllByText("None due")).toHaveLength(4);
+    expect(
+      within(section("Latest failed jobs")).getByText(
+        /^No job has failed for good\./,
+      ),
+    ).toBeTruthy();
+  });
+
+  it("says when the scheduler has never finished a tick", async () => {
+    fetchMock.mockResolvedValue(
+      json(200, {
+        ...QUIET,
+        scheduler: {
+          last_beat_at: null,
+          age_seconds: null,
+          is_stale: true,
+          stale_after_minutes: 10,
+        },
+      }),
+    );
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Queue" });
+    const scheduler = section("Scheduler");
+    expect(within(scheduler).getByText("Not ticking")).toBeTruthy();
+    expect(
+      within(scheduler).getByText("It has not finished a tick yet."),
+    ).toBeTruthy();
+  });
+
+  it("shows open alerts first, a stale scheduler, the queue, the day's outcomes and failures by error class", async () => {
+    fetchMock.mockResolvedValue(json(200, BUSY));
+    renderPage();
+
+    const alerts = await screen.findByRole("region", {
+      name: /^Open alerts/,
+    });
+    expect(within(alerts).getByRole("heading").textContent).toBe(
+      "Open alerts (2)",
+    );
+    const [diskAlert, queueAlert] = within(alerts).getAllByRole("listitem");
+    expect(diskAlert?.textContent).toContain(
+      "Disk space is low at /: 3.0% free",
+    );
+    expect(diskAlert?.textContent).toContain(
+      "Last tried on administrators’ destinations Tue 8 Dec, 11:00.",
+    );
+    expect(queueAlert?.textContent).toContain(
+      "Not tried on administrators’ destinations yet.",
+    );
+
+    const scheduler = section("Scheduler");
+    expect(within(scheduler).getByText("Not ticking")).toBeTruthy();
+    expect(within(scheduler).getByText(/after 10 minutes/)).toBeTruthy();
+
+    const transcription = within(section("Queue")).getByRole("row", {
+      name: /^Download and transcription/,
+    });
+    expect(
+      within(transcription)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual(["31 to retry", "1", "5 hr 2 min"]);
+
+    const summary = within(section("Last 24 hours")).getByRole("row", {
+      name: /^Summary/,
+    });
+    expect(
+      within(summary)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual(["12", "2", "3"]);
+
+    const [failed] = within(section("Latest failed jobs")).getAllByRole(
+      "listitem",
+    );
+    expect(failed?.textContent).toContain(
+      "Summary: SummaryModelUnavailableBecauseTheServerHasNoSuchModelLoaded",
+    );
+    expect(failed?.textContent).toContain("after 5 attempts");
+    expect(failed?.textContent).toContain(
+      "Job 6f1c8a5e-1d0b-4b8e-9d55-0a2f3c4d5e6f",
+    );
+  });
+});

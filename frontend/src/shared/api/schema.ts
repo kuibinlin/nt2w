@@ -133,6 +133,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/admin/jobs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Jobs Overview */
+    get: operations["jobs_overview_admin_jobs_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/auth/login": {
     parameters: {
       query?: never;
@@ -638,6 +655,24 @@ export interface components {
       /** Name */
       name?: string | null;
     };
+    /** FailedJobResponse */
+    FailedJobResponse: {
+      /** Attempts */
+      attempts: number;
+      /** Error Class */
+      error_class: string | null;
+      /**
+       * Finished At
+       * Format: date-time
+       */
+      finished_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      stage: components["schemas"]["JobStage"];
+    };
     /** FieldError */
     FieldError: {
       /** Field */
@@ -657,6 +692,26 @@ export interface components {
        * @enum {string}
        */
       status: "ok" | "unavailable";
+    };
+    /**
+     * JobStage
+     * @enum {string}
+     */
+    JobStage:
+      "noop" | "discovery" | "process_video" | "summarise_video" | "delivery";
+    /** JobsOverviewResponse */
+    JobsOverviewResponse: {
+      /** Alerts */
+      alerts: components["schemas"]["OpenAlertResponse"][];
+      /** Failed Jobs */
+      failed_jobs: components["schemas"]["FailedJobResponse"][];
+      /** Outcomes */
+      outcomes: components["schemas"]["StageOutcomesResponse"][];
+      /** Queues */
+      queues: components["schemas"]["StageQueueResponse"][];
+      scheduler: components["schemas"]["SchedulerStatusResponse"];
+      /** Window Hours */
+      window_hours: number;
     };
     /** LastDeliveryResponse */
     LastDeliveryResponse: {
@@ -733,6 +788,22 @@ export interface components {
        * Format: date
        */
       to_date: string;
+    };
+    /** OpenAlertResponse */
+    OpenAlertResponse: {
+      /** Condition */
+      condition: string;
+      /** Message */
+      message: string;
+      /** Notified At */
+      notified_at: string | null;
+      /**
+       * Raised At
+       * Format: date-time
+       */
+      raised_at: string;
+      /** Subject */
+      subject: string;
     };
     /** PasswordChange */
     PasswordChange: {
@@ -918,6 +989,17 @@ export interface components {
       /** Interval Minutes */
       interval_minutes?: number | null;
     };
+    /** SchedulerStatusResponse */
+    SchedulerStatusResponse: {
+      /** Age Seconds */
+      age_seconds: number | null;
+      /** Is Stale */
+      is_stale: boolean;
+      /** Last Beat At */
+      last_beat_at: string | null;
+      /** Stale After Minutes */
+      stale_after_minutes: number;
+    };
     /** SearchChannel */
     SearchChannel: {
       /** Name */
@@ -987,6 +1069,28 @@ export interface components {
       password: string;
       /** Username */
       username: string;
+    };
+    /** StageOutcomesResponse */
+    StageOutcomesResponse: {
+      /** Failed */
+      failed: number;
+      /** Retried */
+      retried: number;
+      stage: components["schemas"]["JobStage"];
+      /** Succeeded */
+      succeeded: number;
+    };
+    /** StageQueueResponse */
+    StageQueueResponse: {
+      /** Oldest Due Seconds */
+      oldest_due_seconds: number | null;
+      /** Running */
+      running: number;
+      stage: components["schemas"]["JobStage"];
+      /** Waiting */
+      waiting: number;
+      /** Waiting To Retry */
+      waiting_to_retry: number;
     };
     /** SubscriptionList */
     SubscriptionList: {
@@ -1429,6 +1533,37 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Account"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  jobs_overview_admin_jobs_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        nt2w_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["JobsOverviewResponse"];
         };
       };
       /** @description An error, as RFC 9457 problem details */

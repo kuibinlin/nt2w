@@ -8,6 +8,7 @@ dependencies = [
     "cryptography==51.0.1",
     "fastapi==0.165.2",
     "httpx2==2.18.0",
+    "prometheus-client==0.26.0",
     "psycopg[binary]==3.3.9",
     "pwdlib[argon2]==0.4.2",
     "pydantic==2.14.4",
@@ -109,6 +110,9 @@ root_package = "nt2w"
 # next daily check.
 # notifications shares the library line too (WI-022): a delivery goes to each
 # user the access rule lets see a video, and carries its summary.
+# operations (WI-026) shares the preferences line: its alerts are sent to
+# administrators' destinations through notifications, and its overview reads
+# jobs; the scheduler's entry point runs its health check.
 # backups (WI-027) reads what the backup service recorded; it sits with the
 # features others build on, so that the alert check (ADR-0021) can call it.
 [[tool.importlinter.contracts]]
@@ -118,7 +122,7 @@ containers = ["nt2w"]
 layers = [
     "openapi | worker_main | scheduler_main",
     "main | all_tables | pipeline",
-    "preferences",
+    "operations | preferences",
     "library | notifications | scheduling | search",
     "asr | channels | health | summaries",
     "discovery",

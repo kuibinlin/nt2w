@@ -1,8 +1,10 @@
-"""WI-022 C9: only the services that need the notification key are given it (spec §17.7).
+"""WI-022 C9, WI-026 C15: only the services that need the notification key are given it (spec §17.7).
 
-The API encrypts and tests destinations; the worker sends deliveries. The
-dispatcher, the scheduler and the migration job never read a credential, so
-a leak from one of them must not reveal the key. Docker Compose resolves the
+The API encrypts and tests destinations; the worker sends deliveries; the
+scheduler sends alerts to administrators' destinations (ADR-0021, which is
+why WI-026 added it to this list). The dispatcher, the transcription worker
+and the migration job never read a credential, so a leak from one of them
+must not reveal the key. Docker Compose resolves the
 file's anchors and variables as it would when the stack starts, here from the
 placeholder values in `.env.example`.
 """
@@ -14,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def test_c9_only_the_api_and_the_worker_get_the_notification_key() -> None:
+def test_c9_only_the_api_the_worker_and_the_scheduler_get_the_notification_key() -> None:
     resolved = subprocess.run(
         [
             "docker",
@@ -45,4 +47,4 @@ def test_c9_only_the_api_and_the_worker_get_the_notification_key() -> None:
         if "NT2W_NOTIFICATION_KEY" in (service.get("environment") or {})
     }
 
-    assert holders == {"api", "worker"}
+    assert holders == {"api", "worker", "scheduler"}

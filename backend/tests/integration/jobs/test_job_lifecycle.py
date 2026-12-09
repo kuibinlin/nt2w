@@ -497,3 +497,38 @@ async def test_wi017_c4_a_stale_worker_cannot_postpone_the_job(
 
     job = await load_job(sessions, job_id)
     assert (job.status, job.attempts) == (JobStatus.RUNNING, 2)
+
+
+async def test_wi026_c1_each_way_an_attempt_fails_records_its_error_class_and_success_clears_it(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    """What administrators see of a failure is its class, never its message (WI-026 C1, C2)."""
+    failed = await enqueue_noop_job(sessions)
+    lease = await _claim_or_fail(sessions, failed, job_settings)
+    async with sessions.begin() as session:
+        await fail_job(session, lease, PermanentJobError("quotes outside text"), job_settings)
+
+    reclaimed = await enqueue_noop_job(sessions)
+    await _claim_or_fail(sessions, reclaimed, job_settings)
+    await age_lease(sessions, reclaimed)
+    await _reclaim(sessions, job_settings)
+
+    postponed = await enqueue_noop_job(sessions)
+    lease = await _claim_or_fail(sessions, postponed, job_settings)
+    async with sessions.begin() as session:
+        await postpone_job(session, lease, JobPostponed("a live stream"), job_settings)
+
+    retried_then_done = await enqueue_noop_job(sessions)
+    lease = await _claim_or_fail(sessions, retried_then_done, job_settings)
+    async with sessions.begin() as session:
+        await fail_job(session, lease, RuntimeError("the network dropped"), job_settings)
+    assert (await load_job(sessions, retried_then_done)).last_error_class == "RuntimeError"
+    await make_due(sessions, retried_then_done)
+    lease = await _claim_or_fail(sessions, retried_then_done, job_settings)
+    async with sessions.begin() as session:
+        await complete_job(session, lease)
+
+    assert (await load_job(sessions, failed)).last_error_class == "PermanentJobError"
+    assert (await load_job(sessions, reclaimed)).last_error_class == "LeaseExpired"
+    assert (await load_job(sessions, postponed)).last_error_class == "JobPostponed"
+    assert (await load_job(sessions, retried_then_done)).last_error_class is None

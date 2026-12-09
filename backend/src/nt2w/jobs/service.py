@@ -43,6 +43,7 @@ RECLAIM_BATCH_SIZE = 100
 LAST_ERROR_MAX_LENGTH = 1000
 
 LEASE_EXPIRED = "lease expired"
+LEASE_EXPIRED_CLASS = "LeaseExpired"
 
 
 @dataclass(frozen=True)
@@ -210,6 +211,7 @@ async def complete_job(session: AsyncSession, lease: Lease) -> None:
     job.finished_at = func.now()
     job.lease_expires_at = None
     job.last_error = None
+    job.last_error_class = None
 
 
 async def fail_job(
@@ -226,6 +228,7 @@ async def fail_job(
         session,
         job,
         description,
+        type(error).__name__,
         settings,
         permanent=isinstance(error, PermanentJobError),
         not_before_seconds=error.retry_after_seconds if isinstance(error, RetryAfter) else 0,
@@ -258,6 +261,7 @@ async def postpone_job(
             session,
             job,
             f"postponed for more than {settings.job_postpone_max_hours} hours; {description}",
+            type(reason).__name__,
             settings,
             permanent=True,
         )
@@ -271,6 +275,7 @@ async def postpone_job(
     job.available_at = retry_at
     job.lease_expires_at = None
     job.last_error = description
+    job.last_error_class = type(reason).__name__
     await _rearm_event(session, job.id, available_at=retry_at)
 
 
@@ -323,7 +328,7 @@ async def reclaim_expired_leases(session: AsyncSession, settings: JobSettings) -
     )
     jobs = list(expired)
     for job in jobs:
-        await _end_failed_attempt(session, job, LEASE_EXPIRED, settings)
+        await _end_failed_attempt(session, job, LEASE_EXPIRED, LEASE_EXPIRED_CLASS, settings)
     return len(jobs)
 
 
@@ -368,12 +373,14 @@ async def _end_failed_attempt(
     session: AsyncSession,
     job: ProcessingJob,
     description: str,
+    error_class: str,
     settings: JobSettings,
     *,
     permanent: bool = False,
     not_before_seconds: int = 0,
 ) -> None:
     job.last_error = description
+    job.last_error_class = error_class
     job.lease_expires_at = None
     if permanent or job.attempts >= settings.job_max_attempts:
         job.status = JobStatus.FAILED
