@@ -334,6 +334,16 @@ describe("the Admin jobs page", () => {
       "Summary: SummaryModelUnavailableBecauseTheServerHasNoSuchModelLoaded",
     );
     expect(failed?.textContent).toContain("after 5 attempts");
+    // UX-084: which log, and the command that shows it.
+    expect(scheduler.textContent).toContain(
+      "Its log says why: docker compose logs scheduler.",
+    );
+    expect(section("Latest failed jobs").textContent).toContain(
+      "Its full message is in the log of the worker that ran it, next to its job ID: " +
+        "docker compose logs transcription-worker for download and transcription " +
+        "(make transcription-log when that worker runs outside Docker), " +
+        "docker compose logs worker for the other stages.",
+    );
     expect(failed?.textContent).toContain(
       "Job 6f1c8a5e-1d0b-4b8e-9d55-0a2f3c4d5e6f",
     );

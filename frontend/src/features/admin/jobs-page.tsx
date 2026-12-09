@@ -185,10 +185,20 @@ function Scheduler({ scheduler }: { scheduler: JobsOverview["scheduler"] }) {
       {scheduler.is_stale && (
         <p className="mt-1 text-sm text-muted-foreground">
           Scheduled channel checks are not starting, and the checks that raise
-          alerts may have stopped with them. Its log says why.
+          alerts may have stopped with them. Its log says why:{" "}
+          <Command>docker compose logs scheduler</Command>.
         </p>
       )}
     </section>
+  );
+}
+
+/** A command an operator types on the host, to be read and copied as it is. */
+function Command({ children }: { children: string }) {
+  return (
+    <code className="rounded-sm bg-muted px-1 font-mono [overflow-wrap:anywhere] text-foreground">
+      {children}
+    </code>
   );
 }
 
@@ -330,13 +340,18 @@ function FailedJobs({
         <p className="mt-2 text-sm text-muted-foreground">
           No job has failed for good. A job that does is listed here with the
           kind of error and the video it was about; its full message is in the
-          logs, by its job ID.
+          log of the worker that ran it.
         </p>
       ) : (
         <>
           <p className="mt-1 text-sm text-muted-foreground">
-            Each failed for good after its retries. The full message is in the
-            logs, by its job ID.
+            Each failed for good after its retries. Its full message is in the
+            log of the worker that ran it, next to its job ID:{" "}
+            <Command>docker compose logs transcription-worker</Command> for
+            download and transcription (
+            <Command>make transcription-log</Command> when that worker runs
+            outside Docker), <Command>docker compose logs worker</Command> for
+            the other stages.
           </p>
           <ul className="mt-3 divide-y border-y">
             {failedJobs.map((job) => (
