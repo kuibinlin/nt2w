@@ -152,6 +152,9 @@ ROUTES: dict[tuple[str, str], Route] = {
     ("POST", "/admin/accounts/{account_id}/reactivate"): Route(ADMIN),
     ("PUT", "/admin/accounts/{account_id}/role"): Route(ADMIN, body={"role": "admin"}),
     ("POST", "/admin/accounts/{account_id}/reset-password"): Route(ADMIN),
+    # Shared content no one follows any more (WI-029).
+    ("GET", "/admin/unreferenced-channels"): Route(ADMIN),
+    ("DELETE", "/admin/unreferenced-channels/{channel_id}"): Route(ADMIN),
 }
 
 STATE_CHANGING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
