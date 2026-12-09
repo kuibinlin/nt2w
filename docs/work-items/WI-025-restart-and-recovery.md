@@ -1,6 +1,6 @@
 # WI-025: The stack is stopped and started again, and nothing is lost
 
-- **Status:** Draft
+- **Status:** In progress
 - **Milestone:** M6 (slice 1)
 - **Requirements:** FR-07 ("recover interrupted jobs after restart"), FR-08; spec §12 (reliability)
 - **Spec sections:** §5, §12, §13 (AC-21), §17.3, §17.8
