@@ -135,6 +135,36 @@ class Settings(BaseSettings):
     channels_per_user: int = Field(default=200, ge=1, le=10_000)
     """The most channels one user may follow, paused ones included; four times the most the specification expects (§17.9)."""
 
+    redis_url: SecretStr | None = None
+    """For example redis://:password@redis:6379/0. The API counts per-client requests there; the job processes carry job messages.
+
+    Required by the API (`main.create_app_from_environment`) and the job
+    processes. An application built without it, as tests not about the limits
+    build theirs, applies no per-client limit.
+    """
+
+    trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
+    """How many reverse proxies in front of NT2W append the client's address to X-Forwarded-For (core/client_address.py).
+
+    0, the default, trusts no header: every request counts as one client.
+    Behind one reverse proxy (Caddy, nginx, Traefik) set 1.
+    """
+
+    sign_in_client_limit: int = Field(default=30, ge=1, le=10_000)
+    """Sign-in attempts one client may make within the window, whatever the usernames (§17.2)."""
+
+    sign_in_client_window_minutes: int = Field(default=15, ge=1, le=1440)
+
+    registration_client_limit: int = Field(default=5, ge=1, le=1000)
+    """Requests for an account one client may send within the window."""
+
+    registration_client_window_minutes: int = Field(default=60, ge=1, le=1440)
+
+    search_client_limit: int = Field(default=60, ge=1, le=10_000)
+    """Searches, pages of results included, one client may run within the window."""
+
+    search_client_window_minutes: int = Field(default=1, ge=1, le=1440)
+
     # Notification destinations (FR-15, spec §17.7, WI-016).
     notification_key: SecretStr | None = None
     """Encrypts destinations' tokens and webhook URLs in the database. Without it none can be saved or used.
@@ -172,6 +202,16 @@ class Settings(BaseSettings):
             raise ValueError("is not a key: 32 random bytes in URL-safe base64") from None
         if len(key) != 32:
             raise ValueError("is not a key: 32 random bytes in URL-safe base64")
+        return value
+
+    @field_validator("redis_url")
+    @classmethod
+    def _must_be_a_redis_address(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return value
+        scheme = value.get_secret_value().partition("://")[0]
+        if scheme not in ("redis", "rediss"):
+            raise ValueError("must start with redis:// or rediss://")
         return value
 
     @field_validator("schedule_default_times")
@@ -220,7 +260,7 @@ class JobSettings(Settings):
     """
 
     redis_url: SecretStr
-    """For example redis://:password@redis:6379/0. Redis carries job messages only."""
+    """As for the API, but required: Redis carries the job messages."""
 
     job_lease_seconds: int = Field(default=120, ge=30, le=3600)
     """How long a claimed job stays its worker's without a heartbeat."""
@@ -362,14 +402,6 @@ class JobSettings(Settings):
                 f"{ENVIRONMENT_PREFIX}DOWNLOAD_MAX_DURATION_MINUTES"
             )
         return self
-
-    @field_validator("redis_url")
-    @classmethod
-    def _must_be_a_redis_address(cls, value: SecretStr) -> SecretStr:
-        scheme = value.get_secret_value().partition("://")[0]
-        if scheme not in ("redis", "rediss"):
-            raise ValueError("must start with redis:// or rediss://")
-        return value
 
     @field_validator("job_heartbeat_seconds")
     @classmethod

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query
 
 from nt2w.accounts.sessions import CurrentUser
 from nt2w.accounts.timezones import user_timezone
+from nt2w.core.client_limits import LimitedRequest, limited_per_client
 from nt2w.core.dependencies import AppSettings, DatabaseSession
 from nt2w.core.pagination import (
     InvalidCursor,
@@ -33,7 +34,7 @@ LATEST_DATE = date(9000, 1, 1)
 YOUTUBE_CHANNEL_ID = r"^[A-Za-z0-9_-]{1,64}$"
 
 
-@router.get("/search")
+@router.get("/search", dependencies=[limited_per_client(LimitedRequest.SEARCH)])
 async def search(
     user: CurrentUser,
     session: DatabaseSession,

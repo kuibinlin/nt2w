@@ -137,8 +137,19 @@ services:
       NT2W_NOTIFICATION_TIMEOUT_SECONDS: ${NT2W_NOTIFICATION_TIMEOUT_SECONDS:-10}
       NT2W_NOTIFICATION_TESTS_PER_HOUR: ${NT2W_NOTIFICATION_TESTS_PER_HOUR:-10}
       NT2W_SEARCH_TIMEOUT_MS: ${NT2W_SEARCH_TIMEOUT_MS:-5000}
+      # Quotas and per-client limits, counted in Redis (ADR-0020).
+      NT2W_REDIS_URL: redis://:${NT2W_REDIS_PASSWORD:?run make install to add it to .env}@redis:6379/0
+      NT2W_CHANNELS_PER_USER: ${NT2W_CHANNELS_PER_USER:-200}
+      NT2W_SIGN_IN_CLIENT_LIMIT: ${NT2W_SIGN_IN_CLIENT_LIMIT:-30}
+      NT2W_SIGN_IN_CLIENT_WINDOW_MINUTES: ${NT2W_SIGN_IN_CLIENT_WINDOW_MINUTES:-15}
+      NT2W_REGISTRATION_CLIENT_LIMIT: ${NT2W_REGISTRATION_CLIENT_LIMIT:-5}
+      NT2W_REGISTRATION_CLIENT_WINDOW_MINUTES: ${NT2W_REGISTRATION_CLIENT_WINDOW_MINUTES:-60}
+      NT2W_SEARCH_CLIENT_LIMIT: ${NT2W_SEARCH_CLIENT_LIMIT:-60}
+      NT2W_SEARCH_CLIENT_WINDOW_MINUTES: ${NT2W_SEARCH_CLIENT_WINDOW_MINUTES:-1}
+      NT2W_TRUSTED_PROXY_HOPS: ${NT2W_TRUSTED_PROXY_HOPS:-0}
     depends_on:
       migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 10s
