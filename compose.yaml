@@ -5,6 +5,15 @@
 # .env (created by `make install`), never from this file.
 name: nt2w
 
+# Every service's log is kept by Docker in rotated files, at most
+# NT2W_LOG_MAX_FILES files of NT2W_LOG_MAX_SIZE each, so that no log grows
+# without bound (spec §17.8; WI-026). `docker compose logs` still reads them.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: ${NT2W_LOG_MAX_SIZE:-10m}
+    max-file: "${NT2W_LOG_MAX_FILES:-5}"
+
 x-backend-environment: &backend-environment
   NT2W_DATABASE_URL: postgresql+psycopg://nt2w:${NT2W_POSTGRES_PASSWORD:?run make install to create .env}@postgres:5432/nt2w
   NT2W_LOG_LEVEL: ${NT2W_LOG_LEVEL:-INFO}
@@ -27,11 +36,14 @@ x-backend-environment: &backend-environment
   NT2W_SCHEDULER_TICK_SECONDS: ${NT2W_SCHEDULER_TICK_SECONDS:-60}
   NT2W_SYNC_MAX_DAYS: ${NT2W_SYNC_MAX_DAYS:-31}
   NT2W_MANUAL_SYNCS_PER_HOUR: ${NT2W_MANUAL_SYNCS_PER_HOUR:-10}
+  # The scheduler alerts on it; the Admin jobs page shows a stale scheduler by it.
+  NT2W_ALERT_SCHEDULER_STALE_MINUTES: ${NT2W_ALERT_SCHEDULER_STALE_MINUTES:-10}
 
 x-backend: &backend
   build: ./backend
   image: nt2w-backend:local
   environment: *backend-environment
+  logging: *logging
 
 # The dispatcher and the workers: Redis and the job timings of ADR-0005, and
 # the postponement, stream bound and concurrency of ADR-0013.
@@ -75,6 +87,7 @@ services:
       POSTGRES_PASSWORD: ${NT2W_POSTGRES_PASSWORD:?run make install to create .env}
     volumes:
       - postgres-data:/var/lib/postgresql
+    logging: *logging
     healthcheck:
       test: ["CMD", "pg_isready", "--username=nt2w", "--dbname=nt2w"]
       interval: 5s
@@ -104,6 +117,7 @@ services:
         <<< "requirepass $$NT2W_REDIS_PASSWORD"
     volumes:
       - redis-data:/data
+    logging: *logging
     healthcheck:
       test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$NT2W_REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
       interval: 5s
@@ -137,6 +151,8 @@ services:
       NT2W_NOTIFICATION_TIMEOUT_SECONDS: ${NT2W_NOTIFICATION_TIMEOUT_SECONDS:-10}
       NT2W_NOTIFICATION_TESTS_PER_HOUR: ${NT2W_NOTIFICATION_TESTS_PER_HOUR:-10}
       NT2W_SEARCH_TIMEOUT_MS: ${NT2W_SEARCH_TIMEOUT_MS:-5000}
+      # Lets a Prometheus read /metrics; empty, only administrators may (WI-026).
+      NT2W_METRICS_TOKEN: ${NT2W_METRICS_TOKEN:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:
@@ -260,6 +276,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     volumes:
       - ollama-models:/root/.ollama
+    logging: *logging
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 15s
@@ -275,10 +292,24 @@ services:
           memory: ${NT2W_OLLAMA_MEMORY:-8G}
 
   # The scheduler (ADR-0015): starts due scheduled checks once a minute. It
-  # needs PostgreSQL only; a second one would idle under the tick's lock.
+  # needs PostgreSQL only; a second one would idle under the tick's lock. It
+  # also runs the health check, which sends alerts to administrators'
+  # destinations (ADR-0021), so it holds the key that reads their credentials.
   scheduler:
     <<: *backend
     command: ["python", "-m", "nt2w.scheduler_main"]
+    environment:
+      <<: *backend-environment
+      NT2W_NOTIFICATION_KEY: ${NT2W_NOTIFICATION_KEY:?run make install to add it to .env}
+      NT2W_NOTIFICATION_TIMEOUT_SECONDS: ${NT2W_NOTIFICATION_TIMEOUT_SECONDS:-10}
+      NT2W_PUBLIC_URL: ${NT2W_PUBLIC_URL:-}
+      NT2W_ALERT_CHECK_SECONDS: ${NT2W_ALERT_CHECK_SECONDS:-60}
+      NT2W_ALERT_REPEAT_HOURS: ${NT2W_ALERT_REPEAT_HOURS:-24}
+      NT2W_ALERT_DISK_PATH: ${NT2W_ALERT_DISK_PATH:-/}
+      NT2W_ALERT_DISK_FREE_PERCENT: ${NT2W_ALERT_DISK_FREE_PERCENT:-10}
+      NT2W_ALERT_QUEUE_WAIT_MINUTES: ${NT2W_ALERT_QUEUE_WAIT_MINUTES:-240}
+      NT2W_ALERT_FAILURES: ${NT2W_ALERT_FAILURES:-5}
+      NT2W_ALERT_FAILURE_WINDOW_MINUTES: ${NT2W_ALERT_FAILURE_WINDOW_MINUTES:-60}
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:
@@ -300,6 +331,7 @@ services:
       NT2W_API_INTERNAL_URL: http://api:8000
     ports:
       - "127.0.0.1:${NT2W_PORT:-3000}:3000"
+    logging: *logging
     depends_on:
       api: { condition: service_healthy }
     healthcheck:
