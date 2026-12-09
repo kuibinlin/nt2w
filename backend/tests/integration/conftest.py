@@ -229,7 +229,7 @@ def api_client(
 
 @dataclass(frozen=True)
 class SignedInUser:
-    """An active, ordinary account with a live session, making requests to the test's API."""
+    """An active account with a live session, making requests to the test's API."""
 
     id: uuid.UUID
     username: str
@@ -266,8 +266,8 @@ class TwoUsers(NamedTuple):
 def two_users(api_settings: Settings, api_client: TestClient) -> TwoUsers:
     """Two ordinary accounts, "first" and "second", each signed in to the test's API."""
     return TwoUsers(
-        first=_sign_in_new_user(api_settings, api_client, "first"),
-        second=_sign_in_new_user(api_settings, api_client, "second"),
+        first=sign_in_new_user(api_settings, api_client, "first"),
+        second=sign_in_new_user(api_settings, api_client, "second"),
     )
 
 
@@ -277,7 +277,13 @@ def two_user_library(api_settings: Settings, two_users: TwoUsers) -> TwoUserLibr
     return build_two_user_library(api_settings, two_users.first, two_users.second)
 
 
-def _sign_in_new_user(settings: Settings, client: TestClient, username: str) -> SignedInUser:
+def sign_in_new_user(
+    settings: Settings,
+    client: TestClient,
+    username: str,
+    role: UserRole = UserRole.USER,
+    must_change_password: bool = False,
+) -> SignedInUser:
     """Create an active account and start a session for it, as signing in does."""
     password = f"{username} has a long enough password"
 
@@ -294,8 +300,9 @@ def _sign_in_new_user(settings: Settings, client: TestClient, username: str) -> 
                             username=username,
                             email=f"{username}@example.org",
                             password_hash=await passwords.hash(password),
-                            role=UserRole.USER,
+                            role=role,
                             status=UserStatus.ACTIVE,
+                            must_change_password=must_change_password,
                         )
                         .returning(User.id)
                     )
