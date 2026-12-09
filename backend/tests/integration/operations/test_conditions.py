@@ -5,6 +5,8 @@ from pathlib import Path
 
 from sqlalchemy import func, insert
 
+from nt2w.accounts.tables import UserRole
+from nt2w.backups.tables import BackupRun
 from nt2w.core.settings import Settings
 from nt2w.jobs.tables import JobStage, JobStatus
 from nt2w.operations.conditions import (
@@ -13,6 +15,7 @@ from nt2w.operations.conditions import (
     Condition,
     DiskUsage,
     Finding,
+    backup,
     disk_free,
     queue_wait,
     scheduler_stale,
@@ -21,7 +24,7 @@ from nt2w.operations.conditions import (
 from nt2w.operations.heartbeats import SCHEDULER
 from nt2w.operations.tables import Heartbeat
 from tests.integration.notifications.support import Sessions
-from tests.integration.operations.support import ERROR_TEXT_MARKER, add_job
+from tests.integration.operations.support import ERROR_TEXT_MARKER, add_account, add_job
 
 GIB = 1024**3
 HALF_FREE = DiskUsage(total_bytes=100 * GIB, free_bytes=50 * GIB)
@@ -50,13 +53,87 @@ async def beat(sessions: Sessions, ago: timedelta) -> None:
         await session.execute(insert(Heartbeat).values(service=SCHEDULER, beat_at=func.now() - ago))
 
 
+async def add_backup(sessions: Sessions, *, hours_ago: float, succeeded: bool) -> None:
+    finished = func.now() - timedelta(hours=hours_ago)
+    outcome = (
+        {"file_name": "nt2w-example.dump", "size_bytes": 1024}
+        if succeeded
+        else {"failure": "pg_dump failed; see the backup service's log"}
+    )
+    async with sessions.begin() as session:
+        await session.execute(
+            insert(BackupRun).values(
+                started_at=finished - timedelta(minutes=5),
+                finished_at=finished,
+                succeeded=succeeded,
+                **outcome,
+            )
+        )
+
+
 def test_c9_every_condition_is_registered_once_under_its_permanent_name() -> None:
     assert dict(CONDITIONS) == {
         "disk_free": disk_free,
         "scheduler_stale": scheduler_stale,
         "queue_wait": queue_wait,
         "stage_failures": stage_failures,
+        "backup": backup,
     }
+
+
+async def test_c16_a_recent_backup_that_worked_raises_nothing(
+    sessions: Sessions, settings: Settings
+) -> None:
+    await add_account(sessions, "admin", UserRole.ADMIN, created_hours_ago=1000)
+    await add_backup(sessions, hours_ago=48, succeeded=False)
+    await add_backup(sessions, hours_ago=settings.alert_backup_max_age_hours - 1, succeeded=True)
+
+    assert await findings(sessions, settings, backup) == []
+
+
+async def test_c16_a_latest_backup_that_failed_fires_with_its_reason(
+    sessions: Sessions, settings: Settings
+) -> None:
+    await add_backup(sessions, hours_ago=3, succeeded=True)
+    await add_backup(sessions, hours_ago=1, succeeded=False)
+
+    [failed] = await findings(sessions, settings, backup)
+
+    assert failed.subject == ""
+    assert failed.message == (
+        "The latest backup failed 1 hour ago: pg_dump failed; see the backup service's log."
+    )
+
+
+async def test_c16_a_last_success_older_than_the_threshold_fires_though_nothing_failed(
+    sessions: Sessions, settings: Settings
+) -> None:
+    """A backup that cannot reach the database records nothing: only the age shows it."""
+    max_age = settings.alert_backup_max_age_hours
+    await add_backup(sessions, hours_ago=max_age + 1, succeeded=True)
+
+    [stale] = await findings(sessions, settings, backup)
+
+    assert stale.message.startswith(
+        f"The last backup that worked finished {max_age + 1} hours ago; "
+        f"the alert is at {max_age} hours."
+    )
+
+
+async def test_c16_with_no_backup_ever_it_fires_only_once_the_installation_is_older_than_the_threshold(
+    sessions: Sessions, settings: Settings
+) -> None:
+    max_age = settings.alert_backup_max_age_hours
+    assert await findings(sessions, settings, backup) == []  # no account yet
+
+    await add_account(sessions, "admin", UserRole.ADMIN, created_hours_ago=max_age - 1)
+    assert await findings(sessions, settings, backup) == []
+
+    await add_account(sessions, "earlier", UserRole.ADMIN, created_hours_ago=max_age + 2)
+    [never] = await findings(sessions, settings, backup)
+    assert never.message.startswith(
+        f"No backup has worked yet, {max_age + 2} hours after the first account was made"
+    )
 
 
 async def test_c9_disk_free_fires_below_its_threshold(

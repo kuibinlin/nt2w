@@ -27,6 +27,7 @@ def test_c14_by_default_no_token_reads_the_metrics_and_the_thresholds_are_set() 
     assert settings.alert_scheduler_stale_minutes == 10
     assert settings.alert_queue_wait_minutes == 240
     assert (settings.alert_failures, settings.alert_failure_window_minutes) == (5, 60)
+    assert settings.alert_backup_max_age_hours == 26
 
 
 def test_c14_an_empty_token_is_no_token(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -67,6 +68,7 @@ def test_c14_a_short_token_is_refused_without_repeating_it(
         ("NT2W_ALERT_QUEUE_WAIT_MINUTES", "a while"),
         ("NT2W_ALERT_FAILURES", "0"),
         ("NT2W_ALERT_FAILURE_WINDOW_MINUTES", "2"),
+        ("NT2W_ALERT_BACKUP_MAX_AGE_HOURS", "1"),
     ],
 )
 def test_c14_an_out_of_bounds_threshold_names_the_variable(

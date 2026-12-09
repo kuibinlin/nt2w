@@ -4,7 +4,7 @@
 - **Milestone:** M6 (roadmap M6, slice 2)
 - **Requirements:** NFR operations (spec §17.8: dashboard, metrics, alerts, log rotation); FR-02 (administrators only); FR-15 (destinations reused for alerts)
 - **Spec sections:** §10 (a new `alerts` table and a `heartbeats` table; a column on `processing_jobs`), §11 (Admin jobs page), §12, §17.3, §17.4, §17.7, §17.8, §18.1 (`prometheus-client`)
-- **Depends on:** WI-008 (jobs), WI-010 (administration), WI-016 and WI-022 (destinations and sending), WI-019 (scheduler) · decisions ADR-0021 (alerts in-app, to administrators), ADR-0004 (one migration), the owner's "no Sentry" (2026-12-09)
+- **Depends on:** WI-008 (jobs), WI-010 (administration), WI-016 and WI-022 (destinations and sending), WI-019 (scheduler), WI-027 (backups: `backups.service.latest_backup`) · decisions ADR-0021 (alerts in-app, to administrators), ADR-0004 (one migration), the owner's "no Sentry" (2026-12-09)
 
 ## Outcome
 
@@ -18,7 +18,7 @@ An administrator opens **Admin → Jobs** and sees, per stage, how many jobs wai
 - Package `operations`: the Admin jobs overview, the metrics, the health check and its conditions, and their routes.
 - `GET /admin/jobs` (administrators only; the service checks again) and the **Admin jobs page** at `/admin/jobs`, linked from the Admin page; phone and desktop; loading, error, not-permitted and empty states; refreshed every 30 seconds.
 - `GET /metrics` (`/api/metrics` through the frontend) in the Prometheus text format with `prometheus-client`: readable by an administrator's session, or with `Authorization: Bearer <NT2W_METRICS_TOKEN>` when that setting is set; off by default.
-- The health check, run by the scheduler process every `NT2W_ALERT_CHECK_SECONDS` under its own advisory lock. Conditions: disk free below a percentage; scheduler heartbeat stale or missing; the oldest due job of a stage waiting too long; a stage failing repeatedly (jobs failed for good, or waiting to retry after a failed attempt, within a window). Each threshold is a typed setting in `.env.example`.
+- The health check, run by the scheduler process every `NT2W_ALERT_CHECK_SECONDS` under its own advisory lock. Conditions: disk free below a percentage; scheduler heartbeat stale or missing; the oldest due job of a stage waiting too long; a stage failing repeatedly (jobs failed for good, or waiting to retry after a failed attempt, within a window); the latest backup failed, or none has worked for too long (added at the coordinator's request once WI-027 was merged). Each threshold is a typed setting in `.env.example`.
 - Sending alerts to every enabled destination of every active administrator through the existing adapters and `sending.send` (`notifications.administrators.notify_administrators`).
 - `logging` (json-file, bounded size and file count) on every service of `compose.yaml`; the native compose files only add ports or environment to services defined there, which inherit it.
 - The scheduler service gets the notification key, its timeout, the public address and the alert settings; WI-022's C9 test now expects api, worker and scheduler (the scheduler reads administrators' credentials to send alerts, as ADR-0021 decides).
@@ -26,7 +26,6 @@ An administrator opens **Admin → Jobs** and sees, per stage, how many jobs wai
 ## Out of scope
 
 - A "retry this failed job" action: not uniformly safe with the existing machinery. A failed `process_video` may already have a newer job for the same video (the partial unique index), a failed delivery is refused by its own work once its delivery is `failed`, and a failed discovery job belongs to sync runs whose request already shows the failure. Each stage needs its own rule; listed under Follow-ups.
-- The "last backup failed or too old" condition: WI-027 adds it, as one function and one entry in `operations/conditions.py`.
 - Discovery lag, model health and processing throughput on the page (§17.8 lists them): follow-up, after the load and benchmark slice measures what matters.
 - An optional Grafana or Alertmanager profile (ADR-0021: not in the first release).
 - Per-attempt history of jobs: "retried" is read from finished jobs that needed more than one attempt.
@@ -51,6 +50,7 @@ An administrator opens **Admin → Jobs** and sees, per stage, how many jobs wai
 | C13 | Every service, with every profile and with the native compose files, logs with a bounded json-file driver | integration | `docker compose config` resolved with `.env.example` and each compose file combination |
 | C14 | The new settings are typed and bounded; a bad value stops start-up naming the variable; the metrics token is a secret of at least 32 characters | unit | Settings built with good and bad values |
 | C15 | Only api, worker and scheduler hold the notification key | integration | WI-022's C9 test, its expected set changed for ADR-0021 |
+| C16 | The backup condition fires when the latest backup failed (with its reason); when the last success is older than `NT2W_ALERT_BACKUP_MAX_AGE_HOURS` (a backup that cannot reach the database records nothing); and when none has ever worked and the first account is older than that; not for a recent success after an older failure, nor on a new installation | integration | Backup runs and accounts written at known ages around the threshold |
 
 Failure cases to test: wrong user (C2), duplicate (C7, C11), crash or interruption (C11: a check that stopped after claiming the notice does not send twice; the repeat interval re-sends), bad or hostile input (C4 tokens; C10 outside text in `last_error`), a platform failing (C10), a failing check (C12).
 

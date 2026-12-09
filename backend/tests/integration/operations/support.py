@@ -28,6 +28,8 @@ async def add_account(
     username: str,
     role: UserRole = UserRole.USER,
     status: UserStatus = UserStatus.ACTIVE,
+    *,
+    created_hours_ago: int = 0,
 ) -> uuid.UUID:
     async with sessions.begin() as session:
         user_id: uuid.UUID | None = await session.scalar(
@@ -38,6 +40,7 @@ async def add_account(
                 password_hash="not a real hash",
                 role=role,
                 status=status,
+                created_at=func.now() - timedelta(hours=created_hours_ago),
             )
             .returning(User.id)
         )

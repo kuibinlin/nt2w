@@ -196,6 +196,9 @@ class Settings(BaseSettings):
     alert_queue_wait_minutes: int = Field(default=240, ge=5, le=7 * 24 * 60)
     """Alert when a stage's oldest job has been due this long, and none of its jobs started meanwhile."""
 
+    alert_backup_max_age_hours: int = Field(default=26, ge=2, le=30 * 24)
+    """Alert when no backup has worked for this long; above the backup service's own interval."""
+
     alert_failures: int = Field(default=5, ge=1, le=1000)
     """Alert when this many jobs of one stage failed within the window (for good, or waiting to retry)."""
 

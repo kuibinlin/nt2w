@@ -22,6 +22,8 @@ from typing import NamedTuple
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from nt2w.accounts.tables import User
+from nt2w.backups.service import latest_backup
 from nt2w.core.settings import Settings
 from nt2w.jobs.service import JobPostponed
 from nt2w.jobs.tables import WAITING_STATUSES, JobStage, JobStatus, ProcessingJob
@@ -185,11 +187,56 @@ async def stage_failures(context: CheckContext) -> list[Finding]:
     ]
 
 
+async def backup(context: CheckContext) -> list[Finding]:
+    """The latest backup failed, or none has worked for longer than the threshold.
+
+    A backup that cannot reach the database records nothing, so the age of the
+    last success is what catches a backup service that stopped or cannot
+    connect. Before any backup has worked, the age is counted from the first
+    account, so that a new installation is not alerted on in its first hours.
+    """
+    max_age_hours = context.settings.alert_backup_max_age_hours
+    state = await latest_backup(context.session)
+    now = await context.session.scalar(select(func.now()))
+    assert now is not None  # now() is never NULL
+    if state.latest is not None and not state.latest.succeeded:
+        return [
+            Finding(
+                "",
+                f"The latest backup failed {_hours(now - state.latest.finished_at)} ago: "
+                f"{state.latest.failure}.",
+            )
+        ]
+    if state.latest_success is not None:
+        age = now - state.latest_success.finished_at
+        if age < timedelta(hours=max_age_hours):
+            return []
+        return [
+            Finding(
+                "",
+                f"The last backup that worked finished {_hours(age)} ago; the alert is at "
+                f"{max_age_hours} hours. Check that the backup service is running.",
+            )
+        ]
+    first_account_at = await context.session.scalar(select(func.min(User.created_at)))
+    if first_account_at is None or now - first_account_at < timedelta(hours=max_age_hours):
+        return []
+    return [
+        Finding(
+            "",
+            f"No backup has worked yet, {_hours(now - first_account_at)} after the first account "
+            f"was made; the alert is at {max_age_hours} hours. Check that the backup service "
+            "is running.",
+        )
+    ]
+
+
 CONDITIONS: Mapping[str, Condition] = {
     "disk_free": disk_free,
     "scheduler_stale": scheduler_stale,
     "queue_wait": queue_wait,
     "stage_failures": stage_failures,
+    "backup": backup,
 }
 """Every condition the health check evaluates, by the name its alerts are stored under. Names are permanent."""
 
@@ -200,6 +247,11 @@ def _stage_name(stage: str) -> str:
 
 def _jobs(count: int) -> str:
     return "job" if count == 1 else "jobs"
+
+
+def _hours(age: timedelta) -> str:
+    hours = int(age.total_seconds() // 3600)
+    return "1 hour" if hours == 1 else f"{hours} hours"
 
 
 def _minutes(seconds: float) -> str:

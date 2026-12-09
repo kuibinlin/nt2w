@@ -61,5 +61,5 @@ def test_c13_every_service_logs_to_rotated_files_of_bounded_size(files: list[str
         != {"driver": "json-file", "options": {"max-size": "10m", "max-file": "5"}}
     }
 
-    assert len(services) == 10
+    assert len(services) == 11  # every profile's service, the backup service (WI-027) included
     assert unbounded == {}

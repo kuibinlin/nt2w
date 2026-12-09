@@ -311,6 +311,7 @@ services:
       NT2W_ALERT_QUEUE_WAIT_MINUTES: ${NT2W_ALERT_QUEUE_WAIT_MINUTES:-240}
       NT2W_ALERT_FAILURES: ${NT2W_ALERT_FAILURES:-5}
       NT2W_ALERT_FAILURE_WINDOW_MINUTES: ${NT2W_ALERT_FAILURE_WINDOW_MINUTES:-60}
+      NT2W_ALERT_BACKUP_MAX_AGE_HOURS: ${NT2W_ALERT_BACKUP_MAX_AGE_HOURS:-26}
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:
@@ -342,6 +343,7 @@ services:
       NT2W_BACKUP_KEEP: ${NT2W_BACKUP_KEEP:-7}
     volumes:
       - ${NT2W_BACKUP_FOLDER:-backups}:/backups
+    logging: *logging
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:

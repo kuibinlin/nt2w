@@ -100,9 +100,9 @@ function OpenAlerts({ alerts }: { alerts: JobsOverview["alerts"] }) {
       </h2>
       {alerts.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">
-          None. NT2W regularly checks disk space, the scheduler, waiting jobs
-          and repeated failures, and sends each new alert to the destinations of
-          every administrator.
+          None. NT2W regularly checks disk space, the scheduler, waiting jobs,
+          repeated failures and backups, and sends each new alert to the
+          destinations of every administrator.
         </p>
       ) : (
         <ul className="mt-3 space-y-3">
