@@ -15,16 +15,16 @@ health check (`alerts.py`) raises, sends and resolves alerts for every entry.
 import shutil
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import NamedTuple
 
-from sqlalchemy import Float, SQLColumnExpression, and_, cast, extract, func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.sql.elements import ColumnElement
 
 from nt2w.core.settings import Settings
 from nt2w.jobs.tables import WAITING_STATUSES, JobStage, JobStatus, ProcessingJob
+from nt2w.operations.ages import seconds_since
 from nt2w.operations.heartbeats import SCHEDULER
 from nt2w.operations.tables import Heartbeat
 
@@ -92,7 +92,7 @@ async def scheduler_stale(context: CheckContext) -> list[Finding]:
     """The scheduler has not finished a tick for longer than the threshold, or never has."""
     threshold_minutes = context.settings.alert_scheduler_stale_minutes
     age_seconds: float | None = await context.session.scalar(
-        select(_seconds_since(Heartbeat.beat_at)).where(Heartbeat.service == SCHEDULER)
+        select(seconds_since(Heartbeat.beat_at)).where(Heartbeat.service == SCHEDULER)
     )
     if age_seconds is None:
         return [Finding("", "The scheduler has never finished a tick: no scheduled check starts.")]
@@ -116,7 +116,7 @@ async def queue_wait(context: CheckContext) -> list[Finding]:
     threshold_minutes = context.settings.alert_queue_wait_minutes
     oldest_due = func.min(ProcessingJob.available_at)
     stuck_stages = await context.session.execute(
-        select(ProcessingJob.stage, func.count(), _seconds_since(oldest_due))
+        select(ProcessingJob.stage, func.count(), seconds_since(oldest_due))
         .where(
             ProcessingJob.status.in_(WAITING_STATUSES),
             ProcessingJob.available_at <= func.now(),
@@ -184,11 +184,6 @@ CONDITIONS: Mapping[str, Condition] = {
     "stage_failures": stage_failures,
 }
 """Every condition the health check evaluates, by the name its alerts are stored under. Names are permanent."""
-
-
-def _seconds_since(moment: SQLColumnExpression[datetime]) -> ColumnElement[float]:
-    """How long ago `moment` was, by PostgreSQL's clock, in seconds."""
-    return cast(extract("epoch", func.now() - moment), Float)
 
 
 def _stage_name(stage: str) -> str:

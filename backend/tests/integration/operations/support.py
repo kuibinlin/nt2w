@@ -1,13 +1,21 @@
 """What the operations tests share: accounts in any role and state, jobs in any state, and reading alerts back."""
 
+import asyncio
 import uuid
 from datetime import datetime, timedelta
 
+from fastapi.testclient import TestClient
 from sqlalchemy import func, insert, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from nt2w.accounts import service as accounts
+from nt2w.accounts.passwords import PasswordHasher
 from nt2w.accounts.tables import User, UserRole, UserStatus
+from nt2w.core.database import create_database_engine
+from nt2w.core.settings import Settings
 from nt2w.jobs.tables import JobStage, JobStatus, ProcessingJob
 from nt2w.operations.tables import Alert
+from tests.integration.conftest import SignedInUser
 from tests.integration.notifications.support import Sessions
 
 # Must never leave the database through an alert, the overview or the metrics:
@@ -89,6 +97,39 @@ async def notified_long_ago(sessions: Sessions, hours: int) -> None:
             .where(Alert.resolved_at.is_(None))
             .values(notified_at=func.now() - timedelta(hours=hours))
         )
+
+
+def sign_in_administrator(settings: Settings, client: TestClient) -> SignedInUser:
+    """An active administrator, "admin", with a live session on the test's API."""
+    password = "admin has a long enough password"
+
+    async def create_and_sign_in() -> tuple[uuid.UUID, str]:
+        passwords = PasswordHasher(settings)
+        engine = create_database_engine(settings)
+        try:
+            async with AsyncSession(engine, expire_on_commit=False) as session:
+                async with session.begin():
+                    user_id = await session.scalar(
+                        insert(User)
+                        .values(
+                            username="admin",
+                            email="admin@example.org",
+                            password_hash=await passwords.hash(password),
+                            role=UserRole.ADMIN,
+                            status=UserStatus.ACTIVE,
+                        )
+                        .returning(User.id)
+                    )
+                token = await accounts.sign_in(
+                    session, passwords, "admin", password, timedelta(days=1), None
+                )
+        finally:
+            await engine.dispose()
+        assert user_id is not None
+        return user_id, token
+
+    user_id, token = asyncio.run(create_and_sign_in())
+    return SignedInUser(id=user_id, username="admin", session_token=token, client=client)
 
 
 async def database_now(sessions: Sessions) -> datetime:

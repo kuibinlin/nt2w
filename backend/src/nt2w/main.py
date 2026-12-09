@@ -24,6 +24,7 @@ from nt2w.library import routes as library_routes
 from nt2w.notifications import routes as notifications_routes
 from nt2w.notifications.credentials import CredentialCipher
 from nt2w.notifications.sending import platform_client
+from nt2w.operations import routes as operations_routes
 from nt2w.preferences import routes as preferences_routes
 from nt2w.scheduling import routes as scheduling_routes
 from nt2w.search import routes as search_routes
@@ -93,6 +94,8 @@ def create_app(
     app.include_router(search_routes.router)
     app.include_router(scheduling_routes.router)
     app.include_router(preferences_routes.router)
+    app.include_router(operations_routes.admin_router)
+    app.include_router(operations_routes.metrics_router)
     return app
 
 
