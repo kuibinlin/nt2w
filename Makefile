@@ -34,6 +34,9 @@ install: ## Install locked dependencies, the git hooks and a local .env
 			.env.example > .env; \
 		echo "Created .env with random database and Redis passwords and a notification key, for plain HTTP on this machine."; \
 	fi
+	@if [ -n "$$(tail -c 1 .env)" ]; then \
+		echo >> .env; \
+	fi  # .env did not end with a newline: a setting added below would have joined its last line
 	@if ! grep -q '^NT2W_REDIS_PASSWORD=' .env; then \
 		echo "NT2W_REDIS_PASSWORD=$$(openssl rand -hex 24)" >> .env; \
 		echo "Added a random Redis password to .env."; \
