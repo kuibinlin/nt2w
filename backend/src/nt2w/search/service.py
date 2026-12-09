@@ -56,6 +56,9 @@ MAX_QUERY_CHARACTERS = 200
 MAX_PLACES_PER_VIDEO = 20
 """Places shown for one video; every occurrence is still counted."""
 
+TRIGRAM_CHARACTERS = 3
+"""The shortest search the trigram indexes can find: pg_trgm takes no trigram from fewer characters."""
+
 LIKE_ESCAPE = "\\"
 """The escape character of the LIKE patterns: the default, the only one pg_trgm reads when it uses an index."""
 
@@ -157,7 +160,7 @@ async def find_videos(
             pattern = _contains(compared_query)
             videos = (
                 await session.execute(
-                    _matching_videos(user_id, search, user_timezone, pattern, limit, after)
+                    _matching_videos(user_id, search, user_timezone, compared_query, limit, after)
                 )
             ).all()
             segments = await _segments(
@@ -216,19 +219,37 @@ def _matching_videos(
     user_id: uuid.UUID,
     search: Search,
     user_timezone: ZoneInfo,
-    pattern: str,
+    compared_query: str,
     limit: int,
     after: ListPosition | None,
 ) -> Select[*tuple[Any, ...]]:
-    # One trigram index scan per text, rather than one OR across two tables,
-    # which PostgreSQL could not answer from the indexes. The transcript and the
-    # summary are compared in their stored normalised form, so that a candidate's
-    # long text is not normalised again for every search.
-    matching_ids = union(
-        select(Video.id).where(Video.searchable_transcript.like(pattern, escape=LIKE_ESCAPE)),
-        select(Video.id).where(searchable(Video.title).like(pattern, escape=LIKE_ESCAPE)),
-        select(Summary.video_id).where(Summary.searchable_text.like(pattern, escape=LIKE_ESCAPE)),
-    )
+    # The transcript and the summary are compared in their stored normalised
+    # form, so that a candidate's long text is not normalised again for every search.
+    pattern = _contains(compared_query)
+    transcript_matches = Video.searchable_transcript.like(pattern, escape=LIKE_ESCAPE)
+    title_matches = searchable(Video.title).like(pattern, escape=LIKE_ESCAPE)
+    summary_matches = Summary.searchable_text.like(pattern, escape=LIKE_ESCAPE)
+    if len(compared_query) >= TRIGRAM_CHARACTERS:
+        # One trigram index scan per text, rather than one OR across two
+        # tables, which PostgreSQL could not answer from the indexes.
+        is_match: ColumnElement[bool] = Video.id.in_(
+            union(
+                select(Video.id).where(transcript_matches),
+                select(Video.id).where(title_matches),
+                select(Summary.video_id).where(summary_matches),
+            )
+        )
+    else:
+        # No index can find so short a search, so the texts are scanned: only
+        # those of the videos the user may see, which PostgreSQL reaches first
+        # through their channels (spec §17.6's bounded scan). Scanning the
+        # whole library and keeping the user's videos afterwards took 1.3 s on
+        # 30,000 videos, against 13 to 35 ms this way (WI-030).
+        is_match = or_(
+            transcript_matches,
+            title_matches,
+            select(Summary.id).where(Summary.video_id == Video.id, summary_matches).exists(),
+        )
     ordered_by = publication_time()
     statement = (
         select(
@@ -247,7 +268,7 @@ def _matching_videos(
             (Video.transcript_status == TranscriptStatus.COMPLETE).label("has_transcript"),
         )
         .join(Channel, Channel.id == Video.channel_id)
-        .where(Video.id.in_(matching_ids), video_is_visible_to(user_id, Video.channel_id))
+        .where(is_match, video_is_visible_to(user_id, Video.channel_id))
         .order_by(ordered_by.desc(), Video.id.desc())
         .limit(limit)
     )

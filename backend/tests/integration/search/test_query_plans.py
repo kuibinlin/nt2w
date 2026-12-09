@@ -56,3 +56,53 @@ async def test_c8_a_search_of_three_characters_or_more_can_read_every_trigram_in
         "ix_summaries_search_summary",
     ):
         assert index in plan
+
+
+async def test_wi030_a_search_too_short_for_the_indexes_scans_only_the_users_videos(
+    library: Library,
+) -> None:
+    """WI-030 C8: the texts compared are those of videos reached through the user's channels.
+
+    Scanning every video and keeping the user's afterwards took 1.3 s on
+    30,000 videos; reaching the user's videos first, 13 to 35 ms.
+    """
+    channel = await library.add_channel()
+    await library.add_video(channel, title="zq", transcript=["zq"], summary="zq")
+    statements: list[tuple[str, Any]] = []
+
+    async with database(library.database_url) as engine:
+
+        @event.listens_for(engine.sync_engine, "before_cursor_execute")
+        def remember(
+            connection: Any, cursor: Any, statement: str, parameters: Any, context: Any, many: bool
+        ) -> None:
+            statements.append((statement, parameters))
+
+        async with AsyncSession(engine) as session:
+            await find_videos(session, library.user_id, Search("zq"), TIMEZONE, 21, None, 10_000)
+        event.remove(engine.sync_engine, "before_cursor_execute", remember)
+
+        (matching_statement, parameters) = next(
+            (statement, parameters)
+            for statement, parameters in statements
+            if "searchable_transcript LIKE" in statement
+        )
+        async with engine.connect() as connection:
+            await connection.exec_driver_sql("SET enable_seqscan = off")
+            plan = (
+                await connection.exec_driver_sql(
+                    "EXPLAIN (FORMAT JSON) " + matching_statement, parameters
+                )
+            ).scalar_one()
+
+    comparing_transcripts = [
+        node
+        for node in _plan_nodes(plan[0]["Plan"])
+        if "searchable_transcript" in node.get("Filter", "")
+    ]
+    assert comparing_transcripts, plan
+    assert {node.get("Index Name") for node in comparing_transcripts} == {"ix_videos_channel_id"}
+
+
+def _plan_nodes(node: dict[str, Any]) -> list[dict[str, Any]]:
+    return [node] + [child for plan in node.get("Plans", []) for child in _plan_nodes(plan)]
