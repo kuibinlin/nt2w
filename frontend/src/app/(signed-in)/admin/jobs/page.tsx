@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { fetchCurrentUser } from "@/features/accounts/current-user";
 import { signInPathFor } from "@/features/accounts/sign-in-path";
 import { AdminSections } from "@/features/admin/admin-sections";
-import { JobsPage, NotPermitted } from "@/features/admin/jobs-page";
+import { JobsNotPermitted, JobsPage } from "@/features/admin/jobs-page";
 
 export const metadata: Metadata = { title: "Admin jobs" };
 
@@ -22,7 +22,7 @@ export default async function AdminJobsRoute() {
       <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
       {user.role !== "admin" ? (
         <div className="mt-6">
-          <NotPermitted />
+          <JobsNotPermitted />
         </div>
       ) : (
         <>

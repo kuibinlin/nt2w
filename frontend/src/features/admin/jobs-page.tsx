@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLinkIcon, ShieldXIcon, TriangleAlertIcon } from "lucide-react";
+import { ExternalLinkIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
 
@@ -12,12 +12,12 @@ import {
   STAGE_NAMES,
   type JobsOverview,
 } from "@/features/admin/jobs-api";
+import { NotPermitted } from "@/features/admin/not-permitted";
 import { ApiError } from "@/shared/api/request";
 import { formatDuration, formatMoment } from "@/shared/lib/formatting";
 import { useTimeZone } from "@/shared/lib/time-zone";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
-import { EmptyState } from "@/shared/ui/empty-state";
 import { ErrorState } from "@/shared/ui/error-state";
 import { LoadingState } from "@/shared/ui/loading-state";
 
@@ -40,7 +40,7 @@ export function JobsPage() {
   }
   if (overview.isError && overview.data === undefined) {
     if (overview.error instanceof ApiError && overview.error.status === 403) {
-      return <NotPermitted />;
+      return <JobsNotPermitted />;
     }
     return (
       <ErrorState
@@ -77,18 +77,9 @@ export function JobsPage() {
   );
 }
 
-export function NotPermitted() {
+export function JobsNotPermitted() {
   return (
-    <EmptyState
-      icon={<ShieldXIcon />}
-      title="Only administrators can open this page"
-      description="Administrators see the queue, failed jobs and alerts here. If something seems stuck, tell one of them."
-      action={
-        <Button asChild size="lg">
-          <Link href="/">Go to the feed</Link>
-        </Button>
-      }
-    />
+    <NotPermitted description="Administrators see the queue, failed jobs and alerts here. If something seems stuck, tell one of them." />
   );
 }
 
