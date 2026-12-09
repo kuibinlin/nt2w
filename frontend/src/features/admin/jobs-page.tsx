@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ShieldXIcon, TriangleAlertIcon } from "lucide-react";
+import { ExternalLinkIcon, ShieldXIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
 
@@ -329,7 +329,8 @@ function FailedJobs({
       {failedJobs.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">
           No job has failed for good. A job that does is listed here with the
-          kind of error; its full message is in the logs, by its job ID.
+          kind of error and the video it was about; its full message is in the
+          logs, by its job ID.
         </p>
       ) : (
         <>
@@ -346,6 +347,7 @@ function FailedJobs({
                     {job.error_class ?? "Unknown error"}
                   </code>
                 </p>
+                {job.video && <FailedJobVideo video={job.video} />}
                 <p className="text-muted-foreground">
                   {formatMoment(job.finished_at, timeZone)}, after{" "}
                   {job.attempts === 1
@@ -362,5 +364,55 @@ function FailedJobs({
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * The video a failed job was about. Its NT2W page opens only for someone who
+ * follows its channel (FR-02), so an administrator who does not is sent to
+ * YouTube instead, and told why.
+ */
+function FailedJobVideo({
+  video,
+}: {
+  video: NonNullable<JobsOverview["failed_jobs"][number]["video"]>;
+}) {
+  const title = video.title ?? "Untitled video";
+  const linkStyle =
+    "font-medium [overflow-wrap:anywhere] text-primary underline-offset-4 hover:underline";
+  if (video.can_open) {
+    return (
+      <p>
+        <Link
+          href={`/videos/${video.youtube_video_id}`}
+          lang=""
+          className={linkStyle}
+        >
+          {title}
+        </Link>
+      </p>
+    );
+  }
+  return (
+    <p>
+      <a
+        href={video.youtube_url}
+        target="_blank"
+        rel="noopener noreferrer"
+        lang=""
+        className={linkStyle}
+      >
+        {title}{" "}
+        <ExternalLinkIcon
+          aria-hidden="true"
+          className="inline size-3.5 align-[-0.125em]"
+        />
+        <span className="sr-only">(opens YouTube in a new tab)</span>
+      </a>{" "}
+      <span className="text-muted-foreground">
+        On YouTube: you do not follow its channel, so its page in NT2W does not
+        open for you.
+      </span>
+    </p>
   );
 }

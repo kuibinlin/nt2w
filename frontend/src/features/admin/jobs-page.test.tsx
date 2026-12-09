@@ -206,6 +206,63 @@ describe("the Admin jobs page", () => {
     ).toBeTruthy();
   });
 
+  it("UX-083: names each failed job's video, linked to its page, or to YouTube for a channel the administrator does not follow", async () => {
+    const failedJob = BUSY.failed_jobs[0]!;
+    fetchMock.mockResolvedValue(
+      json(200, {
+        ...QUIET,
+        failed_jobs: [
+          {
+            ...failedJob,
+            id: "followed",
+            video: {
+              youtube_video_id: "followed001",
+              title: "港口自动化 Ports and cranes",
+              youtube_url: "https://www.youtube.com/watch?v=followed001",
+              can_open: true,
+            },
+          },
+          {
+            ...failedJob,
+            id: "unfollowed",
+            video: {
+              youtube_video_id: "unfollowed1",
+              title: null,
+              youtube_url: "https://www.youtube.com/watch?v=unfollowed1",
+              can_open: false,
+            },
+          },
+          { ...failedJob, id: "discovery", stage: "discovery", video: null },
+        ],
+      }),
+    );
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Queue" });
+    const [followed, unfollowed, discovery] = within(
+      section("Latest failed jobs"),
+    ).getAllByRole("listitem");
+
+    const page = within(followed!).getByRole("link", {
+      name: "港口自动化 Ports and cranes",
+    });
+    expect(page.getAttribute("href")).toBe("/videos/followed001");
+    expect(page.getAttribute("lang")).toBe("");
+
+    const youtube = within(unfollowed!).getByRole("link", {
+      name: "Untitled video (opens YouTube in a new tab)",
+    });
+    expect(youtube.getAttribute("href")).toBe(
+      "https://www.youtube.com/watch?v=unfollowed1",
+    );
+    expect(youtube.getAttribute("target")).toBe("_blank");
+    expect(unfollowed!.textContent).toContain(
+      "you do not follow its channel, so its page in NT2W does not open for you.",
+    );
+
+    expect(within(discovery!).queryByRole("link")).toBeNull();
+  });
+
   it("UX-082: does not call an empty alert list all clear while the scheduler, which runs the checks, is not ticking", async () => {
     fetchMock.mockResolvedValue(
       json(200, { ...QUIET, scheduler: { ...BUSY.scheduler } }),

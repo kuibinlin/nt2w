@@ -42,7 +42,7 @@ const wording: Record<Exclude<ProcessingState, "ready">, StateWording> = {
     icon: TriangleAlertIcon,
     label: "Could not be processed",
     explanation:
-      "Something went wrong while downloading or transcribing this video, so it has no transcript or summary. You can still watch it on YouTube. An administrator can see what went wrong and try it again.",
+      "Something went wrong while downloading or transcribing this video, so it has no transcript or summary. You can still watch it on YouTube. An administrator can see what went wrong.",
   },
 };
 
