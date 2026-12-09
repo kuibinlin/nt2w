@@ -1,14 +1,14 @@
-# N2Watch
+# NT2W
 
 Self-hosted, multi-user YouTube monitoring: users follow channels, get automatic summaries, search transcripts by literal text and jump to the matching moment in the video.
 
-**State of the repository:** specification and process only. No application code yet. Update this line and the Commands section when the walking skeleton lands (roadmap M1, slice 1).
+**State of the repository:** milestones M1 to M5 are built (WI-001 to WI-024): accounts and administration, channels and subscriptions, discovery, scheduled and manual sync, download, transcription, summaries, the library, literal search, settings and notifications. Release readiness (M6) is ahead; `docs/roadmap.md` has the status of each slice. `backend/` (FastAPI, SQLAlchemy, Alembic, Taskiq workers), `asr/` (the transcription environment), `frontend/` (Next.js), PostgreSQL and Redis run with `docker compose`. Layout: ADR-0003.
 
 ## Where the truth is
 
 | Question | Document |
 |---|---|
-| What must the product do? | `N2Watch_Production_Spec_v0.5.md` (the specification) |
+| What must the product do? | `NT2W_Production_Spec_v0.5.md` (the specification) |
 | What should the interface feel like, on a phone and a desktop? | `docs/ux/design-brief.md`; known problems in `docs/ux/findings.md` |
 | What is decided, and what is not? | `docs/adr/`, `docs/open-decisions.md` |
 | What is built in which order? | `docs/roadmap.md` |
@@ -101,9 +101,17 @@ Area rules load from `.claude/rules/` when files in that area are opened. These 
 
 ## Commands
 
-- After cloning, once: `git config core.hooksPath .githooks` and `git config user.email <id>+<name>@users.noreply.github.com`. The `commit-msg` hook then rejects a message that is not one line, any co-author line, and an author address that is not a GitHub noreply one.
+Prerequisites: uv, fnm (with `fnm env --use-on-cd`), pnpm, Docker with `docker compose` v2, and jq (for the stack test). Versions: `docs/dependency-baseline.md`. Run everything from the repository root; `make help` lists the targets.
 
-Nothing else yet. When the skeleton exists, list here the exact commands for: install, the one check that runs format, lint, types and tests, each of those separately, integration and end-to-end tests, screenshots, migrations, and starting the stack.
+- **After cloning, once:** `git config user.email <id>+<name>@users.noreply.github.com`, then `make install` (locked installs, `core.hooksPath` set to `.githooks`, and a `.env` with a random database password). The `commit-msg` hook rejects a message that is not one line, any co-author line, and an author address that is not a GitHub noreply one; the `pre-commit` hook runs `.pre-commit-config.yaml` (file hygiene, gitleaks, Ruff, Prettier) on the staged files.
+- **The check, before every commit:** `make check` (format check, lint with import boundaries, strict types, all tests, API types up to date). Separately: `make format-check`, `make lint`, `make types`, `make test`. `make format` formats everything.
+- **Tests:** `make test` runs backend unit and integration tests (PostgreSQL from Testcontainers, so Docker must be running) and frontend Vitest tests. One backend test: `cd backend && uv run pytest tests/unit/test_settings.py`. End to end: `make stack-test` (clean clone, install, stack up, checks, tear down). By hand, against the real service, after its dependency changes: the scripts in `backend/tests/live/`.
+- **The stack:** `make up` (frontend on http://127.0.0.1:3000, health at `/api/health`), `make down`. The `migrate` job applies migrations before the API starts. Transcription and Ollama run only behind Compose profiles, chosen by `COMPOSE_PROFILES` in `.env` (and `COMPOSE_FILE` for the native transcription worker and the native summary model on a Mac, which `make up` then starts in the background and `make down` stops; their logs: `make transcription-log`, `make summary-model-log`; see `.env.example`); the default stack, the stack test and the browser tests never build them; the operator's settings for them are in ADR-0013.
+- **First administrator:** with the stack up, `make create-admin ADMIN_USERNAME=<name> ADMIN_EMAIL=<address>` asks for the password; it refuses once an administrator exists.
+- **Migrations:** one revision until a deployment's data must be kept (ADR-0004): edit `backend/migrations/versions/0001_initial.py`, then `make db-reset` (deletes the local database).
+- **API types:** after changing a route or schema, `make api-types` regenerates `frontend/src/shared/api/schema.ts` from the OpenAPI schema; `make check` fails while it is out of date.
+- **Reports:** `make criteria` lists acceptance criteria that no test names.
+- **Browser tests and screenshots** (Docker; Playwright runs in its pinned image, nothing is installed on the host): `make browser-test` starts a throwaway stack of its own (compose project `nt2w-browser-test`, port 3902) with a made-up administrator, signs in, and checks the pages at 375 px and 1440 px, including axe at WCAG 2.2 AA; `make screenshots` writes both widths, light and dark, to `frontend/screenshots/` (not committed). New UI pieces: `cd frontend && pnpm exec shadcn add <component>` (writes to `src/shared/ui`).
 
 ## Skills and agents
 
@@ -114,7 +122,6 @@ Nothing else yet. When the skeleton exists, list here the exact commands for: in
 | `/ux-review` | Recording interface feedback and reviewing a page |
 | `/adr`, `/spec-change` | Recording a decision; editing the specification |
 | `/dependency` | Adding or changing a package, image, tool or model |
-| `/port-from-dongle` | Bringing transcription and alignment code across from Dongle |
 | `change-reviewer` | Every work item and fix: does it do what was asked, would the tests notice, can a newcomer read it |
 | `security-reviewer`, `reliability-reviewer` | Risky areas only |
 | `ux-reviewer` | A page or task, from screenshots |
@@ -122,7 +129,7 @@ Nothing else yet. When the skeleton exists, list here the exact commands for: in
 
 ## Dongle
 
-The owner's earlier project, normally at `../dongle`: YouTube audio → Qwen3-ASR → forced alignment → timed sentences, for Mandarin only. Spec section 19 records what to reuse and what must be adapted. Its stack choices are not N2Watch's.
+The owner's earlier project, normally at `../dongle`: YouTube audio → Qwen3-ASR → forced alignment → timed sentences, for Mandarin only. Spec section 19 records what to reuse and what must be adapted. Its stack choices are not NT2W's.
 
 ## Writing in this repository
 

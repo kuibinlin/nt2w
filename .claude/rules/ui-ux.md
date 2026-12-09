@@ -1,7 +1,7 @@
 ---
 paths:
-  - "web/**/*.tsx"
-  - "web/**/*.css"
+  - "frontend/**/*.tsx"
+  - "frontend/**/*.css"
 ---
 
 # Interface and experience

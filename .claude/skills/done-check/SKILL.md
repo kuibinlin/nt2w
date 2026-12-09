@@ -1,6 +1,6 @@
 ---
 name: done-check
-description: Verify an N2Watch work item or fix before it is handed to the owner, by running the checks, proving each acceptance criterion, re-reading the change for readability, getting an independent review sized to the risk, and noting what the work taught. Use this before saying anything is done, complete, finished or ready to merge, before opening a pull request, and whenever the user asks "is it done?", "can we merge?" or "check WI-NNN".
+description: Verify an NT2W work item or fix before it is handed to the owner, by running the checks, proving each acceptance criterion, re-reading the change for readability, getting an independent review sized to the risk, and noting what the work taught. Use this before saying anything is done, complete, finished or ready to merge, before opening a pull request, and whenever the user asks "is it done?", "can we merge?" or "check WI-NNN".
 argument-hint: "[WI-NNN, or a one-line description of a fix]"
 ---
 

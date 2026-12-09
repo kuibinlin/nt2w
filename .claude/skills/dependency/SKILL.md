@@ -1,6 +1,6 @@
 ---
 name: dependency
-description: Add, upgrade, pin or remove an N2Watch dependency the way the specification requires, covering Python packages, npm packages, container images, tools and model weights, with a checked version, a licence note and an entry in the dependency baseline. Use this before running uv add, pnpm add, any install command or changing an image tag or model revision, when the user asks to add or bump a library, and when tempted to pull in a package to solve a small problem.
+description: Add, upgrade, pin or remove an NT2W dependency the way the specification requires, covering Python packages, npm packages, container images, tools and model weights, with a checked version, a licence note and an entry in the dependency baseline. Use this before running uv add, pnpm add, any install command or changing an image tag or model revision, when the user asks to add or bump a library, and when tempted to pull in a package to solve a small problem.
 argument-hint: "[package, image or model, and what it is for]"
 ---
 
@@ -40,6 +40,8 @@ Add or update the row in `docs/dependency-baseline.md` (create the file on first
 ## 5. Prove nothing broke
 
 Run the full check commands from `CLAUDE.md`. For an upgrade: one dependency per change, read its changelog for breaking changes, and say in the commit what was checked.
+
+The tests fake every outside service, so they cannot notice that a new version of its client behaves differently. When the package is one an adapter is built on and `backend/tests/live/` has a check for that adapter, run it too and record the result in the baseline row. For yt-dlp: `cd backend && uv run python tests/live/youtube_history_walk.py` (one small channel, three requests).
 
 ## Removing
 

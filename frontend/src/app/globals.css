@@ -1,0 +1,217 @@
+/*
+ * Design tokens and base styles (docs/ux/design-brief.md, "Visual direction").
+ *
+ * The neutral shadcn/ui theme, light and dark following the system setting,
+ * one restrained accent (--primary) for what can be pressed and for search
+ * highlights, and system fonts with a Chinese fallback. Components use the
+ * semantic names (bg-background, text-muted-foreground, …), never raw colours.
+ * Contrast was checked in both themes: text at least 4.5:1, focus ring 3:1.
+ */
+
+@import "tailwindcss";
+@import "tw-animate-css";
+
+:root {
+  color-scheme: light dark;
+
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.48 0.13 255);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  /* Darker than shadcn/ui's 0.556, which is 4.3:1 on --muted. */
+  --muted-foreground: oklch(0.52 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  /* Darker than shadcn/ui's 0.577: alert text uses it at 90% opacity, 4.5:1 at best. */
+  --destructive: oklch(0.54 0.22 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: var(--primary);
+  /* The background of a search match (<mark>), a tint of the accent. */
+  --highlight: oklch(0.92 0.05 250);
+  --highlight-foreground: var(--foreground);
+
+  /*
+   * Named Latin system faces first, then named Simplified and Traditional
+   * Chinese faces. Not system-ui: on Linux it can resolve to a Chinese face,
+   * whose Latin letters and single weight then set every English word.
+   */
+  --font-latin:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans",
+    "Helvetica Neue", Arial;
+  --font-chinese-simplified:
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
+    "Source Han Sans SC";
+  --font-chinese-traditional:
+    "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC",
+    "Source Han Sans TC";
+  --font-emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+
+  /* The phone's bottom navigation bar, above the safe area. */
+  --navigation-bar-height: 4rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.76 0.1 250);
+    --primary-foreground: oklch(0.2 0.03 255);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --highlight: oklch(0.4 0.09 255);
+  }
+}
+
+@theme inline {
+  --font-sans:
+    var(--font-latin), var(--font-chinese-simplified),
+    var(--font-chinese-traditional), sans-serif, var(--font-emoji);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/*
+ * Long-form reading: summaries and transcripts, one block (a paragraph) per
+ * child. 16 px, and a line of about 65 Latin or 35 Chinese characters: each
+ * block gets the measure of its own language, since a page can mix both. An
+ * English character averages about 0.43 em (so 28 em is about 65); a Chinese
+ * one is 1 em. Chinese also gets a taller line.
+ */
+@utility text-reading {
+  font-size: 1rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+
+  & > * {
+    max-width: 28em;
+  }
+
+  & > :lang(zh) {
+    max-width: 35em;
+  }
+
+  &:lang(zh),
+  & :lang(zh) {
+    line-height: 1.85;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  /* On a phone, an element scrolled into view by focus stops above the navigation bar. */
+  html {
+    scroll-padding-bottom: calc(
+      var(--navigation-bar-height) + env(safe-area-inset-bottom)
+    );
+
+    @variant md {
+      scroll-padding-bottom: 0;
+      /* Where scroll bars take room (a desktop with a mouse), the room is kept
+         even on a short page, so the centred column does not move sideways
+         when a page grows past the window, as search results do while
+         typing. Narrower, the column is not centred, and needs every pixel. */
+      scrollbar-gutter: stable;
+    }
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    /* Keep content clear of a notch when the phone is on its side. */
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+
+  /* An open dialog locks the page and adds a margin the width of the scroll
+     bar, to make up for a bar it expects to vanish; the gutter above keeps
+     that room already, so the margin would push the page sideways. (An
+     !important rule in a layer wins over the dialog's unlayered one.) */
+  body[data-scroll-locked] {
+    margin-right: 0 !important;
+  }
+
+  :lang(zh-Hant) {
+    font-family:
+      var(--font-latin), var(--font-chinese-traditional),
+      var(--font-chinese-simplified), sans-serif, var(--font-emoji);
+  }
+
+  /* No padding: a search matches inside words ("sing" in "using"), and
+     padding would split the word where the match starts and ends. */
+  mark {
+    @apply rounded-sm bg-highlight text-highlight-foreground;
+    box-decoration-break: clone;
+  }
+}
+
+/*
+ * One focus indicator for everything that can be focused from the keyboard,
+ * at 3:1 or more in both themes. It is outside any layer so that it wins over
+ * component classes that remove the outline. Elements that only receive focus
+ * from a script (tabindex="-1", such as the skip link's target) do not get it.
+ */
+:focus-visible:not([tabindex="-1"]) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Inside a menu item, because the menu clips anything drawn outside its items. */
+[role="menuitem"]:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

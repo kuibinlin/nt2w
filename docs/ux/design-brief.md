@@ -2,11 +2,11 @@
 
 **Status:** Direction confirmed by the owner on 2026-12-07 (OD-26, OD-29, OD-30, OD-31, OD-34 in `docs/open-decisions.md`). It changes when a finding shows it is wrong.
 
-This is what "better" means for the N2Watch interface. A change is an improvement when it moves a key task closer to its target, or closes a finding in `findings.md`, without breaking a principle. Without this page, each session would improve the interface in a different direction.
+This is what "better" means for the NT2W interface. A change is an improvement when it moves a key task closer to its target, or closes a finding in `findings.md`, without breaking a principle. Without this page, each session would improve the interface in a different direction.
 
 ## What the interface is for
 
-*Too much to watch. Too little time.* People come here to spend **less** time, not more. N2Watch is a reading and triage tool: it helps someone decide what deserves their attention, and takes them to the exact moment in a video when they want it. It has done its job when the user leaves sooner, sure that nothing was missed.
+*Too much to watch. Too little time.* People come here to spend **less** time, not more. NT2W is a reading and triage tool: it helps someone decide what deserves their attention, and takes them to the exact moment in a video when they want it. It has done its job when the user leaves sooner, sure that nothing was missed.
 
 Ten to a hundred people share one self-hosted instance. Each follows 20 to 50 YouTube channels in English and Mandarin and comes back several times a day, briefly. Administrators also manage accounts and look at failed jobs.
 
@@ -41,7 +41,7 @@ One responsive web application, designed phone-first, for two situations.
 
 - **Navigation**: three primary destinations, Feed, Search and Channels. Schedule, Notifications, Settings and Admin sit together under one account menu. A bar at the bottom on a phone and at the side on a desktop, with the same items in the same order under the same names.
 - **A timestamp opens YouTube at that moment**: in a new tab on a desktop and in the YouTube app on a phone, so the user's place in the transcript is kept.
-- **The notification is part of the interface.** On many days the chat message is all a user sees of N2Watch. It is written with the care of a page: what the video is and why it matters, in the first two lines. It also links to the video's page in N2Watch when the instance has an address users can reach (AC-32).
+- **The notification is part of the interface.** On many days the chat message is all a user sees of NT2W. It is written with the care of a page: what the video is and why it matters, in the first two lines. It also links to the video's page in NT2W when the instance has an address users can reach (AC-32).
 
 ## Principles
 

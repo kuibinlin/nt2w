@@ -8,3 +8,27 @@
 CLAUDE.local.md
 
 .DS_Store
+
+# Local environments and dependencies.
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Frontend: dependencies, build output and caches.
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+
+# Worktrees of parallel agents (Claude Code).
+.claude/worktrees/
+
+# Browser test output and screenshots (make browser-test, make screenshots).
+frontend/test-results/
+frontend/e2e/.session.json
+frontend/screenshots/
+
+# The native transcription worker's process ID and log (make up, make down).
+.local/

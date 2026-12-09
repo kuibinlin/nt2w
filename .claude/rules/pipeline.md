@@ -8,7 +8,7 @@ paths:
 
 # Speech pipeline: download, recognition, alignment, segments
 
-Spec: FR-09, FR-10, sections 17.5 and 19. Section 19 records what already works in the Dongle project; start there, and use the `port-from-dongle` skill when bringing code across.
+Spec: FR-09, FR-10, sections 17.5 and 19. Section 19 records what worked in the Dongle project; ask the `dongle-researcher` agent how Dongle handled a case before working one out afresh.
 
 - **Pure pipeline.** Decoding, chunking, alignment and segment building contain no web, database or queue code, and are tested with fake models and synthetic audio. Unit tests never download a model or contact YouTube.
 - **Never invent a timestamp.** Segment times come from aligned tokens. The one permitted interpolation is inside a single aligned token that spans a symbol, bounded by that token's start and end (spec §19.6).

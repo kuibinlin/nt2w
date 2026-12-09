@@ -8,6 +8,7 @@ paths:
 
 Spec: sections 10, 17.1 and 18.5.
 
+- **Until a deployment's data must be kept (ADR-0004):** the whole schema is one revision, `backend/migrations/versions/0001_initial.py`. Edit it in place; rebuild the local database with `make db-reset`; do not add a second revision. The rest of this file applies, except testing on a database that holds data. When the owner declares a kept deployment, `0001` is frozen and the rule below takes over.
 - Every schema change is a migration in version control. Never change a database by hand, and never edit a migration that has been merged; add a new one.
 - A migration is reviewed as code: read the generated file and remove anything it guessed wrong. Autogenerate misses renames, check constraints, partial indexes and extensions such as `pg_trgm`.
 - Migrations run once per release, as the one-shot job, before the application starts. Application code never creates or alters tables at start-up.

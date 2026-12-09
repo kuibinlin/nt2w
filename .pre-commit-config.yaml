@@ -1,0 +1,50 @@
+# Checks run on the staged files before every commit, through
+# .githooks/pre-commit. Run them on everything with:
+#   uv run --project backend pre-commit run --all-files
+#
+# Remote hooks are pinned to a commit, and gitleaks to an image digest in its
+# script; the formatters for each application are local hooks that use the
+# application's own pinned install, so each tool's version is set in one place.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: check-yaml
+        exclude: ^frontend/pnpm-lock\.yaml$ # generated, and several documents in one file
+      - id: check-toml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+
+  - repo: local
+    hooks:
+      # gitleaks from its pinned image, on the staged changes. The script makes
+      # sure the container sees them, because gitleaks passes when it sees none.
+      - id: gitleaks
+        name: gitleaks (secrets in staged changes)
+        language: system
+        entry: scripts/secret-scan-staged.sh
+        pass_filenames: false
+
+      # Ruff from the backend's own locked environment (backend/pyproject.toml).
+      - id: ruff-format
+        name: ruff format (backend)
+        language: system
+        entry: uv run --project backend --locked --quiet ruff format
+        files: ^backend/.*\.py$
+      - id: ruff-check
+        name: ruff check (backend)
+        language: system
+        entry: uv run --project backend --locked --quiet ruff check
+        files: ^backend/.*\.py$
+
+      # Prettier from the frontend's own install (frontend/package.json). It
+      # runs from the repository root, so it is pointed at the frontend's
+      # ignore file; otherwise it rewrites pnpm-lock.yaml.
+      - id: prettier
+        name: prettier (frontend)
+        language: system
+        entry: frontend/node_modules/.bin/prettier --write --ignore-unknown --ignore-path frontend/.prettierignore --log-level warn
+        files: ^frontend/

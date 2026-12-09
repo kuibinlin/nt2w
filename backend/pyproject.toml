@@ -1,0 +1,135 @@
+[project]
+name = "nt2w"
+version = "0.1.0"
+description = "Self-hosted, multi-user YouTube monitoring: the API, and later the scheduler, dispatcher and workers."
+requires-python = "==3.15.*"
+dependencies = [
+    "alembic==1.20.1",
+    "cryptography==51.0.1",
+    "fastapi==0.165.2",
+    "httpx2==2.18.0",
+    "psycopg[binary]==3.3.9",
+    "pwdlib[argon2]==0.4.2",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "redis==8.2.0",
+    "sqlalchemy[asyncio]==2.1.10",
+    "structlog==26.1.0",
+    "taskiq==0.13.0",
+    "taskiq-redis==1.2.4",
+    "uvicorn==0.55.0",
+    "yt-dlp[default,deno]==2026.12.6",
+]
+
+[dependency-groups]
+dev = [
+    "import-linter==2.17",
+    "mypy==2.4.1",
+    "pre-commit==4.7.0",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "ruff==0.17.6",
+    "testcontainers[postgres,redis]==4.15.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+# Resolve nothing published less than a day ago: a compromised release is
+# usually caught within hours. The frontend's pnpm does the same.
+exclude-newer = "1 day"
+
+[tool.ruff]
+target-version = "py315"
+line-length = 100
+
+[tool.ruff.lint]
+# The rule families chosen in docs/process/sdlc.md, section 5. E501 (line
+# length) is the formatter's business.
+select = ["E", "F", "I", "UP", "B", "SIM", "C4"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+# Ruff guesses first-party modules from files on disk, so an import of a module
+# not yet written (a test written before its code) would sort as third-party.
+known-first-party = ["nt2w"]
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["src", "tests", "migrations"]
+# Tests have no __init__.py (pytest runs them with --import-mode=importlib); name
+# modules from their paths, so that the two conftest.py files are told apart.
+explicit_package_bases = true
+mypy_path = ["src", "."]
+
+# yt-dlp ships no type information; what it returns is checked where it is read
+# (channels/youtube.py, download/youtube.py).
+[[tool.mypy.overrides]]
+module = ["yt_dlp", "yt_dlp.*"]
+ignore_missing_imports = true
+
+# PyTorch, transformers and numpy are installed in the asr/ environment only
+# (spec §18.2); asr/transformers_models.py imports them when loading the models.
+[[tool.mypy.overrides]]
+module = ["numpy", "torch", "transformers"]
+ignore_missing_imports = true
+
+[tool.importlinter]
+root_package = "nt2w"
+
+# One direction of imports (ADR-0003): entry points → features → transcription → accounts → core.
+# Every module directly under nt2w must be listed (exhaustive), so a new
+# feature cannot skip the check. Features go on the "health" line, separated by
+# " | ", which also forbids them from importing each other; when a feature must
+# call another feature's service.py, add an ignore for exactly that import.
+# Features that others build on sit in layers of their own below it (WI-015):
+# discovery, used by channels for synchronisation; below it download (the
+# video ID check, yt-dlp's error wording, the job folder), jobs (the queue) and
+# videos (shared content, transcript storage), which discovery and the pipeline
+# stages (asr) build on.
+# The pipeline composes asr, download, summaries, notifications, jobs and
+# videos into the job stages that turn a video into a transcript, a summary
+# and its notification deliveries (WI-017).
+# worker_main lists each job stage's work, and scheduler_main runs the
+# scheduler's tick, so they may import every feature.
+# transcription is pure text-and-time logic that features build on (transcript
+# storage, the transcription worker, search); its purity test keeps it free of
+# the database, the web and the queue (WI-013).
+# accounts has a layer of its own because every feature takes its CurrentUser.
+# library reads shared content as one user (feed, videos, video details), so it
+# sits above the features whose tables it joins (channels for the access rule,
+# summaries, and below them jobs and videos); search sits beside it for the same
+# reason: the access rule, the match and the page are one query (spec §17.6).
+# scheduling (WI-019) shares that line: it sits above channels, and starts
+# sync runs of the subscriptions channels keeps.
+# preferences (WI-021) sits above scheduling: a new time zone moves the user's
+# next daily check.
+# notifications shares the library line too (WI-022): a delivery goes to each
+# user the access rule lets see a video, and carries its summary.
+[[tool.importlinter.contracts]]
+name = "entry points import features, features import transcription, accounts and core, core imports none of them"
+type = "layers"
+containers = ["nt2w"]
+layers = [
+    "openapi | worker_main | scheduler_main",
+    "main | all_tables | pipeline",
+    "preferences",
+    "library | notifications | scheduling | search",
+    "asr | channels | health | summaries",
+    "discovery",
+    "download | jobs | videos",
+    "transcription",
+    "accounts",
+    "core",
+]
+exhaustive = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--import-mode=importlib"]
+# Async tests and fixtures need no marker; each test gets its own event loop.
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

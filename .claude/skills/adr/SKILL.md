@@ -1,6 +1,6 @@
 ---
 name: adr
-description: Record an N2Watch architecture decision as an ADR and close the matching open decision. Use this whenever the owner decides something the specification leaves open or marks as proposed or recommended, whenever a choice would change the stack, a dependency, the data model, a security property, the service layout or a requirement's behaviour, and when the user says "decide", "let's go with", "record this decision" or names an OD-NN item.
+description: Record an NT2W architecture decision as an ADR and close the matching open decision. Use this whenever the owner decides something the specification leaves open or marks as proposed or recommended, whenever a choice would change the stack, a dependency, the data model, a security property, the service layout or a requirement's behaviour, and when the user says "decide", "let's go with", "record this decision" or names an OD-NN item.
 argument-hint: "[OD-NN or a short statement of the decision]"
 ---
 

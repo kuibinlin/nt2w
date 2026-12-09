@@ -1,0 +1,324 @@
+# The NT2W stack. Start it with `make up`; see CLAUDE.md for the commands.
+#
+# Only the frontend publishes a port, and only on this machine (127.0.0.1).
+# Everything else talks over the stack's private network. Secrets come from
+# .env (created by `make install`), never from this file.
+name: nt2w
+
+x-backend-environment: &backend-environment
+  NT2W_DATABASE_URL: postgresql+psycopg://nt2w:${NT2W_POSTGRES_PASSWORD:?run make install to create .env}@postgres:5432/nt2w
+  NT2W_LOG_LEVEL: ${NT2W_LOG_LEVEL:-INFO}
+  NT2W_LOG_FORMAT: ${NT2W_LOG_FORMAT:-json}
+  NT2W_SESSION_COOKIE_SECURE: ${NT2W_SESSION_COOKIE_SECURE:-true}
+  NT2W_SESSION_LIFETIME_DAYS: ${NT2W_SESSION_LIFETIME_DAYS:-14}
+  NT2W_LOGIN_FAILURE_LIMIT: ${NT2W_LOGIN_FAILURE_LIMIT:-5}
+  NT2W_LOGIN_FAILURE_WINDOW_MINUTES: ${NT2W_LOGIN_FAILURE_WINDOW_MINUTES:-15}
+  NT2W_SELF_REGISTRATION: ${NT2W_SELF_REGISTRATION:-false}
+  NT2W_REGISTRATION_LIMIT: ${NT2W_REGISTRATION_LIMIT:-10}
+  NT2W_REGISTRATION_WINDOW_MINUTES: ${NT2W_REGISTRATION_WINDOW_MINUTES:-60}
+  NT2W_PASSWORD_HASH_TIME_COST: ${NT2W_PASSWORD_HASH_TIME_COST:-3}
+  NT2W_PASSWORD_HASH_MEMORY_KIB: ${NT2W_PASSWORD_HASH_MEMORY_KIB:-65536}
+  NT2W_PASSWORD_HASH_PARALLELISM: ${NT2W_PASSWORD_HASH_PARALLELISM:-4}
+  NT2W_PASSWORD_HASH_CONCURRENCY: ${NT2W_PASSWORD_HASH_CONCURRENCY:-2}
+  NT2W_CHANNEL_LOOKUP_TIMEOUT_SECONDS: ${NT2W_CHANNEL_LOOKUP_TIMEOUT_SECONDS:-15}
+  NT2W_DEFAULT_TIMEZONE: ${NT2W_DEFAULT_TIMEZONE:-Asia/Singapore}
+  NT2W_SCHEDULE_DEFAULT_TIMES: ${NT2W_SCHEDULE_DEFAULT_TIMES:-["08:00","12:00","20:00"]}
+  NT2W_SCHEDULE_MIN_INTERVAL_MINUTES: ${NT2W_SCHEDULE_MIN_INTERVAL_MINUTES:-5}
+  NT2W_SCHEDULER_TICK_SECONDS: ${NT2W_SCHEDULER_TICK_SECONDS:-60}
+  NT2W_SYNC_MAX_DAYS: ${NT2W_SYNC_MAX_DAYS:-31}
+  NT2W_MANUAL_SYNCS_PER_HOUR: ${NT2W_MANUAL_SYNCS_PER_HOUR:-10}
+
+x-backend: &backend
+  build: ./backend
+  image: nt2w-backend:local
+  environment: *backend-environment
+
+# The dispatcher and the workers: Redis and the job timings of ADR-0005, and
+# the postponement, stream bound and concurrency of ADR-0013.
+x-jobs-environment: &jobs-environment
+  <<: *backend-environment
+  NT2W_REDIS_URL: redis://:${NT2W_REDIS_PASSWORD:?run make install to add it to .env}@redis:6379/0
+  NT2W_JOB_LEASE_SECONDS: ${NT2W_JOB_LEASE_SECONDS:-120}
+  NT2W_JOB_HEARTBEAT_SECONDS: ${NT2W_JOB_HEARTBEAT_SECONDS:-10}
+  NT2W_JOB_MAX_ATTEMPTS: ${NT2W_JOB_MAX_ATTEMPTS:-5}
+  NT2W_JOB_RETRY_BASE_SECONDS: ${NT2W_JOB_RETRY_BASE_SECONDS:-60}
+  NT2W_JOB_RETRY_MAX_SECONDS: ${NT2W_JOB_RETRY_MAX_SECONDS:-3600}
+  NT2W_JOB_REDELIVERY_SECONDS: ${NT2W_JOB_REDELIVERY_SECONDS:-900}
+  NT2W_JOB_STREAM_MAX_MESSAGES: ${NT2W_JOB_STREAM_MAX_MESSAGES:-100000}
+  NT2W_JOB_POSTPONE_MINUTES: ${NT2W_JOB_POSTPONE_MINUTES:-60}
+  NT2W_JOB_POSTPONE_MAX_HOURS: ${NT2W_JOB_POSTPONE_MAX_HOURS:-168}
+
+x-jobs: &jobs
+  <<: *backend
+  environment: *jobs-environment
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    redis: { condition: service_healthy }
+  healthcheck:
+    test: ["CMD", "python", "-m", "nt2w.jobs.lifecycle"]
+    interval: 15s
+    timeout: 5s
+    retries: 3
+    start_period: 20s
+  restart: unless-stopped
+  stop_grace_period: 30s
+  deploy:
+    resources:
+      limits: { cpus: "1", memory: 256M }
+
+services:
+  postgres:
+    image: postgres:19.0-trixie@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+    environment:
+      POSTGRES_DB: nt2w
+      POSTGRES_USER: nt2w
+      POSTGRES_PASSWORD: ${NT2W_POSTGRES_PASSWORD:?run make install to create .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username=nt2w", "--dbname=nt2w"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 1G }
+
+  # The job broker (spec §17.3, §18.3; ADR-0005). It carries messages only;
+  # PostgreSQL holds the jobs. Durable: AOF fsync every second, and refusing
+  # writes when full rather than evicting a message. The password reaches
+  # redis-server on standard input, so it is on no command line.
+  redis:
+    image: redis:8.12.1-trixie@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96
+    user: redis
+    environment:
+      NT2W_REDIS_PASSWORD: ${NT2W_REDIS_PASSWORD:?run make install to add it to .env}
+    command:
+      - bash
+      - -c
+      - >-
+        exec redis-server - --appendonly yes --appendfsync everysec
+        --maxmemory 384mb --maxmemory-policy noeviction
+        <<< "requirepass $$NT2W_REDIS_PASSWORD"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$NT2W_REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 512M }
+
+  # One-shot: brings the schema up to date, then exits. The API waits for it
+  # and never migrates on its own (spec section 17.1).
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 256M }
+
+  api:
+    <<: *backend
+    # The API and the worker that sends notifications hold the key that reads
+    # their credentials; no service handling downloaded media does (spec §17.7).
+    environment:
+      <<: *backend-environment
+      NT2W_NOTIFICATION_KEY: ${NT2W_NOTIFICATION_KEY:?run make install to add it to .env}
+      NT2W_NOTIFICATION_TIMEOUT_SECONDS: ${NT2W_NOTIFICATION_TIMEOUT_SECONDS:-10}
+      NT2W_NOTIFICATION_TESTS_PER_HOUR: ${NT2W_NOTIFICATION_TESTS_PER_HOUR:-10}
+      NT2W_SEARCH_TIMEOUT_MS: ${NT2W_SEARCH_TIMEOUT_MS:-5000}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    stop_grace_period: 20s
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 512M }
+
+  # Publishes job messages from the outbox, reclaims expired leases and
+  # replays messages Redis lost (backend/src/nt2w/jobs/dispatcher.py).
+  dispatcher:
+    <<: *jobs
+    command: ["python", "-m", "nt2w.jobs.dispatcher"]
+
+  # Runs discovery, no-op, summary and delivery jobs
+  # (backend/src/nt2w/worker_main.py, role "general"). Summaries wait until
+  # NT2W_SUMMARY_MODEL is set. It sends notifications, so it holds the key
+  # that reads destinations' credentials; it handles no downloaded media,
+  # which the transcription worker does (spec §17.7).
+  worker:
+    <<: *jobs
+    command: ["python", "-m", "nt2w.worker_main", "general"]
+    # The only service that reaches Ollama (see `ollama` below).
+    networks: [default, summary-model]
+    environment:
+      <<: *jobs-environment
+      NT2W_NOTIFICATION_KEY: ${NT2W_NOTIFICATION_KEY:?run make install to add it to .env}
+      NT2W_NOTIFICATION_TIMEOUT_SECONDS: ${NT2W_NOTIFICATION_TIMEOUT_SECONDS:-10}
+      NT2W_PUBLIC_URL: ${NT2W_PUBLIC_URL:-}
+      NT2W_NOTIFY_INITIAL_SYNC: ${NT2W_NOTIFY_INITIAL_SYNC:-true}
+      NT2W_NOTIFY_HISTORICAL: ${NT2W_NOTIFY_HISTORICAL:-false}
+      NT2W_DEFAULT_TIMEZONE: ${NT2W_DEFAULT_TIMEZONE:-Asia/Singapore}
+      NT2W_DISCOVERY_INCLUDE_SHORTS: ${NT2W_DISCOVERY_INCLUDE_SHORTS:-false}
+      NT2W_DISCOVERY_TIMEOUT_SECONDS: ${NT2W_DISCOVERY_TIMEOUT_SECONDS:-30}
+      NT2W_DISCOVERY_HISTORY_MAX_VIDEOS: ${NT2W_DISCOVERY_HISTORY_MAX_VIDEOS:-200}
+      NT2W_DISCOVERY_HISTORY_CONCURRENT_WALKS: ${NT2W_DISCOVERY_HISTORY_CONCURRENT_WALKS:-2}
+      NT2W_SUMMARY_BASE_URL: ${NT2W_SUMMARY_BASE_URL:-http://ollama:11434/v1}
+      # Unset in the container unless set in .env: empty would be refused.
+      NT2W_SUMMARY_MODEL:
+      NT2W_SUMMARY_CONTEXT_TOKENS: ${NT2W_SUMMARY_CONTEXT_TOKENS:-8192}
+      NT2W_SUMMARY_TIMEOUT_SECONDS: ${NT2W_SUMMARY_TIMEOUT_SECONDS:-600}
+      NT2W_SUMMARY_CONCURRENT_JOBS: ${NT2W_SUMMARY_CONCURRENT_JOBS:-1}
+    # More than the other job services: it idles near 115 MiB, and each channel
+    # it lists through yt-dlp adds about 45 MiB (ADR-0005's amendment).
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 384M }
+
+  # Runs process_video jobs: downloads a video's audio and transcribes it with
+  # the speech models, in one process (ADR-0001, ADR-0008, ADR-0013). Only with
+  # `--profile asr`: its image carries PyTorch, so `make up` neither builds nor
+  # starts it, and process_video jobs wait in their stream until it runs. The
+  # operator sets the model revisions first; the worker refuses to start
+  # without them. The models are downloaded on the first job, into a volume.
+  transcription-worker:
+    <<: *jobs
+    profiles: [asr]
+    build:
+      context: ./backend
+      target: asr
+      additional_contexts:
+        asr-project: ./asr
+    image: nt2w-transcription:local
+    command: ["python", "-m", "nt2w.worker_main", "transcription"]
+    environment:
+      <<: *jobs-environment
+      NT2W_TRANSCRIPTION_CONCURRENT_JOBS: ${NT2W_TRANSCRIPTION_CONCURRENT_JOBS:-1}
+      NT2W_TRANSCRIPTION_MODEL: ${NT2W_TRANSCRIPTION_MODEL:-Qwen/Qwen3-ASR-0.6B}
+      NT2W_TRANSCRIPTION_MODEL_REVISION:
+      NT2W_TRANSCRIPTION_ALIGNER_REVISION:
+      NT2W_TRANSCRIPTION_DEVICE: ${NT2W_TRANSCRIPTION_DEVICE:-auto}
+      NT2W_TRANSCRIPTION_CHUNK_SECONDS: ${NT2W_TRANSCRIPTION_CHUNK_SECONDS:-60}
+      NT2W_TRANSCRIPTION_MAX_SEGMENT_SECONDS: ${NT2W_TRANSCRIPTION_MAX_SEGMENT_SECONDS:-30}
+      NT2W_TRANSCRIPTION_DECODE_TIMEOUT_SECONDS: ${NT2W_TRANSCRIPTION_DECODE_TIMEOUT_SECONDS:-600}
+      NT2W_DOWNLOAD_MAX_DURATION_MINUTES: ${NT2W_DOWNLOAD_MAX_DURATION_MINUTES:-120}
+      NT2W_DOWNLOAD_SOCKET_TIMEOUT_SECONDS: ${NT2W_DOWNLOAD_SOCKET_TIMEOUT_SECONDS:-30}
+      NT2W_DOWNLOAD_TIMEOUT_MINUTES: ${NT2W_DOWNLOAD_TIMEOUT_MINUTES:-30}
+      NT2W_DOWNLOAD_CONVERSION_TIMEOUT_SECONDS: ${NT2W_DOWNLOAD_CONVERSION_TIMEOUT_SECONDS:-600}
+      NT2W_DOWNLOAD_ABANDONED_FOLDER_HOURS: ${NT2W_DOWNLOAD_ABANDONED_FOLDER_HOURS:-24}
+    volumes:
+      - model-cache:/models
+    # When memory runs out, the kernel stops this container, not the database
+    # or Ollama; it restarts and the job is retried (spec §19.9).
+    oom_score_adj: 500
+    deploy:
+      resources:
+        limits:
+          cpus: "${NT2W_TRANSCRIPTION_CPUS:-4}"
+          memory: ${NT2W_TRANSCRIPTION_MEMORY:-16G}
+
+  # The summary model's server (spec §17.5, ADR-0006), for an installation
+  # that runs it here rather than elsewhere: only with `--profile ollama`. The
+  # operator pulls the model named by NT2W_SUMMARY_MODEL once, with
+  # `docker compose exec ollama ollama pull <model>:<tag>`. CPU only; a GPU is OD-18.
+  # Its API has no login, so it is on a network of its own that only `worker`
+  # joins: not the transcription worker, which handles downloaded media.
+  ollama:
+    profiles: [ollama]
+    image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
+    networks: [summary-model]
+    environment:
+      # The context the server gives each model must be the one the worker sizes
+      # its prompts for (ADR-0006): without a GPU, Ollama's own default is 4096
+      # tokens, and a longer prompt would be cut without an error.
+      OLLAMA_CONTEXT_LENGTH: ${NT2W_SUMMARY_CONTEXT_TOKENS:-8192}
+      # No prompt cache (WI-024). The runner would keep a copy of each prompt's
+      # state in memory, up to 8 GiB, for a later prompt that starts the same
+      # way; parts of a transcript never do. With the model, the copies passed
+      # the 8 GB limit after four or five calls, and the runner was killed.
+      LLAMA_ARG_CACHE_RAM: "0"
+    # The image's user is root, and a new named volume is root's too, so it
+    # runs as root (ADR-0013); without capabilities and new privileges, root
+    # cannot read others' files, bind low ports or become anyone else.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "${NT2W_OLLAMA_CPUS:-4}"
+          memory: ${NT2W_OLLAMA_MEMORY:-8G}
+
+  # The scheduler (ADR-0015): starts due scheduled checks once a minute. It
+  # needs PostgreSQL only; a second one would idle under the tick's lock.
+  scheduler:
+    <<: *backend
+    command: ["python", "-m", "nt2w.scheduler_main"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-m", "nt2w.jobs.lifecycle"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+
+  frontend:
+    build: ./frontend
+    image: nt2w-frontend:local
+    environment:
+      NT2W_API_INTERNAL_URL: http://api:8000
+    ports:
+      - "127.0.0.1:${NT2W_PORT:-3000}:3000"
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then((response) => process.exit(response.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    stop_grace_period: 20s
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 512M }
+
+volumes:
+  postgres-data:
+  redis-data:
+  model-cache:
+  ollama-models:
+
+networks:
+  summary-model:
