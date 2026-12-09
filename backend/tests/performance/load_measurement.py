@@ -124,7 +124,11 @@ class LoadClient:
             await self._get("transcript of a result", f"/videos/{first}/transcript", {}, 200)
 
     async def read_feed(self) -> None:
-        await self._get_videos("feed, first page", "/feed", {}, "items")
+        body = await self._get_videos("feed, first page", "/feed", {}, "items")
+        if body and body["next_cursor"] is not None:
+            await self._get_videos(
+                "feed, page 2", "/feed", {"cursor": body["next_cursor"]}, "items"
+            )
 
     async def read_videos(self) -> None:
         body = await self._get_videos("videos, first page", "/videos", {}, "items")
@@ -136,11 +140,15 @@ class LoadClient:
             )
 
     async def probe(self) -> None:
-        """Ask for what another user follows and this one does not, and for a channel of its own."""
+        """Ask for a channel this user may not see, and for one of its own.
+
+        The channel it may not see is, half the time each, one it never
+        followed and, where it has any, one whose subscription it paused.
+        """
         self.measurements.probes += 1
-        hidden = self.library.paused_channels[self.username] or (
-            set(self.library.all_channels) - self.visible
-        )
+        paused = self.library.paused_channels[self.username]
+        never_followed = set(self.library.all_channels) - self.visible - paused
+        hidden = paused if paused and self.randomness.random() < 0.5 else never_followed
         hidden_channel = self.randomness.choice(sorted(hidden))
         hidden_video = self.library.a_video_of[hidden_channel]
         await self._get("probe: another channel's video", f"/videos/{hidden_video}", {}, 404)

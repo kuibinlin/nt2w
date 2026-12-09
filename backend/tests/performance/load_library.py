@@ -334,13 +334,41 @@ class _JobHistory:
         """
         job_id = self._new_id()
         if waiting:
-            self.rows.append((job_id, job_key, stage, video_id, "queued", 0, 0, created_at))
-            self.rows[-1] += (None, None, None, created_at)
+            self.rows.append(
+                (
+                    job_id,
+                    job_key,
+                    stage,
+                    video_id,
+                    "queued",
+                    0,
+                    0,
+                    created_at,
+                    None,
+                    None,
+                    None,
+                    created_at,
+                )
+            )
             self.events.append((job_id, created_at, None))
             return
         finished_at = created_at + timedelta(seconds=5)
-        self.rows.append((job_id, job_key, stage, video_id, "succeeded", 1, 1, created_at))
-        self.rows[-1] += (created_at, finished_at, finished_at, created_at)
+        self.rows.append(
+            (
+                job_id,
+                job_key,
+                stage,
+                video_id,
+                "succeeded",
+                1,
+                1,
+                created_at,
+                created_at,
+                finished_at,
+                finished_at,
+                created_at,
+            )
+        )
         self.events.append((job_id, created_at, created_at))
 
 

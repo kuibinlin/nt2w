@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # The load test on synthetic data (WI-030): `make load-test`.
 #
 # Starts a stack of its own from the working tree (compose project
@@ -11,7 +11,7 @@
 # Nothing here reaches YouTube or any other outside service.
 
 set -eu
-set -o pipefail  # the harness's exit status, not tee's
+set -o pipefail  # the harness's exit status, not tee's (bash, not every sh, has it)
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
