@@ -178,12 +178,18 @@ services:
       N2WATCH_DISCOVERY_INCLUDE_SHORTS: ${N2WATCH_DISCOVERY_INCLUDE_SHORTS:-false}
       N2WATCH_DISCOVERY_TIMEOUT_SECONDS: ${N2WATCH_DISCOVERY_TIMEOUT_SECONDS:-30}
       N2WATCH_DISCOVERY_HISTORY_MAX_VIDEOS: ${N2WATCH_DISCOVERY_HISTORY_MAX_VIDEOS:-200}
+      N2WATCH_DISCOVERY_HISTORY_CONCURRENT_WALKS: ${N2WATCH_DISCOVERY_HISTORY_CONCURRENT_WALKS:-2}
       N2WATCH_SUMMARY_BASE_URL: ${N2WATCH_SUMMARY_BASE_URL:-http://ollama:11434/v1}
       # Unset in the container unless set in .env: empty would be refused.
       N2WATCH_SUMMARY_MODEL:
       N2WATCH_SUMMARY_CONTEXT_TOKENS: ${N2WATCH_SUMMARY_CONTEXT_TOKENS:-8192}
       N2WATCH_SUMMARY_TIMEOUT_SECONDS: ${N2WATCH_SUMMARY_TIMEOUT_SECONDS:-600}
       N2WATCH_SUMMARY_CONCURRENT_JOBS: ${N2WATCH_SUMMARY_CONCURRENT_JOBS:-1}
+    # More than the other job services: it idles near 115 MiB, and each channel
+    # it lists through yt-dlp adds about 45 MiB (ADR-0005's amendment).
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 384M }
 
   # Runs process_video jobs: downloads a video's audio and transcribes it with
   # the speech models, in one process (ADR-0001, ADR-0008, ADR-0013). Only with

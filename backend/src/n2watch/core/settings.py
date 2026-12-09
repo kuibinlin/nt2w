@@ -287,6 +287,9 @@ class JobSettings(Settings):
     discovery_history_max_videos: int = Field(default=200, ge=10, le=5000)
     """The most videos read from one channel tab in one run; a run needing more fails, visibly."""
 
+    discovery_history_concurrent_walks: int = Field(default=2, ge=1, le=10)
+    """Channels one worker lists through yt-dlp at once; each walk needs about 45 MiB of its memory."""
+
     # The transcription stage (FR-09; ADR-0001, ADR-0008).
     transcription_model: Literal["Qwen/Qwen3-ASR-0.6B", "Qwen/Qwen3-ASR-1.7B"] = (
         "Qwen/Qwen3-ASR-0.6B"

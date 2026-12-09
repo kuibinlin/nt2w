@@ -9,7 +9,13 @@ from datetime import UTC, date, datetime
 import httpx2
 import pytest
 
-from n2watch.discovery.feed import MAX_FEED_BYTES, YouTubeFeed, parse_feed
+from n2watch.discovery.feed import (
+    FEED_ATTEMPTS,
+    FEED_RETRY_PAUSE_SECONDS,
+    MAX_FEED_BYTES,
+    YouTubeFeed,
+    parse_feed,
+)
 from n2watch.discovery.sources import SourceUnavailable
 
 CHANNEL_ID = "UCtestchannel0000000000a"
@@ -123,16 +129,33 @@ def test_c1_something_that_is_not_an_atom_feed_is_refused(document: bytes) -> No
         parse_feed(document)
 
 
-def source(answer: httpx2.Response | Exception) -> tuple[YouTubeFeed, list[httpx2.Request]]:
-    requests: list[httpx2.Request] = []
+class FakeFeedServer:
+    """YouTube's feed address: gives its answers in turn, the last one from then on."""
 
-    def respond(request: httpx2.Request) -> httpx2.Response:
-        requests.append(request)
+    def __init__(self, *answers: httpx2.Response | Exception) -> None:
+        self._answers = list(answers)
+        self.requests: list[httpx2.Request] = []
+        self.pauses: list[float] = []
+
+    def respond(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(request)
+        answer = self._answers.pop(0) if len(self._answers) > 1 else self._answers[0]
         if isinstance(answer, Exception):
             raise answer
         return answer
 
-    return YouTubeFeed(timeout_seconds=5, transport=httpx2.MockTransport(respond)), requests
+    async def pause(self, seconds: float) -> None:
+        self.pauses.append(seconds)
+
+    def feed(self) -> YouTubeFeed:
+        return YouTubeFeed(
+            timeout_seconds=5, transport=httpx2.MockTransport(self.respond), pause=self.pause
+        )
+
+
+def source(answer: httpx2.Response | Exception) -> tuple[YouTubeFeed, list[httpx2.Request]]:
+    server = FakeFeedServer(answer)
+    return server.feed(), server.requests
 
 
 SINCE = datetime(2026, 12, 4, 16, 0, tzinfo=UTC)
@@ -189,3 +212,42 @@ async def test_c1_a_feed_that_cannot_be_read_is_unavailable(
 
     with pytest.raises(SourceUnavailable):
         await youtube_feed.uploads_since(CHANNEL_ID, SINCE)
+
+
+async def test_a_server_error_is_asked_again_after_a_pause_and_the_answer_then_is_read() -> None:
+    server = FakeFeedServer(
+        httpx2.Response(503),
+        httpx2.Response(200, content=feed(entry("AAAAAAAAAAA", "2026-12-07T10:00:00+00:00"))),
+    )
+
+    listing = await server.feed().uploads_since(CHANNEL_ID, SINCE)
+
+    assert [upload.youtube_video_id for upload in listing.uploads] == ["AAAAAAAAAAA"]
+    assert len(server.requests) == 2
+    assert server.pauses == [FEED_RETRY_PAUSE_SECONDS]
+
+
+async def test_a_feed_that_keeps_answering_a_server_error_is_unavailable() -> None:
+    server = FakeFeedServer(httpx2.Response(503))
+
+    with pytest.raises(SourceUnavailable, match="HTTP 503"):
+        await server.feed().uploads_since(CHANNEL_ID, SINCE)
+
+    assert len(server.requests) == FEED_ATTEMPTS == 3
+    assert len(server.pauses) == FEED_ATTEMPTS - 1
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [httpx2.Response(404), httpx2.Response(429), httpx2.ReadTimeout("slow")],
+)
+async def test_an_answer_that_asking_again_at_once_would_not_change_is_not_asked_again(
+    answer: httpx2.Response | Exception,
+) -> None:
+    server = FakeFeedServer(answer)
+
+    with pytest.raises(SourceUnavailable):
+        await server.feed().uploads_since(CHANNEL_ID, SINCE)
+
+    assert len(server.requests) == 1
+    assert server.pauses == []

@@ -52,3 +52,27 @@ Spec §17.3 and FR-08 ask for leases, heartbeats, fencing, bounded retries with 
 ## How we will know it was wrong
 
 A real transcription loses its lease while still working (heartbeats delayed by a blocked event loop), which would show as repeated attempts with "lease expired"; jobs failing for good during outages shorter than an hour; or a Redis backlog large enough that 15-minute replays fill memory before the stream is trimmed.
+
+## Amendment (2026-12-09; the owner's decision in the session that found it)
+
+The `worker` container's memory limit is 384 MB, not 256 MB; `dispatcher` and `scheduler` keep 256 MB.
+
+On 2026-12-09 the kernel killed the worker for memory at each discovery job that fell back from the RSS feed to yt-dlp (`oom` and exit 137; twelve restarts). Every kill also took the worker's other jobs with it, and each waited out its lease before its next attempt. Measured that day in the backend image with no limit, yt-dlp 2026.12.6, one channel, 18 video lookups:
+
+| | Time | Peak memory of the container |
+|---|---|---|
+| Worker idle | | 106 MiB (115 MiB in the running stack) |
+| One walk, as it was | 42 s | 444 MiB |
+| One walk without YouTube's player code (`player_skip=js`), two runs | 32 s, 38 s | 151 MiB, 153 MiB |
+| Four such walks at once, four channels | 17 s | 225 MiB |
+
+Each lookup had run YouTube's player code in Deno, which a download needs and a listing does not. Four changes followed (`discovery/history.py`, `discovery/feed.py`):
+
+- A lookup skips the player code. The 16 uploads found, their exact times, lengths and stream statuses were the same with and without it.
+- A worker runs at most `N2WATCH_DISCOVERY_HISTORY_CONCURRENT_WALKS` walks at once (default 2, 1 to 10); the others wait their turn, holding their leases by heartbeat. Checks the feed answers are not limited.
+- The feed is asked up to three times, a second apart, when YouTube answers with a server error: 10 of 28 requests got HTTP 503 that day, and the same request a second later usually got the feed.
+- A video YouTube shows without a publication date fails the walk, where it used to be left out with a warning. Without the player code yt-dlp may one day return less, and a walk that leaves undated videos out would report a complete list with nothing in it. `backend/tests/live/youtube_history_walk.py`, run by hand after a yt-dlp upgrade, checks the date, the length and that the player code is not run. The cost: if YouTube ever showed one video without a date for good, every check that walks past it would fail until the code changed; no such video is known.
+
+A walk adds about 45 MiB to the worker (151 less 106), so two at once come to about 205 MiB over the running stack's 115 MiB; with the fix, four channels listed through the limit of two peaked at 207 MiB in a container held to 384 MB. That is too close to 256 MB with summaries and deliveries in the same process; hence 384 MB. Single observations, not a benchmark: OD-24's benchmark may change the numbers.
+
+A walk still looks up every video from the newest back to the window's start, between 1.5 and 2 s each. Reading only the videos near the window, by the approximate dates the tab's list can carry, is not built; it needs its own work item.

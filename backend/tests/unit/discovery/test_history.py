@@ -4,10 +4,14 @@ yt-dlp is replaced at its edge by a fake `YoutubeDL` that answers with the
 shapes yt-dlp 2026.12.6 returns (read in `extractor/youtube/_tab.py` and
 `_video.py`): a tab is a playlist whose entries are flat URL results; a
 video's details carry `timestamp`, `upload_date`, `title`, `duration` and
-`live_status`. All IDs and values are synthetic.
+`live_status`. All IDs and values are synthetic. The same walk against YouTube
+itself: `tests/live/youtube_history_walk.py`, run by hand.
 """
 
-from collections.abc import Iterator, Mapping
+import asyncio
+import threading
+from collections.abc import Callable, Iterator, Mapping
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -54,9 +58,13 @@ class FakeYouTube:
         self,
         tabs: Mapping[str, list[dict[str, Any]] | Exception],
         videos: Mapping[str, dict[str, Any] | Exception],
+        *,
+        answers_after: threading.Event | None = None,
     ) -> None:
         self.tabs = tabs
         self.videos = videos
+        self.answers_after = answers_after
+        self.waiting = threading.Event()
         self.asked: list[str] = []
         self.entries_read: list[str] = []
         self.options: dict[str, Any] = {}
@@ -73,6 +81,9 @@ class FakeYouTube:
 
     def extract_info(self, url: str, download: bool, process: bool) -> Mapping[str, Any]:
         assert not download and not process
+        if self.answers_after is not None:
+            self.waiting.set()
+            self.answers_after.wait()
         self.asked.append(url)
         if url.startswith(TAB_URL):
             tab = self.tabs.get(url.removeprefix(TAB_URL))
@@ -95,9 +106,19 @@ class FakeYouTube:
             yield listed
 
 
-def history(youtube: FakeYouTube, *, include_shorts: bool = False, limit: int = 50) -> YtDlpHistory:
+def history(
+    youtube: FakeYouTube,
+    *,
+    include_shorts: bool = False,
+    limit: int = 50,
+    concurrent_walks: int = 2,
+) -> YtDlpHistory:
     return YtDlpHistory(
-        timeout_seconds=10, max_videos_per_tab=limit, include_shorts=include_shorts, client=youtube
+        timeout_seconds=10,
+        max_videos_per_tab=limit,
+        concurrent_walks=concurrent_walks,
+        include_shorts=include_shorts,
+        client=youtube,
     )
 
 
@@ -215,14 +236,45 @@ async def test_c2_a_date_only_video_keeps_its_date_and_no_time() -> None:
     assert upload.publication.publication_date == date(2026, 12, 4)
 
 
-async def test_c2_a_video_youtube_will_not_show_or_dates_nowhere_is_passed_over() -> None:
+async def test_c2_a_video_youtube_will_not_show_is_passed_over() -> None:
     youtube = FakeYouTube(
-        tabs={"videos": [flat("AAAAAAAAAAA"), flat("BBBBBBBBBBB"), flat("CCCCCCCCCCC")]},
+        tabs={"videos": [flat("AAAAAAAAAAA"), flat("CCCCCCCCCCC")]},
         videos={
             "AAAAAAAAAAA": DownloadError(
                 "ERROR: [youtube] AAAAAAAAAAA: Join this channel to get access to members-only content"
             ),
+            "CCCCCCCCCCC": details("CCCCCCCCCCC", at(6)),
+        },
+    )
+
+    listing = await history(youtube).uploads_since(CHANNEL_ID, SINCE)
+
+    assert [upload.youtube_video_id for upload in listing.uploads] == ["CCCCCCCCCCC"]
+
+
+async def test_a_video_shown_without_its_date_fails_the_walk_rather_than_be_left_out() -> None:
+    """Passing it over would report a complete list that may lack a video of the window."""
+    youtube = FakeYouTube(
+        tabs={"videos": [flat("AAAAAAAAAAA"), flat("BBBBBBBBBBB")]},
+        videos={
+            "AAAAAAAAAAA": details("AAAAAAAAAAA", at(6)),
             "BBBBBBBBBBB": details("BBBBBBBBBBB"),  # no timestamp, no date
+        },
+    )
+
+    with pytest.raises(SourceUnavailable, match="no publication date for video BBBBBBBBBBB"):
+        await history(youtube).uploads_since(CHANNEL_ID, SINCE)
+
+
+@pytest.mark.parametrize("live_status", ["is_upcoming", "is_live", "post_live"])
+async def test_a_stream_the_tab_did_not_mark_as_unfinished_is_passed_over_dated_or_not(
+    live_status: str,
+) -> None:
+    youtube = FakeYouTube(
+        tabs={"videos": [flat("AAAAAAAAAAA"), flat("BBBBBBBBBBB"), flat("CCCCCCCCCCC")]},
+        videos={
+            "AAAAAAAAAAA": details("AAAAAAAAAAA", live_status=live_status),
+            "BBBBBBBBBBB": details("BBBBBBBBBBB", at(7), live_status=live_status),
             "CCCCCCCCCCC": details("CCCCCCCCCCC", at(6)),
         },
     )
@@ -289,3 +341,78 @@ async def test_c2_only_checked_ids_reach_yt_dlp_as_urls_built_here() -> None:
     video_urls = [url for url in youtube.asked if "watch?v=" in url]
     assert video_urls == ["https://www.youtube.com/watch?v=AAAAAAAAAAA"]
     assert youtube.options["extract_flat"] == "in_playlist"
+
+
+async def test_a_lookup_does_not_load_youtubes_player() -> None:
+    """The player's code is run in Deno, at several times a worker's memory, for nothing read here."""
+    youtube = FakeYouTube(tabs={}, videos={})
+
+    await history(youtube).uploads_since(CHANNEL_ID, SINCE)
+
+    assert youtube.options["extractor_args"] == {"youtube": {"player_skip": ["js"]}}
+
+
+class CountingThreads(ThreadPoolExecutor):
+    """The event loop's threads, counting the walks handed to them at the moment each is."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.walks_started = 0
+
+    def submit[**P, T](self, fn: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs) -> Future[T]:
+        self.walks_started += 1
+        return super().submit(fn, *args, **kwargs)
+
+
+async def test_walks_beyond_the_limit_wait_for_one_to_end() -> None:
+    threads = CountingThreads()
+    asyncio.get_running_loop().set_default_executor(threads)
+    youtube_answers = threading.Event()
+    youtube = FakeYouTube(
+        tabs={"videos": [flat("AAAAAAAAAAA")]},
+        videos={"AAAAAAAAAAA": details("AAAAAAAAAAA", at(6))},
+        answers_after=youtube_answers,
+    )
+    source = history(youtube, concurrent_walks=2)
+
+    try:
+        walks = [asyncio.create_task(source.uploads_since(CHANNEL_ID, SINCE)) for _ in range(3)]
+        # Each task runs until it waits: for its thread's result, or for its turn.
+        await asyncio.sleep(0)
+        started_while_youtube_was_silent = threads.walks_started
+    finally:
+        youtube_answers.set()
+    listings = await asyncio.gather(*walks)
+
+    assert started_while_youtube_was_silent == 2
+    assert threads.walks_started == 3
+    assert all(len(listing.uploads) == 1 for listing in listings)
+
+
+async def test_a_cancelled_walk_stops_before_its_next_request() -> None:
+    """Its thread cannot be cancelled; left to finish, it would walk on beside the walk that takes its turn."""
+    threads = ThreadPoolExecutor()
+    asyncio.get_running_loop().set_default_executor(threads)
+    youtube_answers = threading.Event()
+    youtube = FakeYouTube(
+        tabs={
+            "videos": [flat("AAAAAAAAAAA"), flat("BBBBBBBBBBB")],
+            "streams": [flat("CCCCCCCCCCC", live_status="was_live")],
+        },
+        videos={
+            "AAAAAAAAAAA": details("AAAAAAAAAAA", at(7)),
+            "BBBBBBBBBBB": details("BBBBBBBBBBB", at(6)),
+            "CCCCCCCCCCC": details("CCCCCCCCCCC", at(6), live_status="was_live"),
+        },
+        answers_after=youtube_answers,
+    )
+    walk = asyncio.create_task(history(youtube).uploads_since(CHANNEL_ID, SINCE))
+    await asyncio.to_thread(youtube.waiting.wait)  # the walk has asked for the Videos tab
+
+    walk.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await walk
+    youtube_answers.set()
+    threads.shutdown(wait=True)  # the walk's thread has ended
+
+    assert youtube.asked == [f"{TAB_URL}videos"]

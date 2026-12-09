@@ -25,6 +25,11 @@ def test_defaults_are_the_numbers_recorded_in_the_adr() -> None:
     assert settings.job_redelivery_seconds == 900
 
 
+def test_a_worker_lists_two_channels_through_yt_dlp_at_once_unless_told_otherwise() -> None:
+    """Two walks fit the worker's memory ceiling in `compose.yaml` (ADR-0005's amendment)."""
+    assert load_job_settings().discovery_history_concurrent_walks == 2
+
+
 def test_missing_redis_address_names_the_variable(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("N2WATCH_REDIS_URL")
 
@@ -58,6 +63,8 @@ def test_an_address_that_is_not_redis_is_rejected_without_repeating_it(
         ("N2WATCH_JOB_RETRY_BASE_SECONDS", "0"),
         ("N2WATCH_JOB_RETRY_MAX_SECONDS", "1000000"),
         ("N2WATCH_JOB_REDELIVERY_SECONDS", "10"),
+        ("N2WATCH_DISCOVERY_HISTORY_CONCURRENT_WALKS", "0"),
+        ("N2WATCH_DISCOVERY_HISTORY_CONCURRENT_WALKS", "11"),
         ("N2WATCH_JOB_LEASE_SECONDS", "two minutes"),
     ],
 )

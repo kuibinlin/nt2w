@@ -109,6 +109,7 @@ def upload_sources(settings: JobSettings) -> list[UploadSource]:
         YtDlpHistory(
             timeout_seconds=settings.discovery_timeout_seconds,
             max_videos_per_tab=settings.discovery_history_max_videos,
+            concurrent_walks=settings.discovery_history_concurrent_walks,
             include_shorts=settings.discovery_include_shorts,
         ),
     ]
