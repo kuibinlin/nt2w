@@ -21,6 +21,7 @@ def test_c14_by_default_no_token_reads_the_metrics_and_the_thresholds_are_set() 
     assert settings.metrics_token is None
     assert settings.alert_check_seconds == 60
     assert settings.alert_repeat_hours == 24
+    assert settings.alert_clear_minutes == 15
     assert settings.alert_disk_path == Path("/")
     assert settings.alert_disk_free_percent == 10
     assert settings.alert_scheduler_stale_minutes == 10
@@ -59,6 +60,7 @@ def test_c14_a_short_token_is_refused_without_repeating_it(
     [
         ("NT2W_ALERT_CHECK_SECONDS", "1"),
         ("NT2W_ALERT_REPEAT_HOURS", "0"),
+        ("NT2W_ALERT_CLEAR_MINUTES", "0"),
         ("NT2W_ALERT_DISK_FREE_PERCENT", "0"),
         ("NT2W_ALERT_DISK_FREE_PERCENT", "95"),
         ("NT2W_ALERT_SCHEDULER_STALE_MINUTES", "1"),

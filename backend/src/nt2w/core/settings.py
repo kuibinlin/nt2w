@@ -181,6 +181,9 @@ class Settings(BaseSettings):
     alert_repeat_hours: int = Field(default=24, ge=1, le=30 * 24)
     """An alert still open this long after administrators were last told is sent to them again."""
 
+    alert_clear_minutes: int = Field(default=15, ge=1, le=24 * 60)
+    """An open alert closes once its condition has not been found for this long."""
+
     alert_disk_path: Path = Path("/")
     """The path whose disk is watched, as the scheduler's container sees it."""
 
@@ -191,7 +194,7 @@ class Settings(BaseSettings):
     """Alert when the scheduler has not finished a tick for this long."""
 
     alert_queue_wait_minutes: int = Field(default=240, ge=5, le=7 * 24 * 60)
-    """Alert when a stage's oldest job has been due, and not started, for this long."""
+    """Alert when a stage's oldest job has been due this long, and none of its jobs started meanwhile."""
 
     alert_failures: int = Field(default=5, ge=1, le=1000)
     """Alert when this many jobs of one stage failed within the window (for good, or waiting to retry)."""

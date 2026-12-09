@@ -1,12 +1,12 @@
 """The scheduler process: one tick every `NT2W_SCHEDULER_TICK_SECONDS` (FR-05, ADR-0015), and the health check.
 
 Run as `python -m nt2w.scheduler_main` (compose service `scheduler`).
-`scheduling/tick.py` is the tick; each tick also records the scheduler's
-heartbeat. Every `NT2W_ALERT_CHECK_SECONDS` the process runs the health
-check that raises and sends alerts (`operations/alerts.py`, ADR-0021). This
-module only repeats both until the process is told to stop. Two schedulers
-may run: the advisory locks of the tick and of the health check make the
-second one idle.
+`scheduling/tick.py` is the tick; each tick that runs also records the
+scheduler's heartbeat. Every `NT2W_ALERT_CHECK_SECONDS` the process starts the
+health check that raises and sends alerts (`operations/alerts.py`, ADR-0021)
+beside the ticks, since its sends may wait on slow platforms. This module only
+repeats both until the process is told to stop. Two schedulers may run: the
+advisory locks of the tick and of the health check make the second one idle.
 """
 
 import asyncio
@@ -39,15 +39,18 @@ async def run_scheduler(
 ) -> None:
     """Tick, and run the health check, each at its own interval, until `stop` is set.
 
-    A failed tick or health check is logged and the next one tries again; the
-    one does not hold up the other. Between ticks the process keeps showing
-    it is alive, as long as its last tick succeeded: a tick is rarer than the
+    A failed tick or health check is logged and the next one tries again. The
+    health check runs as a task of its own, one at a time, so that a slow one
+    holds up neither the ticks nor the sign of life; one still running when
+    the process stops is cancelled. Between ticks the process keeps showing it
+    is alive, as long as its last tick succeeded: a tick is rarer than the
     container health check's patience.
     """
     loop = asyncio.get_running_loop()
     next_tick_at = loop.time()
     # The first health check follows the first tick, which records the heartbeat it reads.
     next_health_check_at = loop.time()
+    running_check: asyncio.Task[None] | None = None
     last_tick_succeeded = False
     while not stop.is_set():
         if loop.time() >= next_tick_at:
@@ -56,7 +59,10 @@ async def run_scheduler(
             try:
                 async with sessions.begin() as session:
                     due_schedules = await run_tick(session, settings)
-                    await record_heartbeat(session, SCHEDULER)
+                    # Only the scheduler that holds the tick's lock beats: one
+                    # stuck while holding it must show as stale.
+                    if due_schedules is not None:
+                        await record_heartbeat(session, SCHEDULER)
                 last_tick_succeeded = True
                 _log_tick(due_schedules, loop.time() - tick_began_at, settings)
             except Exception:  # the isolation point: PostgreSQL is away; next tick
@@ -64,17 +70,27 @@ async def run_scheduler(
                 last_tick_succeeded = False
         if last_tick_succeeded:
             mark_alive()
-        if not stop.is_set() and loop.time() >= next_health_check_at:
+        is_checking = running_check is not None and not running_check.done()
+        if not stop.is_set() and not is_checking and loop.time() >= next_health_check_at:
             next_health_check_at = loop.time() + settings.alert_check_seconds
-            try:
-                await health_check()
-            except Exception:  # the isolation point: a failing check must not stop the ticks
-                logger.exception("health check failed")
-        next_due_at = min(next_tick_at, next_health_check_at)
+            running_check = asyncio.create_task(_run_health_check(health_check))
+            is_checking = True
+        next_due_at = next_tick_at if is_checking else min(next_tick_at, next_health_check_at)
         with suppress(TimeoutError):
             await asyncio.wait_for(
                 stop.wait(), min(ALIVE_EVERY_SECONDS, max(0.0, next_due_at - loop.time()))
             )
+    if running_check is not None:
+        running_check.cancel()
+        with suppress(asyncio.CancelledError):
+            await running_check
+
+
+async def _run_health_check(health_check: Callable[[], Awaitable[None]]) -> None:
+    try:
+        await health_check()
+    except Exception:  # the isolation point: a failing check must not stop the ticks
+        logger.exception("health check failed")
 
 
 def _log_tick(due_schedules: int | None, duration_seconds: float, settings: Settings) -> None:

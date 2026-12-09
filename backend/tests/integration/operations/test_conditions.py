@@ -94,22 +94,41 @@ async def test_c9_a_scheduler_silent_past_the_threshold_is_stale(
     assert f"{settings.alert_scheduler_stale_minutes + 1} minutes ago" in stale.message
 
 
-async def test_c9_a_stage_whose_oldest_due_job_waited_too_long_fires_for_that_stage_only(
+async def test_c9_a_stage_whose_oldest_due_job_waited_too_long_with_none_started_fires_for_that_stage_only(
     sessions: Sessions, settings: Settings
 ) -> None:
     threshold = timedelta(minutes=settings.alert_queue_wait_minutes)
     await add_job(sessions, JobStage.PROCESS_VIDEO, JobStatus.QUEUED, ago=threshold * 2)
     await add_job(sessions, JobStage.PROCESS_VIDEO, JobStatus.QUEUED, ago=timedelta(minutes=1))
-    # Not stuck: due recently; running; waiting for its retry time.
+    # Not stalled: due recently; waiting for its retry time.
     await add_job(sessions, JobStage.SUMMARISE_VIDEO, JobStatus.QUEUED, ago=threshold / 2)
-    await add_job(sessions, JobStage.DISCOVERY, JobStatus.RUNNING, ago=threshold * 2)
     await add_job(sessions, JobStage.DELIVERY, JobStatus.RETRY_WAIT, ago=threshold * 2)
 
-    [stuck] = await findings(sessions, settings, queue_wait)
+    [stalled] = await findings(sessions, settings, queue_wait)
 
-    assert stuck.subject == JobStage.PROCESS_VIDEO
-    assert stuck.message.startswith("Download and transcription: 2 due jobs not started")
-    assert f"waited {settings.alert_queue_wait_minutes * 2} minutes" in stuck.message
+    assert stalled.subject == JobStage.PROCESS_VIDEO
+    assert stalled.message.startswith(
+        f"Download and transcription: 2 due jobs waiting, the oldest for "
+        f"{settings.alert_queue_wait_minutes * 2} minutes, and none started in the last "
+        f"{settings.alert_queue_wait_minutes} minutes."
+    )
+
+
+async def test_c9_a_stage_working_through_a_backlog_is_not_stalled(
+    sessions: Sessions, settings: Settings
+) -> None:
+    """A worker running a job, or one that started a job within the threshold, is busy, not stuck."""
+    threshold = timedelta(minutes=settings.alert_queue_wait_minutes)
+    for stage in (JobStage.PROCESS_VIDEO, JobStage.SUMMARISE_VIDEO):
+        await add_job(sessions, stage, JobStatus.QUEUED, ago=threshold * 2)
+    # Running since long before the threshold: a long transcription.
+    await add_job(sessions, JobStage.PROCESS_VIDEO, JobStatus.RUNNING, ago=threshold * 2)
+    # Started a minute ago, failed, and now waits to retry.
+    await add_job(
+        sessions, JobStage.SUMMARISE_VIDEO, JobStatus.RETRY_WAIT, ago=timedelta(minutes=1)
+    )
+
+    assert await findings(sessions, settings, queue_wait) == []
 
 
 async def test_c9_a_stage_failing_repeatedly_within_the_window_fires_and_names_the_commonest_error_class(

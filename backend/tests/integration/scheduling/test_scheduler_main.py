@@ -1,7 +1,7 @@
 """WI-019 C11: the scheduler process ticks until it is stopped, survives a failing tick, and marks itself alive.
 
-WI-026 C5 and C12: each tick records the scheduler's heartbeat, and the
-health check runs at its own interval without holding up the ticks.
+WI-026 C5 and C12: each tick that runs records the scheduler's heartbeat, and
+the health check runs at its own interval without holding up the ticks.
 """
 
 import asyncio
@@ -15,7 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from nt2w import scheduler_main
 from nt2w.core.settings import JobSettings
-from nt2w.operations.heartbeats import SCHEDULER, last_heartbeat
+from nt2w.operations.heartbeats import SCHEDULER
+from nt2w.operations.tables import Heartbeat
 from nt2w.scheduler_main import run_scheduler
 from nt2w.scheduling.tick import SCHEDULER_LOCK_KEY
 from tests.integration.scheduling.support import (
@@ -120,7 +121,7 @@ class StopAfterTicks:
 
 async def _scheduler_heartbeat(sessions: Sessions) -> object:
     async with sessions() as session:
-        return await last_heartbeat(session, SCHEDULER)
+        return await session.scalar(select(Heartbeat.beat_at).where(Heartbeat.service == SCHEDULER))
 
 
 async def test_wi026_c5_a_tick_records_the_schedulers_heartbeat(
@@ -135,9 +136,10 @@ async def test_wi026_c5_a_tick_records_the_schedulers_heartbeat(
     assert await _scheduler_heartbeat(sessions) is not None
 
 
-async def test_wi026_c5_an_idle_scheduler_whose_tick_found_the_lock_held_records_its_heartbeat_too(
+async def test_wi026_c5_an_idle_scheduler_whose_tick_found_the_lock_held_records_no_heartbeat(
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
+    """The scheduler holding the lock beats for both; if it is stuck holding it, the heartbeat goes stale."""
     stop = asyncio.Event()
     stopping: Any = StopAfterTicks(sessions, stop, 1)
     async with sessions.begin() as other_scheduler:
@@ -147,7 +149,7 @@ async def test_wi026_c5_an_idle_scheduler_whose_tick_found_the_lock_held_records
             run_scheduler(stopping, job_settings, stop, no_health_check), timeout=10
         )
 
-    assert await _scheduler_heartbeat(sessions) is not None
+    assert await _scheduler_heartbeat(sessions) is None
 
 
 async def test_wi026_c12_a_failing_health_check_does_not_stop_the_ticks(
@@ -168,7 +170,42 @@ async def test_wi026_c12_a_failing_health_check_does_not_stop_the_ticks(
     await asyncio.wait_for(run_scheduler(stopping, no_wait, stop, failing_health_check), timeout=10)
 
     assert stopping.ticks == 3
-    assert attempts == [1, 2]  # after each tick but the one that was asked to stop
+    assert attempts[:2] == [1, 2]  # after each tick; the stop may cancel the last
+
+
+async def test_wi026_c12_a_slow_health_check_holds_up_neither_the_ticks_nor_the_sign_of_life(
+    sessions: Sessions, job_settings: JobSettings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sends to platforms that do not answer can take minutes; ticks go on, and no second check starts."""
+    started: list[int] = []
+    cancelled = asyncio.Event()
+    alive_after_tick: list[int] = []
+    stop = asyncio.Event()
+    stopping: Any = StopAfterTicks(sessions, stop, 4)
+    monkeypatch.setattr(
+        scheduler_main, "mark_alive", lambda: alive_after_tick.append(stopping.ticks)
+    )
+
+    async def never_ending_health_check() -> None:
+        started.append(stopping.ticks)
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    no_wait = job_settings.model_copy(
+        update={"scheduler_tick_seconds": 0, "alert_check_seconds": 0}
+    )
+
+    await asyncio.wait_for(
+        run_scheduler(stopping, no_wait, stop, never_ending_health_check), timeout=10
+    )
+
+    assert stopping.ticks == 4
+    assert set(alive_after_tick) >= {1, 2, 3}
+    assert started == [1]
+    assert cancelled.is_set()  # the stop cancels it rather than waiting on it
 
 
 async def test_wi026_c12_the_health_check_runs_at_its_own_interval(

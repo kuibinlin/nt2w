@@ -50,6 +50,6 @@ class Alert(Base):
     )
     """The latest check that found the condition true."""
     notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    """When administrators were last sent it; empty until the first notice."""
+    """When a notice to administrators was last claimed and tried; empty until the first."""
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    """When a check first found the condition false again; empty while open."""
+    """When a check closed it, the condition clear for `NT2W_ALERT_CLEAR_MINUTES`; empty while open."""

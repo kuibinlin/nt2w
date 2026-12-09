@@ -181,6 +181,28 @@ async def test_c1_an_administrator_sees_queues_outcomes_heartbeat_failures_and_o
     assert alert["notified_at"] is None
 
 
+async def test_c1_the_latest_twenty_failed_jobs_are_shown_newest_first_without_the_no_op_stage(
+    sessions: Sessions, administrator: SignedInUser
+) -> None:
+    for hours_ago in range(1, 22):
+        await add_job(
+            sessions,
+            JobStage.DELIVERY,
+            JobStatus.FAILED,
+            ago=timedelta(hours=hours_ago),
+            error_class=f"Failed{hours_ago}HoursAgo",
+        )
+    await add_job(sessions, JobStage.NOOP, JobStatus.FAILED, error_class="NoOpFailed")
+
+    failed_jobs = administrator.get("/admin/jobs").json()["failed_jobs"]
+
+    assert [job["error_class"] for job in failed_jobs] == [
+        f"Failed{hours_ago}HoursAgo" for hours_ago in range(1, 21)
+    ]
+    finished = [job["finished_at"] for job in failed_jobs]
+    assert finished == sorted(finished, reverse=True)
+
+
 async def test_c1_a_recent_heartbeat_is_not_stale(
     sessions: Sessions, administrator: SignedInUser
 ) -> None:

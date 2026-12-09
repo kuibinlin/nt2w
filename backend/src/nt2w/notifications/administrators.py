@@ -7,6 +7,8 @@ sent through the same adapters and the same checks as summaries
 The destinations are read in a short transaction, and sent to with none open.
 """
 
+from dataclasses import dataclass
+
 import httpx2
 import structlog
 from sqlalchemy import select
@@ -14,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from nt2w.accounts.tables import User, UserRole, UserStatus
 from nt2w.notifications.credentials import CredentialCipher, UnreadableCredentials
-from nt2w.notifications.notifier import InvalidDestination, Sent
+from nt2w.notifications.notifier import InvalidDestination, RetryableFailure, Sent
 from nt2w.notifications.platforms import notifier_for
 from nt2w.notifications.sending import send
 from nt2w.notifications.tables import NotificationDestination
@@ -22,13 +24,23 @@ from nt2w.notifications.tables import NotificationDestination
 logger = structlog.stdlib.get_logger(__name__)
 
 
+@dataclass(frozen=True)
+class Reach:
+    """How one message to administrators went."""
+
+    sent: int
+    """Destinations that took it."""
+    failed_for_now: int
+    """Destinations that failed for a reason that may pass: unreachable, slow or busy."""
+
+
 async def notify_administrators(
     sessions: async_sessionmaker[AsyncSession],
     cipher: CredentialCipher,
     client: httpx2.AsyncClient,
     text: str,
-) -> int:
-    """Send `text`, our own plain text, to every enabled destination of every active administrator; return how many took it.
+) -> Reach:
+    """Send `text`, our own plain text, to every enabled destination of every active administrator.
 
     A destination that fails is logged and the rest are still sent to: one
     administrator's broken webhook must not silence the others. Nothing is
@@ -52,7 +64,7 @@ async def notify_administrators(
             )
         ).all()
 
-    sent = 0
+    sent = failed_for_now = 0
     for destination in destinations:
         log = logger.bind(destination_id=str(destination.id), platform=destination.platform)
         try:
@@ -65,7 +77,9 @@ async def notify_administrators(
         result = await send(notifier, notifier.escaped(text), client)
         if isinstance(result, Sent):
             sent += 1
-        else:
-            # The reason is written for people and holds no secret (`sending.py`).
-            log.warning("message to an administrator not sent", reason=result.reason)
-    return sent
+            continue
+        if isinstance(result, RetryableFailure):
+            failed_for_now += 1
+        # The reason is written for people and holds no secret (`sending.py`).
+        log.warning("message to an administrator not sent", reason=result.reason)
+    return Reach(sent, failed_for_now)

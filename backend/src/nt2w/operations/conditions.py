@@ -23,12 +23,13 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from nt2w.core.settings import Settings
+from nt2w.jobs.service import JobPostponed
 from nt2w.jobs.tables import WAITING_STATUSES, JobStage, JobStatus, ProcessingJob
 from nt2w.operations.ages import seconds_since
 from nt2w.operations.heartbeats import SCHEDULER
 from nt2w.operations.tables import Heartbeat
 
-POSTPONED_CLASS = "JobPostponed"
+POSTPONED_CLASS = JobPostponed.__name__
 """The error class of a postponed job (`jobs.service.postpone_job`): waiting, not failing."""
 
 STAGE_NAMES = {
@@ -108,31 +109,38 @@ async def scheduler_stale(context: CheckContext) -> list[Finding]:
 
 
 async def queue_wait(context: CheckContext) -> list[Finding]:
-    """A stage's oldest due job has waited to be started for longer than the threshold.
+    """A stage's oldest due job has waited longer than the threshold, and none of its jobs has started meanwhile.
 
     Due means its retry delay or postponement is over: a job waiting for its
-    own time is not stuck. Each stage is its own subject.
+    own time is not stuck. A stage whose worker is running a job, or started
+    one within the threshold, is working through a backlog, not stalled.
+    Each stage is its own subject.
     """
     threshold_minutes = context.settings.alert_queue_wait_minutes
+    since = func.now() - timedelta(minutes=threshold_minutes)
+    busy_stages = select(ProcessingJob.stage).where(
+        or_(ProcessingJob.status == JobStatus.RUNNING, ProcessingJob.claimed_at >= since)
+    )
     oldest_due = func.min(ProcessingJob.available_at)
-    stuck_stages = await context.session.execute(
+    stalled_stages = await context.session.execute(
         select(ProcessingJob.stage, func.count(), seconds_since(oldest_due))
         .where(
             ProcessingJob.status.in_(WAITING_STATUSES),
             ProcessingJob.available_at <= func.now(),
+            ProcessingJob.stage.not_in(busy_stages),
         )
         .group_by(ProcessingJob.stage)
-        .having(oldest_due <= func.now() - timedelta(minutes=threshold_minutes))
+        .having(oldest_due <= since)
         .order_by(ProcessingJob.stage)
     )
     return [
         Finding(
             stage,
-            f"{_stage_name(stage)}: {due_jobs} due {_jobs(due_jobs)} not started; the oldest has "
-            f"waited {_minutes(waited_seconds)} (the alert is at {threshold_minutes} minutes). "
-            "Check that its worker is running.",
+            f"{_stage_name(stage)}: {due_jobs} due {_jobs(due_jobs)} waiting, the oldest for "
+            f"{_minutes(waited_seconds)}, and none started in the last {threshold_minutes} "
+            "minutes. Check that its worker is running.",
         )
-        for stage, due_jobs, waited_seconds in stuck_stages
+        for stage, due_jobs, waited_seconds in stalled_stages
     ]
 
 

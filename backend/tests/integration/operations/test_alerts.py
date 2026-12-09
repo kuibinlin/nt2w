@@ -1,4 +1,4 @@
-"""WI-026 C6, C7, C8, C10 and C11: alerts are raised once, sent once to administrators, re-sent only when due, and resolved (ADR-0021).
+"""WI-026 C6 to C11: alerts are raised once, sent once to administrators, re-sent only when due, and resolved (ADR-0021).
 
 The conditions here are switches the test turns on and off, except where a
 real condition shows what a message may carry. Every message goes to a fake
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import httpx2
 import pytest
-from pydantic import HttpUrl
+from pydantic import HttpUrl, SecretStr
 from sqlalchemy import func, select, update
 
 from nt2w.accounts.tables import UserRole, UserStatus
@@ -34,6 +34,7 @@ from tests.integration.operations.support import (
     add_job,
     alerts,
     notified_long_ago,
+    seen_long_ago,
 )
 
 
@@ -171,7 +172,7 @@ async def test_c7_while_the_condition_stays_true_nothing_more_is_sent_until_the_
     assert all("2.0% free" in text for text in latest)
 
 
-async def test_c8_a_condition_that_clears_resolves_its_alert_silently_and_a_new_one_is_raised_when_it_returns(
+async def test_c8_a_condition_that_stays_clear_resolves_its_alert_silently_and_a_new_one_is_raised_when_it_returns(
     sessions: Sessions,
     settings: Settings,
     cipher: CredentialCipher,
@@ -185,7 +186,11 @@ async def test_c8_a_condition_that_clears_resolves_its_alert_silently_and_a_new_
 
     switch.findings = []
     await check(sessions, settings, cipher, platform_http, switch)
+    [still_open] = await alerts(sessions)
+    assert still_open.resolved_at is None
 
+    await seen_long_ago(sessions, minutes=settings.alert_clear_minutes)
+    await check(sessions, settings, cipher, platform_http, switch)
     [resolved] = await alerts(sessions)
     assert resolved.resolved_at is not None
     assert len(platforms.requests) == 2
@@ -199,6 +204,24 @@ async def test_c8_a_condition_that_clears_resolves_its_alert_silently_and_a_new_
     assert len(platforms.requests) == 4
 
 
+async def test_c8_a_condition_that_wavers_around_its_threshold_keeps_one_alert_and_one_notice(
+    sessions: Sessions,
+    settings: Settings,
+    cipher: CredentialCipher,
+    platform_http: httpx2.AsyncClient,
+    platforms: Platforms,
+    switch: Switch,
+    administrators: dict[str, object],
+) -> None:
+    for findings in ([DISK_FULL], [], [DISK_FULL], [], [DISK_FULL]):
+        switch.findings = findings
+        await check(sessions, settings, cipher, platform_http, switch)
+
+    [alert] = await alerts(sessions)
+    assert alert.resolved_at is None
+    assert len(platforms.requests) == 2
+
+
 async def test_c8_one_condition_keeps_an_alert_per_subject(
     sessions: Sessions,
     settings: Settings,
@@ -210,12 +233,52 @@ async def test_c8_one_condition_keeps_an_alert_per_subject(
 ) -> None:
     switch.findings = [Finding("summarise_video", "Summary fails."), Finding("delivery", "Too.")]
     await check(sessions, settings, cipher, platform_http, switch)
+    await seen_long_ago(sessions, minutes=settings.alert_clear_minutes)
     switch.findings = [Finding("delivery", "Too.")]
     await check(sessions, settings, cipher, platform_http, switch)
 
     by_subject = {alert.subject: alert for alert in await alerts(sessions)}
     assert by_subject["summarise_video"].resolved_at is not None
     assert by_subject["delivery"].resolved_at is None
+    assert len(platforms.requests) == 4
+
+
+async def test_c9_a_condition_that_fails_leaves_its_alerts_open_and_the_others_working(
+    sessions: Sessions,
+    settings: Settings,
+    cipher: CredentialCipher,
+    platform_http: httpx2.AsyncClient,
+    platforms: Platforms,
+    switch: Switch,
+    administrators: dict[str, object],
+) -> None:
+    """A disk path that does not exist, or a later condition with a bug, must not silence every alert."""
+    breaks = Switch()
+    breaks.findings = [Finding("", "The backup is too old.")]
+    conditions = {"disk_free": switch, "backup": breaks}
+    await check_alerts(
+        sessions, settings, cipher, platform_http, conditions=conditions, disk_usage=no_disk
+    )
+    await seen_long_ago(sessions, minutes=settings.alert_clear_minutes)
+
+    async def fails(context: CheckContext) -> list[Finding]:
+        # A failed query, so that the check's own transaction must survive it.
+        await context.session.execute(select(func.no_such_function()))
+        return []
+
+    switch.findings = [DISK_FULL]
+    await check_alerts(
+        sessions,
+        settings,
+        cipher,
+        platform_http,
+        conditions={"disk_free": switch, "backup": fails},
+        disk_usage=no_disk,
+    )
+
+    by_condition = {alert.condition: alert for alert in await alerts(sessions)}
+    assert by_condition["backup"].resolved_at is None
+    assert by_condition["disk_free"].resolved_at is None
     assert len(platforms.requests) == 4
 
 
@@ -237,6 +300,85 @@ async def test_c10_a_failing_destination_does_not_stop_the_others_nor_lose_the_a
     assert len(platforms.sent_to(Platform.SLACK)) == 1
     [alert] = await alerts(sessions)
     assert alert.resolved_at is None and alert.notified_at is not None
+
+
+async def test_c10_a_notice_no_destination_took_for_a_passing_reason_is_tried_again_at_the_next_check(
+    sessions: Sessions,
+    settings: Settings,
+    cipher: CredentialCipher,
+    platform_http: httpx2.AsyncClient,
+    platforms: Platforms,
+    switch: Switch,
+    administrators: dict[str, object],
+) -> None:
+    for platform in (Platform.TELEGRAM, Platform.SLACK):
+        platforms.answers[HOSTS[platform]] = httpx2.Response(503)
+    switch.findings = [DISK_FULL]
+
+    await check(sessions, settings, cipher, platform_http, switch)
+    [alert] = await alerts(sessions)
+    assert alert.notified_at is None
+
+    platforms.answers.clear()
+    await check(sessions, settings, cipher, platform_http, switch)
+    await check(sessions, settings, cipher, platform_http, switch)
+
+    assert len(platforms.requests) == 4
+    [alert] = await alerts(sessions)
+    assert alert.notified_at is not None
+
+
+async def test_c10_a_notice_every_destination_refused_waits_for_the_repeat_interval(
+    sessions: Sessions,
+    settings: Settings,
+    cipher: CredentialCipher,
+    platform_http: httpx2.AsyncClient,
+    platforms: Platforms,
+    switch: Switch,
+    administrators: dict[str, object],
+) -> None:
+    """Trying a refused destination again every minute would not help."""
+    for platform in (Platform.TELEGRAM, Platform.SLACK):
+        platforms.answers[HOSTS[platform]] = httpx2.Response(403)
+    switch.findings = [DISK_FULL]
+
+    await check(sessions, settings, cipher, platform_http, switch)
+    await check(sessions, settings, cipher, platform_http, switch)
+
+    assert len(platforms.requests) == 2
+
+
+async def test_c10_a_notice_whose_sending_broke_is_tried_again_and_the_next_notice_still_sent(
+    sessions: Sessions,
+    settings: Settings,
+    notification_key: SecretStr,
+    cipher: CredentialCipher,
+    platform_http: httpx2.AsyncClient,
+    platforms: Platforms,
+    switch: Switch,
+    administrators: dict[str, object],
+) -> None:
+    class BreaksOnce(CredentialCipher):
+        broken = False
+
+        def decrypt(self, encrypted: str) -> dict[str, str]:
+            if not self.broken:
+                self.broken = True
+                raise RuntimeError("an unexpected failure while sending")
+            return super().decrypt(encrypted)
+
+    switch.findings = [DISK_FULL, Finding("/data", "Disk space is low at /data: 4.0% free.")]
+    await check(sessions, settings, BreaksOnce(notification_key), platform_http, switch)
+
+    # Whichever notice came first broke; the other was still sent.
+    [broke] = [alert for alert in await alerts(sessions) if alert.notified_at is None]
+    assert len(platforms.requests) == 2
+    assert not any(broke.message in text for text in texts(platforms))
+
+    await check(sessions, settings, cipher, platform_http, switch)
+
+    assert len(platforms.requests) == 4
+    assert len([text for text in texts(platforms) if broke.message in text]) == 2
 
 
 async def test_c10_a_destination_whose_credentials_cannot_be_read_is_skipped(

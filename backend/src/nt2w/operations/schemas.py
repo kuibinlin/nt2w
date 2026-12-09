@@ -49,7 +49,7 @@ class OpenAlertResponse(BaseModel):
     message: str
     raised_at: datetime
     notified_at: datetime | None
-    """When administrators were last sent it; null if never."""
+    """When it was last tried on administrators' destinations; null if never."""
 
 
 class JobsOverviewResponse(BaseModel):

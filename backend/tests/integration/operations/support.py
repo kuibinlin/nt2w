@@ -99,6 +99,16 @@ async def notified_long_ago(sessions: Sessions, hours: int) -> None:
         )
 
 
+async def seen_long_ago(sessions: Sessions, minutes: int) -> None:
+    """Move every open alert's last finding `minutes` into the past."""
+    async with sessions.begin() as session:
+        await session.execute(
+            update(Alert)
+            .where(Alert.resolved_at.is_(None))
+            .values(last_seen_at=func.now() - timedelta(minutes=minutes))
+        )
+
+
 def sign_in_administrator(settings: Settings, client: TestClient) -> SignedInUser:
     """An active administrator, "admin", with a live session on the test's API."""
     password = "admin has a long enough password"
