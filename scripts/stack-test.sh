@@ -61,6 +61,33 @@ wait_until() {
   done
 }
 
+# Add a no-op job and its outbox event, as `enqueue_job` does; the dispatcher publishes it.
+queue_noop_job() {
+  sql --command="INSERT INTO processing_jobs (id, job_key, stage, status, attempts, fencing_token)
+    VALUES ('$1', 'noop:$1', 'noop', 'queued', 0, 0);
+    INSERT INTO outbox_events (job_id) VALUES ('$1')" >/dev/null
+}
+
+# Whether the no-op jobs' stream in Redis holds a message for the job.
+message_in_stream() {
+  docker compose exec -T redis sh -c 'REDISCLI_AUTH="$NT2W_REDIS_PASSWORD" redis-cli XRANGE nt2w:jobs:noop - +' |
+    grep -q "$1"
+}
+
+job_state() {
+  sql --command="SELECT status || ' ' || attempts FROM processing_jobs WHERE id = '$1'"
+}
+
+# Wait until a job's status and attempts are `expected`, or fail saying where it stopped.
+wait_for_job() {
+  job=$1 expected=$2 seconds=$3
+  deadline=$(($(date +%s) + seconds))
+  while [ "$(job_state "$job")" != "$expected" ]; do
+    [ "$(date +%s)" -lt "$deadline" ] || fail "job $job is '$(job_state "$job")' after ${seconds}s, not '$expected'"
+    sleep 1
+  done
+}
+
 # What the restart must not lose (AC-21), as the stack-test account reads it
 # through the API: who is signed in, their settings and schedule, their
 # subscription, a transcript and summary, and a video whose job waits.
@@ -144,5 +171,33 @@ api /schedule --request PUT --header 'content-type: application/json' \
 sql <scripts/stack-test-seed.sql >/dev/null
 [ "$(read_back)" = "$expected_read_back" ] || fail "before the restart, the API read back:
 $(read_back)"
+
+echo "WI-025 C2, C3: a job waits in Redis, and another is left running, when the stack stops"
+queued_job=00000000-0000-4000-8000-0000000025b1
+running_job=00000000-0000-4000-8000-0000000025b2
+docker compose stop worker >/dev/null 2>&1 || fail "could not stop the worker"
+queue_noop_job "$queued_job"
+wait_until "the queued job's message in Redis" 30 message_in_stream "$queued_job"
+# Without the dispatcher, the job below stays running until the stack stops,
+# as a worker that was killed or lost its power leaves it. Its lease has
+# already expired, so that the test does not wait the 120 seconds of a real one.
+docker compose stop dispatcher >/dev/null 2>&1 || fail "could not stop the dispatcher"
+sql --command="INSERT INTO processing_jobs (id, job_key, stage, status, attempts, fencing_token,
+    claimed_at, heartbeat_at, lease_expires_at)
+  VALUES ('$running_job', 'noop:$running_job', 'noop', 'running', 1, 1,
+    now() - interval '3 minutes', now() - interval '3 minutes', now() - interval '1 minute');
+  INSERT INTO outbox_events (job_id, published_at) VALUES ('$running_job', now() - interval '3 minutes')" >/dev/null
+
+echo "WI-025 AC-21, C1: make down and make up keep the account, its session, settings and content"
+run_quietly down
+run_quietly up
+[ "$(read_back)" = "$expected_read_back" ] || fail "after make down and make up, the API read back:
+$(read_back)"
+
+echo "WI-025 C2: the job that waited in Redis is done, after one attempt"
+wait_for_job "$queued_job" "succeeded 1" 60
+echo "WI-025 C3: the job left running is reclaimed and done; the lost attempt counts"
+# The reclaimed job first waits its retry delay: up to NT2W_JOB_RETRY_BASE_SECONDS (60).
+wait_for_job "$running_job" "succeeded 2" 120
 
 echo "stack-test passed"
