@@ -113,6 +113,8 @@ root_package = "nt2w"
 # operations (WI-026) shares the preferences line: its alerts are sent to
 # administrators' destinations through notifications, and its overview reads
 # jobs; the scheduler's entry point runs its health check.
+# backups (WI-027) reads what the backup service recorded; it sits with the
+# features others build on, so that the alert check (ADR-0021) can call it.
 [[tool.importlinter.contracts]]
 name = "entry points import features, features import transcription, accounts and core, core imports none of them"
 type = "layers"
@@ -124,7 +126,7 @@ layers = [
     "library | notifications | scheduling | search",
     "asr | channels | health | summaries",
     "discovery",
-    "download | jobs | videos",
+    "backups | download | jobs | videos",
     "transcription",
     "accounts",
     "core",
