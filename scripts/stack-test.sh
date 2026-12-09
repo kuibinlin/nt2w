@@ -119,6 +119,13 @@ started_at() {
   done
 }
 
+# Whether the dispatcher has logged, since the time given, that it could not
+# publish to Redis (backend/src/nt2w/jobs/dispatcher.py).
+dispatcher_missed_redis() {
+  docker compose logs --no-log-prefix --since "$1" dispatcher 2>&1 |
+    grep -q -e "Redis did not take a job message" -e "dispatch pass failed"
+}
+
 # Whether the scheduler holds a connection to PostgreSQL: its pool keeps the
 # one its last successful tick used.
 scheduler_connected() {
@@ -221,18 +228,26 @@ wait_for_job "$running_job" "succeeded 2" 120
 echo "WI-025 C4: PostgreSQL restarted alone; the services recover and no one is signed out"
 started_before=$(started_at)
 docker compose restart postgres >/dev/null 2>&1 || fail "could not restart postgres"
-wait_until "the API to answer with the same session" 60 api /me
+wait_until "PostgreSQL to accept connections again" 60 \
+  docker compose exec -T postgres pg_isready --username=nt2w --dbname=nt2w
+# Once, without retrying: the API's pooled connections died with PostgreSQL,
+# and the first request after it is back must not fail on one of them.
 [ "$(read_back)" = "$expected_read_back" ] || fail "after PostgreSQL restarted, the API read back:
 $(read_back)"
 after_postgres_job=00000000-0000-4000-8000-0000000025b3
 queue_noop_job "$after_postgres_job"
 wait_for_job "$after_postgres_job" "succeeded 1" 60
 
-echo "WI-025 C5: Redis restarted alone; work queued afterwards still flows"
-docker compose restart redis >/dev/null 2>&1 || fail "could not restart redis"
-after_redis_job=00000000-0000-4000-8000-0000000025b4
-queue_noop_job "$after_redis_job"
-wait_for_job "$after_redis_job" "succeeded 1" 60
+echo "WI-025 C5: Redis stopped and started alone; a job queued while it was away is done"
+redis_stopped_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+docker compose stop redis >/dev/null 2>&1 || fail "could not stop redis"
+during_redis_outage_job=00000000-0000-4000-8000-0000000025b4
+queue_noop_job "$during_redis_outage_job"
+wait_until "the dispatcher to fail to publish while Redis is away" 30 dispatcher_missed_redis "$redis_stopped_at"
+[ "$(sql --command="SELECT published_at IS NULL FROM outbox_events WHERE job_id = '$during_redis_outage_job'")" = t ] ||
+  fail "the job's outbox event is marked published while Redis was away"
+docker compose start redis >/dev/null 2>&1 || fail "could not start redis"
+wait_for_job "$during_redis_outage_job" "succeeded 1" 60
 
 echo "WI-025 C4, C5: the scheduler ticks again, and no service was restarted to recover"
 # The scheduler is not otherwise exercised: its next tick (one a minute) must reconnect.

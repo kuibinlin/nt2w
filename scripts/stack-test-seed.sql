@@ -46,5 +46,8 @@ INSERT INTO summaries (id, video_id, language, configuration_key, summary_text) 
 INSERT INTO processing_jobs (id, job_key, stage, status, video_id, attempts, fencing_token)
 VALUES ('00000000-0000-4000-8000-0000000025b0', 'process_video:00000000-0000-4000-8000-0000000025a2', 'process_video', 'queued',
         '00000000-0000-4000-8000-0000000025a2', 0, 0);
+-- Its message, as enqueue_job writes it: the dispatcher publishes it to a
+-- stream that nothing reads here, where it waits across the restarts.
+INSERT INTO outbox_events (job_id) VALUES ('00000000-0000-4000-8000-0000000025b0');
 
 COMMIT;
