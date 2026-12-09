@@ -200,7 +200,9 @@ test("an administrator goes from Accounts to Jobs and sees alerts, the scheduler
     await expect(page.getByRole("heading", { name })).toBeVisible();
   }
   await expect(
-    page.getByRole("row", { name: /^Download and transcription/ }),
+    page
+      .getByRole("region", { name: "Queue" })
+      .getByRole("row", { name: /^Download and transcription/ }),
   ).toBeVisible();
   await checkWithAxe(page);
 });

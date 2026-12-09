@@ -182,6 +182,28 @@ describe("the Admin jobs page", () => {
     ).toBeTruthy();
   });
 
+  it("says when the scheduler has never finished a tick", async () => {
+    fetchMock.mockResolvedValue(
+      json(200, {
+        ...QUIET,
+        scheduler: {
+          last_beat_at: null,
+          age_seconds: null,
+          is_stale: true,
+          stale_after_minutes: 10,
+        },
+      }),
+    );
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Queue" });
+    const scheduler = section("Scheduler");
+    expect(within(scheduler).getByText("Not ticking")).toBeTruthy();
+    expect(
+      within(scheduler).getByText("It has not finished a tick yet."),
+    ).toBeTruthy();
+  });
+
   it("shows open alerts first, a stale scheduler, the queue, the day's outcomes and failures by error class", async () => {
     fetchMock.mockResolvedValue(json(200, BUSY));
     renderPage();
@@ -197,10 +219,10 @@ describe("the Admin jobs page", () => {
       "Disk space is low at /: 3.0% free",
     );
     expect(diskAlert?.textContent).toContain(
-      "Last sent to administrators Tue 8 Dec, 11:00.",
+      "Last tried on administrators’ destinations Tue 8 Dec, 11:00.",
     );
     expect(queueAlert?.textContent).toContain(
-      "Not sent to administrators yet.",
+      "Not tried on administrators’ destinations yet.",
     );
 
     const scheduler = section("Scheduler");

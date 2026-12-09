@@ -122,8 +122,8 @@ function OpenAlerts({ alerts }: { alerts: JobsOverview["alerts"] }) {
                 <p className="text-sm text-muted-foreground">
                   Raised {formatMoment(alert.raised_at, timeZone)}.{" "}
                   {alert.notified_at
-                    ? `Last sent to administrators ${formatMoment(alert.notified_at, timeZone)}.`
-                    : "Not sent to administrators yet."}
+                    ? `Last tried on administrators’ destinations ${formatMoment(alert.notified_at, timeZone)}.`
+                    : "Not tried on administrators’ destinations yet."}
                 </p>
               </div>
             </li>
