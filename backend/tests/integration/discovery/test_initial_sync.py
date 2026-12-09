@@ -102,6 +102,7 @@ async def follow(sessions: Sessions, user_id: uuid.UUID) -> Subscription:
             user_id,
             CHANNEL_ID,
             SINGAPORE,
+            channel_limit=10,
         )
 
 

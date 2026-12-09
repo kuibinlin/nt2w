@@ -32,12 +32,13 @@ export function channelLabel(subscription: Subscription) {
   return subscription.channel.name ?? subscription.channel.youtube_channel_id;
 }
 
-// The API's own wording for these is written for people (WI-009).
+// The API's own wording for these is written for people (WI-009, WI-029).
 const explainedCodes = new Set<ProblemCode>([
   "invalid_channel_link",
   "channel_not_found",
   "youtube_unavailable",
   "already_subscribed",
+  "channel_limit_reached",
 ]);
 
 /** What to tell the person when following, pausing or removing did not work. */

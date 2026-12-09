@@ -150,6 +150,43 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/admin/unreferenced-channels": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Unreferenced Channels */
+    get: operations["list_unreferenced_channels_admin_unreferenced_channels_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/unreferenced-channels/{channel_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Purge Channel
+     * @description Delete the channel and its videos, transcripts, summaries, deliveries and jobs, for good.
+     */
+    delete: operations["purge_channel_admin_unreferenced_channels__channel_id__delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/auth/login": {
     parameters: {
       query?: never;
@@ -906,6 +943,9 @@ export interface components {
       | "subscription_paused"
       | "no_channels_to_check"
       | "too_many_syncs"
+      | "channel_followed"
+      | "channel_limit_reached"
+      | "too_many_requests"
       | "bad_request"
       | "validation_failed"
       | "internal_error";
@@ -1200,6 +1240,27 @@ export interface components {
       truncated: boolean;
       /** Youtube Video Id */
       youtube_video_id: string;
+    };
+    /** UnreferencedChannel */
+    UnreferencedChannel: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Last Followed At */
+      last_followed_at: string | null;
+      /** Name */
+      name: string | null;
+      /** Video Count */
+      video_count: number;
+      /** Youtube Channel Id */
+      youtube_channel_id: string;
+    };
+    /** UnreferencedChannelList */
+    UnreferencedChannelList: {
+      /** Channels */
+      channels: components["schemas"]["UnreferencedChannel"][];
     };
     /**
      * UserRole
@@ -1565,6 +1626,68 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["JobsOverviewResponse"];
         };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  list_unreferenced_channels_admin_unreferenced_channels_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: {
+        nt2w_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnreferencedChannelList"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  purge_channel_admin_unreferenced_channels__channel_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        channel_id: string;
+      };
+      cookie?: {
+        nt2w_session?: string | null;
+      };
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description An error, as RFC 9457 problem details */
       default: {

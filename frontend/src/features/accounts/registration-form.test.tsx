@@ -80,4 +80,17 @@ describe("RegistrationForm", () => {
       "have just been closed",
     );
   });
+
+  it("WI-029 C12: shows the API's calm message after too many requests from one network", async () => {
+    const detail =
+      "Too many requests for an account from your network just now. Try again in 45 minutes.";
+    fetchMock.mockResolvedValue(
+      problem(429, { code: "too_many_requests", detail }),
+    );
+    render(<RegistrationForm />);
+
+    fillIn("dave");
+
+    expect((await screen.findByRole("alert")).textContent).toBe(detail);
+  });
 });

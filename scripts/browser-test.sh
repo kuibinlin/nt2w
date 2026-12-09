@@ -44,6 +44,10 @@ export NT2W_BROWSER_TEST_USERNAME=browser-test
 export NT2W_BROWSER_TEST_PASSWORD=browser-test-password
 # Open, so that the Request an account page can be tested (WI-010).
 export NT2W_SELF_REGISTRATION=true
+# The tests search as the one browser-test account, far more often than a
+# person would (WI-029). Sign-in and registration are not counted per client
+# here, since no proxy is trusted.
+export NT2W_SEARCH_ACCOUNT_LIMIT=10000
 
 clean_up() {
   docker compose down --volumes --remove-orphans >/dev/null 2>&1 || true

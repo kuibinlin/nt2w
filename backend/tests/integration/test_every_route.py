@@ -164,6 +164,9 @@ ROUTES: dict[tuple[str, str], Route] = {
     ("GET", "/admin/jobs"): Route(ADMIN),
     # Operations: Prometheus scrapes with the operator's token.
     ("GET", "/metrics"): Route(ADMIN_OR_TOKEN),
+    # Shared content no one follows any more (WI-029).
+    ("GET", "/admin/unreferenced-channels"): Route(ADMIN),
+    ("DELETE", "/admin/unreferenced-channels/{channel_id}"): Route(ADMIN),
 }
 
 STATE_CHANGING = frozenset({"POST", "PUT", "PATCH", "DELETE"})

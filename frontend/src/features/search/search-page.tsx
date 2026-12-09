@@ -227,6 +227,13 @@ function describeFailure(error: Error | null): {
         canRetry: false,
       };
     }
+    if (error.problem.code === "too_many_requests") {
+      return {
+        title: "Wait a moment before searching again",
+        detail: error.problem.detail,
+        canRetry: true,
+      };
+    }
     if (error.status < 500) {
       return {
         title: "This search cannot be run",

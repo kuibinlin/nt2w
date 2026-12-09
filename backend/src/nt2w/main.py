@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 
 import httpx2
+import structlog
 from fastapi import Depends, FastAPI
 
 from nt2w.accounts import admin_routes
@@ -12,12 +13,13 @@ from nt2w.accounts import routes as accounts_routes
 from nt2w.accounts.passwords import PasswordHasher
 from nt2w.channels import routes as channels_routes
 from nt2w.channels.youtube import ChannelResolver, YtDlpChannelResolver
+from nt2w.core.client_limits import ClientRequestCounter
 from nt2w.core.cross_site import refuse_cross_site_requests
 from nt2w.core.database import create_database_engine
 from nt2w.core.logging import configure_logging
 from nt2w.core.problems import install_problem_handlers, problem_schema_responses
 from nt2w.core.request_context import RequestContextMiddleware
-from nt2w.core.settings import Settings, load_settings
+from nt2w.core.settings import ENVIRONMENT_PREFIX, Settings, SettingsError, load_settings
 from nt2w.core.sliding_window import SlidingWindowLimit
 from nt2w.health import routes as health_routes
 from nt2w.library import routes as library_routes
@@ -26,6 +28,7 @@ from nt2w.notifications.credentials import CredentialCipher
 from nt2w.notifications.sending import platform_client
 from nt2w.operations import routes as operations_routes
 from nt2w.preferences import routes as preferences_routes
+from nt2w.retention import routes as retention_routes
 from nt2w.scheduling import routes as scheduling_routes
 from nt2w.search import routes as search_routes
 
@@ -44,10 +47,17 @@ def create_app(
     notification_client = platform_client(
         settings.notification_timeout_seconds, notification_transport
     )
+    client_request_counter = (
+        ClientRequestCounter.connect(settings.redis_url.get_secret_value())
+        if settings.redis_url
+        else None
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
+        if client_request_counter is not None:
+            await client_request_counter.close()
         await notification_client.aclose()
         await engine.dispose()
 
@@ -80,6 +90,8 @@ def create_app(
         CredentialCipher(settings.notification_key) if settings.notification_key else None
     )
     app.state.platform_client = notification_client
+    # Per-client limits (ADR-0020); None applies none, for tests not about them.
+    app.state.client_request_counter = client_request_counter
     app.state.test_message_limit = SlidingWindowLimit(
         settings.notification_tests_per_hour, timedelta(hours=1)
     )
@@ -88,6 +100,7 @@ def create_app(
     app.include_router(health_routes.router)
     app.include_router(accounts_routes.router)
     app.include_router(admin_routes.router)
+    app.include_router(retention_routes.router)
     app.include_router(channels_routes.router)
     app.include_router(library_routes.router)
     app.include_router(notifications_routes.router)
@@ -100,7 +113,23 @@ def create_app(
 
 
 def create_app_from_environment() -> FastAPI:
-    """Build the application with settings from the environment (uvicorn --factory)."""
+    """Build the application with settings from the environment (uvicorn --factory).
+
+    Raises:
+        SettingsError: a setting is missing or invalid, NT2W_REDIS_URL included,
+            which the API needs for its per-client limits.
+    """
     settings = load_settings()
+    if settings.redis_url is None:
+        raise SettingsError(
+            f"Invalid configuration. {ENVIRONMENT_PREFIX}REDIS_URL: the API counts "
+            "request limits in Redis and needs its address"
+        )
     configure_logging(settings)
+    if settings.trusted_proxy_hops == 0:
+        structlog.stdlib.get_logger(__name__).warning(
+            "sign-in and registration are not counted per client: "
+            f"{ENVIRONMENT_PREFIX}TRUSTED_PROXY_HOPS is 0, so clients cannot be told apart; "
+            "behind a reverse proxy, set it to 1"
+        )
     return create_app(settings)
