@@ -1,0 +1,65 @@
+# Known vulnerabilities accepted for a while (make scan, scripts/scan.sh).
+#
+# Each entry says why it cannot be fixed yet and why it does not matter here
+# meanwhile, and expires: from `expired_at` the scan fails on it again, and the
+# entry is either removed (the fix arrived) or renewed with a new reason.
+# Spec section 18.5 asks for exactly this: documented, time-limited exceptions.
+# Recorded in docs/work-items/WI-028-security-pass.md.
+
+# Debian trixie has fixed these, but no official image carries the fix yet: on
+# 2026-12-09 the pinned digests of python:3.15.2-slim-trixie,
+# node:26.14.0-trixie-slim, postgres:19.0-trixie and redis:8.12.1-trixie were
+# each tag's newest. When the images are rebuilt, move the digests (through
+# the dependency procedure) and delete these entries.
+debian-fixed-not-yet-in-the-images: &debian
+  statement: >-
+    Fixed in Debian trixie; no official base image with the fix exists yet.
+    Not reachable in NT2W: glibc's OUTPUT_CHARSET is set by whoever starts a
+    process, never by a request; nothing here uses OpenSSL's QUIC; and no
+    service decompresses untrusted zstd data.
+  expired_at: 2027-01-09
+
+# The postgres image's entrypoint drops root with gosu, a Go program built by
+# the image's maintainers with Go 1.24.6. These are in Go's standard library
+# (TLS, HTTP, URL and mail parsing, and so on). gosu runs once, at container
+# start, with arguments from the image itself, and replaces itself with
+# postgres: it opens no connection and parses no outside input.
+gosu-in-the-postgres-image: &gosu
+  paths: ["usr/local/bin/gosu"]
+  statement: >-
+    In gosu's Go standard library, in the postgres image's entrypoint; gosu
+    handles no network or outside input. Fixed when the image ships a gosu
+    built with a newer Go.
+  expired_at: 2027-03-09
+
+vulnerabilities:
+  - { id: CVE-2026-136270, <<: *debian } # glibc
+  - { id: CVE-2026-107494, <<: *debian } # OpenSSL, QUIC
+  - { id: CVE-2026-124709, <<: *debian } # OpenSSL, QUIC
+  - { id: CVE-2026-124851, <<: *debian } # zstd
+  - { id: CVE-2025-61726, <<: *gosu }
+  - { id: CVE-2025-61729, <<: *gosu }
+  - { id: CVE-2025-68121, <<: *gosu }
+  - { id: CVE-2026-25679, <<: *gosu }
+  - { id: CVE-2026-27145, <<: *gosu }
+  - { id: CVE-2026-32280, <<: *gosu }
+  - { id: CVE-2026-32281, <<: *gosu }
+  - { id: CVE-2026-32283, <<: *gosu }
+  - { id: CVE-2026-33811, <<: *gosu }
+  - { id: CVE-2026-33814, <<: *gosu }
+  - { id: CVE-2026-33818, <<: *gosu }
+  - { id: CVE-2026-39820, <<: *gosu }
+  - { id: CVE-2026-39821, <<: *gosu }
+  - { id: CVE-2026-39822, <<: *gosu }
+  - { id: CVE-2026-39836, <<: *gosu }
+  - { id: CVE-2026-42499, <<: *gosu }
+  - { id: CVE-2026-42504, <<: *gosu }
+  - { id: CVE-2026-56853, <<: *gosu }
+  - { id: CVE-2026-56858, <<: *gosu }
+  - { id: CVE-2026-56859, <<: *gosu }
+  - { id: CVE-2026-56860, <<: *gosu }
+  - { id: CVE-2026-56862, <<: *gosu }
+  - { id: CVE-2026-78667, <<: *gosu }
+  - { id: CVE-2026-78669, <<: *gosu }
+  - { id: CVE-2026-97031, <<: *gosu }
+  - { id: CVE-2026-111943, <<: *gosu }
