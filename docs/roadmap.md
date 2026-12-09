@@ -99,7 +99,7 @@ Exit gate: AC-19, AC-20, AC-22, AC-24, AC-32; the webhook SSRF gate check.
 | 4 | Security pass | Full IDOR, CSRF, SSRF and role tests; dependency and image scans; SBOM | | In review (WI-028) |
 | 4a | Experience pass | Every key task in `docs/ux/design-brief.md` walked at phone and desktop widths; keyboard and screen-reader pass on search and forms; open severity 3 and 4 findings cleared; three to five people watched using it | | Not started |
 | 5 | Load and benchmark | 100 accounts and 5,000 subscriptions on synthetic data; ASR, summary, search and queue measurements; SLOs set from them | OD-01, OD-24 | In progress (WI-030): the load on synthetic data; the benchmark and SLOs wait for OD-01 |
-| 6 | Retention and limits | Purge of unreferenced content by an administrator (ADR-0019), quotas and per-client rate limits as settings (ADR-0020) | | In progress (WI-029) |
+| 6 | Retention and limits | Purge of unreferenced content by an administrator (ADR-0019), quotas and per-client rate limits as settings (ADR-0020) | | In review (WI-029) |
 | 7 | Release documents | Setup guide, version manifest, third-party notices, licence review (NT2W is AGPL-3.0, ADR-0022) | | In progress (WI-031) |
 | 8 | Native transcription worker | The worker run outside Docker on a Mac, on every core or its GPU (`mps`), against the stack in Docker (spec §19.10) | | Done (WI-023) |
 | 9 | Native summary model | Ollama run outside Docker on a Mac, on its GPU, started and stopped with the stack | | Done (WI-024) |
