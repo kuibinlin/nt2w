@@ -1,0 +1,39 @@
+"""WI-031: the release documents agree with the repository they describe.
+
+C2: `scripts/version-manifest.sh --check` regenerates the manifest from the
+lockfiles, images, interpreters and model settings, and compares it with
+`docs/release/version-manifest.md`. It needs only the repository's files.
+"""
+
+import os
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "scripts" / "version-manifest.sh"
+
+
+def run_check(manifest: Path | None = None) -> subprocess.CompletedProcess[str]:
+    environment = dict(os.environ)
+    if manifest is not None:
+        environment["NT2W_VERSION_MANIFEST"] = str(manifest)
+    return subprocess.run(
+        [str(SCRIPT), "--check"], capture_output=True, text=True, env=environment, check=False
+    )
+
+
+def test_c2_the_committed_manifest_is_current() -> None:
+    result = run_check()
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_c2_a_stale_manifest_fails_the_check_and_says_how_to_fix_it(tmp_path: Path) -> None:
+    stale = tmp_path / "version-manifest.md"
+    current = (ROOT / "docs" / "release" / "version-manifest.md").read_text()
+    stale.write_text(current.replace("| next | 16.5.0 |", "| next | 16.4.0 |"))
+
+    result = run_check(stale)
+
+    assert result.returncode == 1
+    assert "run make version-manifest" in result.stderr
