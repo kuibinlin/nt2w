@@ -215,4 +215,11 @@ after_redis_job=00000000-0000-4000-8000-0000000025b4
 queue_noop_job "$after_redis_job"
 wait_for_job "$after_redis_job" "succeeded 1" 60
 
+echo "WI-025 C4, C5: no service needed Docker to restart it after PostgreSQL or Redis went away"
+for service in api frontend dispatcher worker scheduler; do
+  container=$(docker compose ps --quiet "$service")
+  restarts=$(docker inspect --format '{{.RestartCount}}' "$container")
+  [ "$restarts" = 0 ] || fail "$service was restarted $restarts time(s) by Docker"
+done
+
 echo "stack-test passed"
