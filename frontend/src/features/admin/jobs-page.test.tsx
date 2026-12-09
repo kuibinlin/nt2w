@@ -176,7 +176,13 @@ describe("the Admin jobs page", () => {
         "Last tick 1 min ago, Tue 8 Dec, 11:59.",
       ),
     ).toBeTruthy();
-    expect(within(section("Queue")).getAllByText("None due")).toHaveLength(4);
+    // UX-087: the column says what it holds, a wait.
+    expect(
+      within(section("Queue")).getByRole("columnheader", {
+        name: "Longest wait",
+      }),
+    ).toBeTruthy();
+    expect(within(section("Queue")).getAllByText("None ready")).toHaveLength(4);
     expect(
       within(section("Latest failed jobs")).getByText(
         /^No job has failed for good\./,

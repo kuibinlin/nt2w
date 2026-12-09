@@ -225,8 +225,8 @@ function Queues({ queues }: { queues: JobsOverview["queues"] }) {
         Queue
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Jobs waiting to start or to retry, and how long the oldest that may
-        start now has waited.
+        Jobs waiting to start or to retry. Longest wait: how long the first job
+        in line has been ready to start.
       </p>
       <table className="mt-3 w-full text-sm">
         <caption className="sr-only">
@@ -243,8 +243,11 @@ function Queues({ queues }: { queues: JobsOverview["queues"] }) {
             <th scope="col" className="py-2 pr-3 text-right font-medium">
               Running
             </th>
-            <th scope="col" className="py-2 text-right font-medium">
-              Oldest due
+            <th
+              scope="col"
+              className="py-2 text-right font-medium whitespace-nowrap"
+            >
+              Longest wait
             </th>
           </tr>
         </thead>
@@ -265,9 +268,9 @@ function Queues({ queues }: { queues: JobsOverview["queues"] }) {
               <td className="py-2 pr-3 text-right tabular-nums">
                 {queue.running}
               </td>
-              <td className="py-2 text-right tabular-nums">
+              <td className="py-2 text-right whitespace-nowrap tabular-nums">
                 {queue.oldest_due_seconds === null
-                  ? "None due"
+                  ? "None ready"
                   : formatDuration(queue.oldest_due_seconds)}
               </td>
             </tr>
