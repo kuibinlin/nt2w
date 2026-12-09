@@ -542,8 +542,8 @@ for (const colourScheme of ["light", "dark"] as const) {
   );
 }
 
-// The channels no one follows, at the end of Admin, and the question a purge
-// asks (WI-029). Nothing is purged: the channels are kept.
+// The channels no one follows, on their Admin page (WI-029, UX-085), and the
+// question a purge asks. Nothing is purged: the channels are kept.
 for (const colourScheme of ["light", "dark"] as const) {
   test(
     `channels no one follows in ${colourScheme}`,
@@ -551,12 +551,11 @@ for (const colourScheme of ["light", "dark"] as const) {
     async ({ page }, testInfo) => {
       const prefix = `admin-unreferenced-${testInfo.project.name}-${colourScheme}`;
       await page.emulateMedia({ colorScheme: colourScheme });
-      await page.goto("/admin");
+      await page.goto("/admin/channels");
       const section = page.getByRole("region", {
-        name: "Channels no one follows",
+        name: /^Channels no one follows/,
       });
       await section.getByRole("button").first().waitFor();
-      await section.evaluate((element) => element.scrollIntoView());
       await capture(page, `${prefix}-list`);
 
       await section

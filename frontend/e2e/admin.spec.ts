@@ -212,10 +212,19 @@ test("an administrator purges a channel no one follows, after one question namin
 }, testInfo) => {
   // Each project has its own channel to purge, in library-seed.sql.
   const name = `Old Channel (${testInfo.project.name})`;
+  // UX-085: a page of their own, one of the Admin sections.
   await page.goto("/admin");
+  await page
+    .getByRole("navigation", { name: "Admin" })
+    .getByRole("link", { name: "Channels" })
+    .click();
+  await expect(page).toHaveURL(/\/admin\/channels$/);
   const section = page.getByRole("region", {
-    name: "Channels no one follows",
+    name: /^Channels no one follows/,
   });
+  await expect(section.getByRole("heading")).toHaveText(
+    /^Channels no one follows \(\d+\)$/,
+  );
   await expect(
     section.getByText("A Channel Nobody Here Follows", { exact: true }),
   ).toBeVisible();
@@ -236,7 +245,7 @@ test("an administrator purges a channel no one follows, after one question namin
   );
   await expect(section.getByText(name, { exact: true })).toBeHidden();
   await expect(
-    section.getByRole("heading", { name: "Channels no one follows" }),
+    section.getByRole("heading", { name: /^Channels no one follows/ }),
   ).toBeFocused();
   await checkWithAxe(page);
 });

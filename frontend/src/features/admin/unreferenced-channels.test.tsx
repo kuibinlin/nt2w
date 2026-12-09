@@ -122,13 +122,26 @@ describe("WI-029 C12: channels no one follows", () => {
     expect(await screen.findByText("Kept Channel")).toBeDefined();
   });
 
-  it("says when someone follows every channel", async () => {
+  it("says when someone follows every channel, with no count in the heading", async () => {
     serve([]);
     renderSection();
 
     expect(
       await screen.findByText(/Someone follows every channel/),
     ).toBeDefined();
+    expect(
+      screen.getByRole("heading", { name: "Channels no one follows" }),
+    ).toBeDefined();
+  });
+
+  it("counts the channels in its heading (UX-085)", async () => {
+    serve([channel("a", "Old Channel"), channel("b", null)]);
+    renderSection();
+
+    await screen.findByText("Old Channel");
+    expect(screen.getByRole("heading").textContent).toBe(
+      "Channels no one follows (2)",
+    );
   });
 
   it("lists each channel with its videos and when it was last followed", async () => {
@@ -204,7 +217,7 @@ describe("WI-029 C12: channels no one follows", () => {
     await waitFor(() => expect(screen.queryByText("Old Channel")).toBeNull());
     expect(screen.getByText("Other Channel")).toBeDefined();
     expect(document.activeElement).toBe(
-      screen.getByRole("heading", { name: "Channels no one follows" }),
+      screen.getByRole("heading", { name: /^Channels no one follows/ }),
     );
   });
 

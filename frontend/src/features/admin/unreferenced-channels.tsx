@@ -59,6 +59,12 @@ export function UnreferencedChannels() {
         className="text-lg font-semibold outline-none"
       >
         Channels no one follows
+        {channels.isSuccess && channels.data.length > 0 && (
+          <span className="text-muted-foreground">
+            {" "}
+            ({channels.data.length})
+          </span>
+        )}
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
         When the last person stops following a channel, its videos, transcripts
