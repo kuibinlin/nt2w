@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
-from n2watch.summaries.chat_model import ChatMessage, ChatModelUnavailable
-from n2watch.summaries.prompts import PROMPT_REVISION
-from n2watch.summaries.summarising import (
+from nt2w.summaries.chat_model import ChatMessage, ChatModelUnavailable
+from nt2w.summaries.prompts import PROMPT_REVISION
+from nt2w.summaries.summarising import (
     MAX_OUTPUT_TOKENS,
     PROMPT_ALLOWANCE_TOKENS,
     SummaryImpossible,

@@ -12,7 +12,7 @@ The transcription worker of slice 4 can hand over what the pipeline made for a v
 
 ## In scope
 
-- A feature package `backend/src/n2watch/videos/`:
+- A feature package `backend/src/nt2w/videos/`:
   - **tables:** the `videos` columns this slice needs, named as §10 names them (`id`, `youtube_video_id`, `language`, `full_transcript`, `transcript_status`, `transcript_truncated`, `asr_model`, `aligner_model`, `created_at`, `updated_at`), and `transcript_segments` (`id`, `video_id`, `segment_index`, `start_ms`, `end_ms`, `text`, `tokens` as JSONB per OD-16); constraints: unique YouTube video ID, unique (video, segment index), `segment_index ≥ 0`, `start_ms ≥ 0`, `end_ms ≥ start_ms`, tokens a JSON array, the status one of its values;
   - **transcripts:** `store_transcript`, which replaces a video's transcript in the caller's transaction, and `read_transcript` and `read_full_transcript`, which read it back.
 - The migration (`0001_initial.py`, ADR-0004) and `all_tables.py`.
@@ -83,7 +83,7 @@ Failure cases to test: crash or failure in the middle of a replacement · duplic
 All on 2026-12-08, on macOS (Apple Silicon), CPython 3.15.2, PostgreSQL from the compose image through Testcontainers.
 
 - `make check` after the last code change (after merging m1-integration with WI-008), exit 0: Ruff "69 files already formatted", "All checks passed!"; import-linter "Contracts: 1 kept, 0 broken"; mypy strict "Success: no issues found in 69 source files"; ESLint and `tsc` clean; pytest "320 passed" (26 in `tests/integration/test_transcripts.py`); Vitest "50 passed"; API types up to date.
-- **Failure tests first:** `test_transcripts.py` was written before the code and failed at collection (`ModuleNotFoundError: No module named 'n2watch.videos'`). The review's findings got tests before or with their fixes; each was run against the code without the fix and failed (below).
+- **Failure tests first:** `test_transcripts.py` was written before the code and failed at collection (`ModuleNotFoundError: No module named 'nt2w.videos'`). The review's findings got tests before or with their fixes; each was run against the code without the fix and failed (below).
 - **Tests that fail without the behaviour** (each change applied alone with a clean bytecode cache, then undone): no row lock → C4 fails (the second writer hits the unique key); no no-op for the same transcript → C3 and the identical-writers C4 test fail; no order check in the store → the 3 C2 cases fail; a commit midway through the store → 23 fail; full text glued with `''.join` → 4 fail; segments read in reverse → 13 fail; the reader's video row and segments read in two statements → the commit-while-reading C1 test fails.
 - `make criteria`: 27 of 33 criteria have no test naming them; AC-11 is no longer listed.
 - Not verified: anything with the real worker, the job's fencing check or the outbox in the same transaction (M3 slice 4); real recognised text (M3 slice 7); performance of the compare-under-lock on long transcripts (it reads one transcript, a few thousand rows at most).

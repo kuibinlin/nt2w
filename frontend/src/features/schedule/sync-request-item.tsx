@@ -181,7 +181,7 @@ export function SyncRequestItem({
       </p>
       {firstShortened && (
         <p className="mt-1 text-sm text-muted-foreground">
-          N2Watch was away for a long time:{" "}
+          NT2W was away for a long time:{" "}
           {shortened.length === 1 ? (
             <ChannelName run={firstShortened} />
           ) : (

@@ -4,8 +4,8 @@ from dataclasses import replace
 
 import pytest
 
-from n2watch.download.checks import VideoDetails, check_before_download
-from n2watch.download.failures import DownloadFailed, FailureReason
+from nt2w.download.checks import VideoDetails, check_before_download
+from nt2w.download.failures import DownloadFailed, FailureReason
 
 LIMIT_SECONDS = 2 * 60 * 60
 ORDINARY = VideoDetails(

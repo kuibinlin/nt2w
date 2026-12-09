@@ -17,14 +17,14 @@ import httpx2
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select, update
 
-from n2watch.channels.sync_job import run_sync
-from n2watch.channels.tables import Subscription, SyncRequest, SyncRun, SyncTrigger
-from n2watch.core.settings import JobSettings, Settings
-from n2watch.discovery.sources import UploadList
-from n2watch.jobs.tables import JobStage, JobStatus, ProcessingJob
-from n2watch.jobs.worker import run_job
-from n2watch.scheduling import manual
-from n2watch.videos.tables import Video
+from nt2w.channels.sync_job import run_sync
+from nt2w.channels.tables import Subscription, SyncRequest, SyncRun, SyncTrigger
+from nt2w.core.settings import JobSettings, Settings
+from nt2w.discovery.sources import UploadList
+from nt2w.jobs.tables import JobStage, JobStatus, ProcessingJob
+from nt2w.jobs.worker import run_job
+from nt2w.scheduling import manual
+from nt2w.videos.tables import Video
 from tests.integration.conftest import SignedInUser, TwoUsers
 from tests.integration.scheduling.support import FakeSource, Sessions, database_now, load, upload
 

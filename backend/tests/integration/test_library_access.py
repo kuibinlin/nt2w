@@ -16,12 +16,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from n2watch.accounts.tables import UserStatus
-from n2watch.channels.service import video_is_visible_to
-from n2watch.core.database import create_database_engine
-from n2watch.core.pagination import ListPosition, encode_cursor
-from n2watch.core.settings import Settings
-from n2watch.videos.tables import TranscriptSegment, Video
+from nt2w.accounts.tables import UserStatus
+from nt2w.channels.service import video_is_visible_to
+from nt2w.core.database import create_database_engine
+from nt2w.core.pagination import ListPosition, encode_cursor
+from nt2w.core.settings import Settings
+from nt2w.videos.tables import TranscriptSegment, Video
 from tests.integration.accounts_support import set_status
 from tests.integration.conftest import SignedInUser
 from tests.integration.library_support import (

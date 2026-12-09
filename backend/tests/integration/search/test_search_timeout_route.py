@@ -3,7 +3,7 @@
 import pytest
 from sqlalchemy import create_engine, text
 
-from n2watch.core.settings import Settings
+from nt2w.core.settings import Settings
 from tests.integration.conftest import TwoUsers
 
 

@@ -59,7 +59,7 @@ FR-09 and §17.5 ask that Qwen3-ASR 0.6B and 1.7B be evaluated against the hardw
 
 ### Decision
 
-`N2WATCH_TRANSCRIPTION_MODEL` is `Qwen/Qwen3-ASR-0.6B` (default) or `Qwen/Qwen3-ASR-1.7B`, together with `N2WATCH_TRANSCRIPTION_MODEL_REVISION`, the commit of that model's `-hf` checkpoint. The aligner is `Qwen/Qwen3-ForcedAligner-0.6B`, the only one, with `N2WATCH_TRANSCRIPTION_ALIGNER_REVISION`. The worker refuses to load a model whose revision is not set: the revisions are looked up when the weights are first downloaded (M3 slice 7), never guessed. Each transcript records the model names with their revisions (§18.4, §19.11).
+`NT2W_TRANSCRIPTION_MODEL` is `Qwen/Qwen3-ASR-0.6B` (default) or `Qwen/Qwen3-ASR-1.7B`, together with `NT2W_TRANSCRIPTION_MODEL_REVISION`, the commit of that model's `-hf` checkpoint. The aligner is `Qwen/Qwen3-ForcedAligner-0.6B`, the only one, with `NT2W_TRANSCRIPTION_ALIGNER_REVISION`. The worker refuses to load a model whose revision is not set: the revisions are looked up when the weights are first downloaded (M3 slice 7), never guessed. Each transcript records the model names with their revisions (§18.4, §19.11).
 
 ### Consequences
 

@@ -7,8 +7,8 @@ import pytest
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
 
-from n2watch.core.sliding_window import SlidingWindowLimit
-from n2watch.notifications.credentials import CredentialCipher, UnreadableCredentials
+from nt2w.core.sliding_window import SlidingWindowLimit
+from nt2w.notifications.credentials import CredentialCipher, UnreadableCredentials
 
 HOUR_SECONDS = 60 * 60
 CREDENTIALS = {"webhook_url": "https://hooks.slack.com/services/T0EXAMPLE1/B0EXAMPLE2/abcdefghij"}

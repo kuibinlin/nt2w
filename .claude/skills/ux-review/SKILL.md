@@ -1,6 +1,6 @@
 ---
 name: ux-review
-description: Review how an N2Watch page or task feels to use and record what should improve, so that the next session starts from it. Takes screenshots, runs the ux-reviewer agent, and writes the outcome into docs/ux/findings.md. Use this when the user says a page feels off, confusing, ugly, slow or cramped, shares feedback about the interface in their own words, asks "how can this page be better?" or "what should we improve next?", and after any visible UI change before it is handed over.
+description: Review how an NT2W page or task feels to use and record what should improve, so that the next session starts from it. Takes screenshots, runs the ux-reviewer agent, and writes the outcome into docs/ux/findings.md. Use this when the user says a page feels off, confusing, ugly, slow or cramped, shares feedback about the interface in their own words, asks "how can this page be better?" or "what should we improve next?", and after any visible UI change before it is handed over.
 argument-hint: "[page or task, e.g. search, feed, T2; or the owner's feedback in their own words]"
 ---
 

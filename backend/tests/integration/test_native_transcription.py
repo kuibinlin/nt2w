@@ -62,14 +62,14 @@ def test_c2_the_override_opens_postgres_and_redis_on_this_machine_only() -> None
 SCRIPT = ROOT / "scripts" / "transcription-worker-native.sh"
 
 ENV_FILE = """\
-N2WATCH_POSTGRES_PASSWORD=postgrespassword1
-N2WATCH_REDIS_PASSWORD=redispassword2
-N2WATCH_NOTIFICATION_KEY=notification-key-placeholder
-N2WATCH_SUMMARY_MODEL=summary-model-placeholder
-N2WATCH_TRANSCRIPTION_MODEL_REVISION=0123456789abcdef0123456789abcdef01234567
-N2WATCH_TRANSCRIPTION_DEVICE=mps
-N2WATCH_JOB_MAX_ATTEMPTS=3
-N2WATCH_LOG_LEVEL=DEBUG
+NT2W_POSTGRES_PASSWORD=postgrespassword1
+NT2W_REDIS_PASSWORD=redispassword2
+NT2W_NOTIFICATION_KEY=notification-key-placeholder
+NT2W_SUMMARY_MODEL=summary-model-placeholder
+NT2W_TRANSCRIPTION_MODEL_REVISION=0123456789abcdef0123456789abcdef01234567
+NT2W_TRANSCRIPTION_DEVICE=mps
+NT2W_JOB_MAX_ATTEMPTS=3
+NT2W_LOG_LEVEL=DEBUG
 """
 
 
@@ -115,8 +115,8 @@ def script_environment(tmp_path: Path) -> dict[str, str]:
     return {
         "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin",
         "HOME": str(tmp_path),
-        "N2WATCH_ENV_FILE": str(tmp_path / "test.env"),
-        "N2WATCH_NATIVE_STATE_DIR": str(tmp_path / "state"),
+        "NT2W_ENV_FILE": str(tmp_path / "test.env"),
+        "NT2W_NATIVE_STATE_DIR": str(tmp_path / "state"),
     }
 
 
@@ -150,16 +150,16 @@ def test_c3_the_worker_gets_its_settings_and_the_local_addresses_never_the_notif
 
     seen = environment_seen(tmp_path)
     assert result.returncode == 0, result.stderr
-    assert "N2WATCH_NOTIFICATION_KEY" not in seen
-    assert "N2WATCH_SUMMARY_MODEL" not in seen
-    assert seen["N2WATCH_DATABASE_URL"] == (
-        "postgresql+psycopg://n2watch:postgrespassword1@127.0.0.1:55432/n2watch"
+    assert "NT2W_NOTIFICATION_KEY" not in seen
+    assert "NT2W_SUMMARY_MODEL" not in seen
+    assert seen["NT2W_DATABASE_URL"] == (
+        "postgresql+psycopg://nt2w:postgrespassword1@127.0.0.1:55432/nt2w"
     )
-    assert seen["N2WATCH_REDIS_URL"] == "redis://:redispassword2@127.0.0.1:56379/0"
-    assert seen["N2WATCH_TRANSCRIPTION_DEVICE"] == "mps"
-    assert seen["N2WATCH_JOB_MAX_ATTEMPTS"] == "3"
-    assert seen["N2WATCH_LOG_LEVEL"] == "DEBUG"
-    assert seen["N2WATCH_LOG_FORMAT"] == "console"
+    assert seen["NT2W_REDIS_URL"] == "redis://:redispassword2@127.0.0.1:56379/0"
+    assert seen["NT2W_TRANSCRIPTION_DEVICE"] == "mps"
+    assert seen["NT2W_JOB_MAX_ATTEMPTS"] == "3"
+    assert seen["NT2W_LOG_LEVEL"] == "DEBUG"
+    assert seen["NT2W_LOG_FORMAT"] == "console"
 
 
 def test_c3_the_worker_does_not_start_beside_the_containers_worker(tmp_path: Path) -> None:
@@ -181,7 +181,7 @@ def test_c3_a_password_that_cannot_go_into_a_url_is_refused_with_its_name(
     result = run_script(tmp_path)
 
     assert result.returncode == 1
-    assert "N2WATCH_POSTGRES_PASSWORD" in result.stderr
+    assert "NT2W_POSTGRES_PASSWORD" in result.stderr
     assert password == "" or password not in result.stderr
     assert environment_seen(tmp_path) == {}
 
@@ -208,8 +208,8 @@ def test_c5_make_up_starts_the_worker_in_the_background_and_make_down_stops_it(
         assert started.returncode == 0, started.stderr
         assert "runs in the background" in started.stdout  # it waited for "worker started"
         pid = int(pid_file.read_text())
-        assert environment_seen(tmp_path)["N2WATCH_REDIS_URL"].endswith("@127.0.0.1:56379/0")
-        assert "N2WATCH_NOTIFICATION_KEY" not in environment_seen(tmp_path)
+        assert environment_seen(tmp_path)["NT2W_REDIS_URL"].endswith("@127.0.0.1:56379/0")
+        assert "NT2W_NOTIFICATION_KEY" not in environment_seen(tmp_path)
 
         # One at a time: a second start leaves it be, and one in a terminal is refused.
         again = run_script(tmp_path, "start")

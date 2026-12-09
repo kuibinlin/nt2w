@@ -9,7 +9,7 @@ import { SIGNED_OUT } from "./session";
 // API, at phone and desktop widths (one per project).
 //
 // No test message may leave this machine: every request to send one is
-// answered here, in the browser, before it reaches N2Watch (beforeEach). The
+// answered here, in the browser, before it reaches NT2W (beforeEach). The
 // destinations are made up, and each test adds its own, since the phone and
 // desktop projects run at once as the same user.
 

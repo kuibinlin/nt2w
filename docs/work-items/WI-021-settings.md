@@ -12,7 +12,7 @@ On the Settings page a signed-in user chooses their time zone (the device's is s
 
 ## In scope
 
-- Two columns on `users` (§10): `timezone`, an IANA name, null until the user chooses one (the operator's `N2WATCH_DEFAULT_TIMEZONE` applies meanwhile); `lead_in_seconds`, 0 to 30, default 3 (FR-13's proposed default).
+- Two columns on `users` (§10): `timezone`, an IANA name, null until the user chooses one (the operator's `NT2W_DEFAULT_TIMEZONE` applies meanwhile); `lead_in_seconds`, 0 to 30, default 3 (FR-13's proposed default).
 - `GET /preferences` and `PUT /preferences`: one resource, the signed-in user's own; identity from the session only. An unknown zone or a lead-in out of bounds is refused with 422 naming the field. `GET /me` also gives the user's time zone, for the pages.
 - The user's time zone wherever the operator's default was used: the initial sync window (following and resuming a channel), the scheduler's check times and lookback (default schedules too), the catch-up fallback of a discovery job, the next check after saving a schedule, manual sync dates, search date filters, and the zone the Schedule page names. Changing the zone moves a daily schedule's next check to the next listed time in the new zone.
 - The user's lead-in in every playback link (Video details, search results), through `playback_url`'s parameter.
@@ -48,11 +48,11 @@ Failure cases: wrong user (C3) · bad or hostile input (C2) · a daylight-saving
 
 - Key tasks: "Set up" (design brief): plain form, good defaults, few choices. T2's "three seconds early" becomes the user's lead-in.
 - States: loading · error (load failed; save failed; refused) · success (saved) · not saved yet · device zone differs · device zone the same.
-- Open findings this touches: UX-055 (Schedule names N2Watch's zone with nowhere to change it).
+- Open findings this touches: UX-055 (Schedule names NT2W's zone with nowhere to change it).
 
 ## Approach
 
-- **Null means the operator's default.** A user who never chose a zone follows `N2WATCH_DEFAULT_TIMEZONE`, as a default schedule follows the operator's times (ADR-0015); account creation stays as it is. `accounts/preferences.py` turns a user into a `ZoneInfo` in one place. The lead-in is a plain column with a database default and a check constraint.
+- **Null means the operator's default.** A user who never chose a zone follows `NT2W_DEFAULT_TIMEZONE`, as a default schedule follows the operator's times (ADR-0015); account creation stays as it is. `accounts/preferences.py` turns a user into a `ZoneInfo` in one place. The lead-in is a plain column with a database default and a check constraint.
 - **Zones are checked against the server's tz database** (`zoneinfo.available_timezones()`), so a stored zone always loads. The page offers the region names (Asia/Singapore, Europe/London, …) and UTC, from the API, so that the browser never offers a name the server refuses.
 - **A `preferences` feature** holds the routes and the save, above `scheduling`, because a new zone moves the next daily check in the same transaction.
 - **The frontend gets the zone once**, from `GET /me` in the signed-in layout, and passes it down in a context; the shared formatting functions take the zone as an argument. Saving invalidates the cached queries and refreshes the layout.
@@ -72,14 +72,14 @@ Failure cases: wrong user (C3) · bad or hostile input (C2) · a daylight-saving
 
 ### Decisions taken (under the owner's delegation; owner to confirm)
 
-- **A null zone means the operator's default.** A user who never chose a zone follows `N2WATCH_DEFAULT_TIMEZONE`, also when the operator changes it, as a default schedule follows the operator's times (ADR-0015). Saving pins the zone shown. No ADR: it is reversible and local to `accounts/timezones.py`.
+- **A null zone means the operator's default.** A user who never chose a zone follows `NT2W_DEFAULT_TIMEZONE`, also when the operator changes it, as a default schedule follows the operator's times (ADR-0015). Saving pins the zone shown. No ADR: it is reversible and local to `accounts/timezones.py`.
 - **The lead-in is 0 to 30 seconds, default 3** (FR-13's proposed default; the bound is a judgement: longer than any useful context, short enough to stay near the moment). A database check constraint holds it too.
 - **Zones are the current names of the server's tz database**: those in its `zone.tab`, and UTC (419 on this machine), which also load. Old aliases (`US/Eastern`, `Asia/Calcutta`, `Singapore`) are refused, because a newer tz database may stop shipping them. The page offers the list the API gives, so the browser never offers a name the server refuses. A stored zone that stops loading is logged and read as the operator's default, so that one user's setting can never stop the scheduler, and the user can choose again.
 - **`/preferences`, one resource**, as `/schedule` is; `/me` gives the zone so that every page has it from the signed-in layout.
 - **A new zone moves the next daily check** to the next listed time in the new zone, in the same transaction, never within the minimum interval of the last scheduled check; an interval, a paused schedule and a check already due are left as they are. So `preferences` sits in its own import layer above `scheduling`.
 - **`playback_url`'s lead-in has no default any more**: every caller passes the user's, so a forgotten call site cannot silently use 3.
 - **The discovery job's catch-up fallback** reads its first run's user's zone. Runs share a scheduled job only when their windows start at the same moment *and* their lookbacks do (the same local midnight), so the fallback is right for every run in it (FR-02): Singapore and Kuala Lumpur share, Singapore and Los Angeles do not.
-- **Running text names a zone by place and offset** ("Singapore (GMT+8)"); the tz name appears only in the Settings hint. Until a user chooses, Settings and Schedule say the zone is N2Watch's default (`timezone_is_default` in both answers).
+- **Running text names a zone by place and offset** ("Singapore (GMT+8)"); the tz name appears only in the Settings hint. Until a user chooses, Settings and Schedule say the zone is NT2W's default (`timezone_is_default` in both answers).
 - **Dates on every page** (library, search, Channels' first sync, Admin, Schedule) are written in the user's zone by `shared/lib/formatting.ts`; Admin's dates were in UTC and Channels' in the browser's zone.
 
 ## Done checklist
@@ -111,6 +111,6 @@ Run on 2026-12-08, after the last code change (only this work item and the roadm
 
 - UX-070: the Schedule page's "Change it in Settings" drops unsaved schedule edits.
 - UX-057 stays open (browser-locale time fields on Schedule).
-- An operator default that is an old alias (`N2WATCH_DEFAULT_TIMEZONE=Singapore`) is shown on Settings but cannot be saved unchanged; the settings check could refuse such a default at start-up.
+- An operator default that is an old alias (`NT2W_DEFAULT_TIMEZONE=Singapore`) is shown on Settings but cannot be saved unchanged; the settings check could refuse such a default at start-up.
 - A browser whose ICU lacks a zone the server offers would throw when writing its offset; not seen on Chromium, not tested elsewhere.
 - Coalesced scheduled jobs are now keyed by lookback too, so users in different zones no longer share one discovery of the same channel in a catch-up; the cost is one more listing per distinct local midnight.

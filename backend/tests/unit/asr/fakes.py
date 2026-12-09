@@ -4,9 +4,9 @@ import threading
 from array import array
 from dataclasses import dataclass, field
 
-from n2watch.asr.speech_models import AlignedWord, Recognition, SpeechModelsOnce
-from n2watch.transcription.chunking import SAMPLE_RATE
-from n2watch.transcription.reconciliation import is_spoken
+from nt2w.asr.speech_models import AlignedWord, Recognition, SpeechModelsOnce
+from nt2w.transcription.chunking import SAMPLE_RATE
+from nt2w.transcription.reconciliation import is_spoken
 
 WORD_SECONDS = 0.5  # how long each fake word or character lasts
 ASR_MODEL = "Qwen/Qwen3-ASR-0.6B@" + "a" * 40

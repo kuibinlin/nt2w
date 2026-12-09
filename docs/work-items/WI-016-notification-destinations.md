@@ -8,12 +8,12 @@
 
 ## Outcome
 
-On the Notifications page a signed-in user adds a destination for Telegram (bot token and chat ID), Google Chat or Slack (webhook URL), presses "Send test message" and sees, in place, either that it was sent or what the platform said was wrong. They can turn a destination off and on, and remove it. The token or webhook URL is encrypted in the database and is never shown again after it is saved; nobody else can see, test, change or remove another person's destinations; and N2Watch sends only to the three platforms' own HTTPS hosts.
+On the Notifications page a signed-in user adds a destination for Telegram (bot token and chat ID), Google Chat or Slack (webhook URL), presses "Send test message" and sees, in place, either that it was sent or what the platform said was wrong. They can turn a destination off and on, and remove it. The token or webhook URL is encrypted in the database and is never shown again after it is saved; nobody else can see, test, change or remove another person's destinations; and NT2W sends only to the three platforms' own HTTPS hosts.
 
 ## In scope
 
 - Table `notification_destinations` (spec §10 called it `notification_settings`; renamed after what it holds and what the API calls it, and §10 updated): user, platform, name, the encrypted credentials, a masked hint, enabled, created. In the one migration (ADR-0004).
-- Credentials encrypted at rest with Fernet from `cryptography` (spec §18.1 lists it "for encrypted notification credentials"), pinned through `/dependency`; the key is a typed secret setting, `N2WATCH_NOTIFICATION_KEY`, kept outside the database. `make install` writes one into `.env`; without one, destinations cannot be saved or tested and the API says so.
+- Credentials encrypted at rest with Fernet from `cryptography` (spec §18.1 lists it "for encrypted notification credentials"), pinned through `/dependency`; the key is a typed secret setting, `NT2W_NOTIFICATION_KEY`, kept outside the database. `make install` writes one into `.env`; without one, destinations cannot be saved or tested and the API says so. <!-- gitleaks:allow: that is the setting's name, not a key -->
 - One seam for the platforms: `notifications/platforms.py` maps each platform to its notifier; a notifier is built from the fields a user typed (checked there, the same way at input and at send time), gives a masked hint, and says how to send a message and how to read a refusal. Sending is in one place (`notifications/sending.py`): HTTPS to the notifier's own host only, no redirects, no proxies from the environment, a timeout, and a result of our own type: sent, a failure worth retrying, or a permanent one.
 - Routes `GET, POST /notification-destinations`, `PATCH, DELETE /notification-destinations/{id}` (name, enabled), `POST /notification-destinations/{id}/test`. The test is limited per user (a typed setting).
 - The **Notifications page** (brief task T6): add (platform-specific fields), test with the result in place, turn off and on, remove (asking once, offering to turn it off instead); loading, empty, error, success, long and Chinese names; phone and desktop; axe; screenshots.
@@ -21,7 +21,7 @@ On the Notifications page a signed-in user adds a destination for Telegram (bot 
 ## Out of scope
 
 - Deliveries: one record per user, video and destination, retries, and re-checking eligibility before a send: M5 slice 2 (AC-19, AC-20, AC-22). The adapters' retryable and permanent results are what it will build on.
-- The message itself (format, length limits, splitting, the N2Watch link, AC-32) and notifications for initial and historical syncs: M5 slice 3 (OD-22). The test message here is a fixed two-line text.
+- The message itself (format, length limits, splitting, the NT2W link, AC-32) and notifications for initial and historical syncs: M5 slice 3 (OD-22). The test message here is a fixed two-line text.
 - Replacing a destination's credentials in place: remove it and add it again. Rotating the encryption key: a follow-up (spec §17.7 asks for a rotation procedure; it belongs with backup and restore, M6 slice 3).
 - Limits on how many destinations a user may have: OD-24.
 - A browser test with a second signed-in user (the browser stack has one account until M1 slice 6); the API's cross-user tests cover the data.
@@ -77,7 +77,7 @@ All under the owner's delegation; the owner to confirm.
 
 - OD-21 → ADR-0012: native adapters on httpx2, not Apprise (spec §2, §9, §16, §17.7, §18, §20 edited).
 - The table is `notification_destinations`, with a name, a masked hint and a creation time (spec §10 edited to match).
-- `N2WATCH_NOTIFICATION_KEY` is optional in settings (without it, adding and testing answer 503 `notifications_not_configured`), but compose requires it and `make install` creates it. Only the API service receives it.
+- `NT2W_NOTIFICATION_KEY` is optional in settings (without it, adding and testing answer 503 `notifications_not_configured`), but compose requires it and `make install` creates it. Only the API service receives it.
 - Defaults: a platform has 10 seconds to answer; 10 test messages per user per hour, counted in memory and before the ID is read, in the same sliding-window limit as sign-in.
 - PATCH changes the name and on/off only; credentials are changed by removing and adding again.
 - A test may be sent to a destination that is off. A refused test is `200` with `sent: false` and the platform's words, sanitised (control characters removed, every form of the secret hidden, 200 characters at most), followed by what to do.

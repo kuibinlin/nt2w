@@ -6,9 +6,9 @@ import time
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from n2watch.core.settings import Settings
-from n2watch.health.routes import DATABASE_CHECK_TIMEOUT_SECONDS
-from n2watch.main import create_app
+from nt2w.core.settings import Settings
+from nt2w.health.routes import DATABASE_CHECK_TIMEOUT_SECONDS
+from nt2w.main import create_app
 from tests.conftest import UNREACHABLE_DATABASE_URL
 
 
@@ -40,7 +40,7 @@ def test_health_gives_up_on_a_database_that_never_answers() -> None:
     with socket.create_server(("127.0.0.1", 0)) as silent_server:
         port = silent_server.getsockname()[1]
         status_code, body, elapsed_seconds = _get_health(
-            f"postgresql+psycopg://n2watch@127.0.0.1:{port}/n2watch"
+            f"postgresql+psycopg://nt2w@127.0.0.1:{port}/nt2w"
         )
 
     assert status_code == 503

@@ -15,12 +15,12 @@ from redis.exceptions import ResponseError
 from sqlalchemy import func, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from n2watch.core.settings import JobSettings
-from n2watch.jobs.broker import CONSUMER_GROUP, create_broker, create_publisher
-from n2watch.jobs.dispatcher import dispatch_once
-from n2watch.jobs.service import enqueue_job
-from n2watch.jobs.tables import JobStage, OutboxEvent, ProcessingJob
-from n2watch.jobs.worker import StageWorker, Work, do_nothing, receive_jobs, register_job_task
+from nt2w.core.settings import JobSettings
+from nt2w.jobs.broker import CONSUMER_GROUP, create_broker, create_publisher
+from nt2w.jobs.dispatcher import dispatch_once
+from nt2w.jobs.service import enqueue_job
+from nt2w.jobs.tables import JobStage, OutboxEvent, ProcessingJob
+from nt2w.jobs.worker import StageWorker, Work, do_nothing, receive_jobs, register_job_task
 
 Sessions = async_sessionmaker[AsyncSession]
 

@@ -10,16 +10,16 @@ from http import HTTPStatus
 import httpx2
 import pytest
 
-from n2watch.notifications.notifier import (
+from nt2w.notifications.notifier import (
     Notifier,
     PermanentFailure,
     RetryableFailure,
     SendResult,
     Sent,
 )
-from n2watch.notifications.platforms import Platform, notifier_for
-from n2watch.notifications.sending import platform_client, send
-from n2watch.notifications.slack import SlackNotifier
+from nt2w.notifications.platforms import Platform, notifier_for
+from nt2w.notifications.sending import platform_client, send
+from nt2w.notifications.slack import SlackNotifier
 from tests.conftest import CapturedLogs
 
 BOT_TOKEN = "123456789:AAExampleExampleExampleExample_-123"
@@ -55,7 +55,7 @@ async def sent_with(
 ) -> tuple[SendResult, Platforms]:
     platforms = Platforms(answer)
     async with platform_client(5, httpx2.MockTransport(platforms.handle)) as client:
-        result = await send(notifier, "N2Watch | Test message", client)
+        result = await send(notifier, "NT2W | Test message", client)
     return result, platforms
 
 
@@ -72,7 +72,7 @@ async def test_c4_each_platform_is_sent_one_post_to_its_own_host_over_https(plat
     assert request.url.scheme == "https"
     assert request.url.port is None
     assert request.url.host == NOTIFIERS[platform].host
-    assert b"N2Watch | Test message" in request.content
+    assert b"NT2W | Test message" in request.content
 
 
 def test_c4_the_requests_go_where_each_platform_documents() -> None:

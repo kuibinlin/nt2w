@@ -1,4 +1,4 @@
-# How N2Watch is built, and why
+# How NT2W is built, and why
 
 The working process for one developer and an AI coding agent. The day-to-day rules live where they are used: `CLAUDE.md`, `.claude/rules/` and the skills. This document explains the reasoning behind them and holds what has no better home: the test strategy, the security baseline, the tooling plan and the sources.
 

@@ -1,6 +1,6 @@
 ---
 name: dependency
-description: Add, upgrade, pin or remove an N2Watch dependency the way the specification requires, covering Python packages, npm packages, container images, tools and model weights, with a checked version, a licence note and an entry in the dependency baseline. Use this before running uv add, pnpm add, any install command or changing an image tag or model revision, when the user asks to add or bump a library, and when tempted to pull in a package to solve a small problem.
+description: Add, upgrade, pin or remove an NT2W dependency the way the specification requires, covering Python packages, npm packages, container images, tools and model weights, with a checked version, a licence note and an entry in the dependency baseline. Use this before running uv add, pnpm add, any install command or changing an image tag or model revision, when the user asks to add or bump a library, and when tempted to pull in a package to solve a small problem.
 argument-hint: "[package, image or model, and what it is for]"
 ---
 

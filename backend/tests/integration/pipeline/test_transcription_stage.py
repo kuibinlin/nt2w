@@ -24,23 +24,23 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from structlog.testing import capture_logs
 
-from n2watch.asr.speech_models import AlignmentFailed
-from n2watch.core.settings import JobSettings
-from n2watch.download.failures import DownloadFailed, FailureReason
-from n2watch.download.youtube import Approve, ProgressCallback
-from n2watch.jobs.service import claim_job, enqueue_job, reclaim_expired_leases
-from n2watch.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
-from n2watch.jobs.worker import Work, run_job
-from n2watch.pipeline.transcription_stage import (
+from nt2w.asr.speech_models import AlignmentFailed
+from nt2w.core.settings import JobSettings
+from nt2w.download.failures import DownloadFailed, FailureReason
+from nt2w.download.youtube import Approve, ProgressCallback
+from nt2w.jobs.service import claim_job, enqueue_job, reclaim_expired_leases
+from nt2w.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
+from nt2w.jobs.worker import Work, run_job
+from nt2w.pipeline.transcription_stage import (
     AudioFor,
     TranscriptionInput,
     transcription_work,
     youtube_audio,
 )
-from n2watch.transcription.reconciliation import TimedToken
-from n2watch.transcription.segments import Segment
-from n2watch.videos.tables import Video
-from n2watch.videos.transcripts import Transcript, read_transcript, store_transcript
+from nt2w.transcription.reconciliation import TimedToken
+from nt2w.transcription.segments import Segment
+from nt2w.videos.tables import Video
+from nt2w.videos.transcripts import Transcript, read_transcript, store_transcript
 from tests.integration.conftest import add_discovered_video
 from tests.integration.jobs.harness import age_lease, load_job, make_due, wait_until
 from tests.unit.asr.fakes import CountingLoader, FakeSpeechModels, models_once, said

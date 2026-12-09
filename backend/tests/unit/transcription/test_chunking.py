@@ -9,7 +9,7 @@ from array import array
 
 import pytest
 
-from n2watch.transcription.chunking import SAMPLE_RATE, AudioChunk, split_at_quiet_points
+from nt2w.transcription.chunking import SAMPLE_RATE, AudioChunk, split_at_quiet_points
 
 type Samples = array[float]
 

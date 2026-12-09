@@ -9,7 +9,7 @@ export default function SettingsRoute() {
     <>
       <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        How N2Watch shows times and opens videos for you. Only you see your
+        How NT2W shows times and opens videos for you. Only you see your
         settings.
       </p>
       <div className="mt-6">

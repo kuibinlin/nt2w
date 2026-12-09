@@ -16,7 +16,7 @@ The evidence is Dongle, the owner's earlier project (spec section 19): it runs t
 
 | Option | For | Against |
 |---|---|---|
-| Transformers-native loading of the `-hf` checkpoints | Proven in Dongle, with tests. Chunking, alignment and worker code port directly (spec §19.12). No dependency on a package at version 0.0.6 | CUDA build unproven. Versions must be re-verified for N2Watch |
+| Transformers-native loading of the `-hf` checkpoints | Proven in Dongle, with tests. Chunking, alignment and worker code port directly (spec §19.12). No dependency on a package at version 0.0.6 | CUDA build unproven. Versions must be re-verified for NT2W |
 | The `qwen-asr` package on Python 3.12 | Upstream's own tested combination | Pins an older transformers and Python. Not exercised by the owner. Dongle's code would need adapting to a different interface |
 | Decide in milestone 3 | Decides with measurements from the target hardware | Leaves the repository layout and the dependency baseline uncertain through milestones 1 and 2 |
 
@@ -29,7 +29,7 @@ The transcription code keeps its own `asr/` environment with its own lockfile, a
 ## Consequences
 
 - Dongle's download, chunking, recognition, alignment and worker code and their tests are ported with `/port-from-dongle`, not rewritten.
-- `qwen-asr` leaves the dependency baseline. The versions Dongle runs (spec §19.10) are the starting evidence, not N2Watch's pins: every version goes through `/dependency`.
+- `qwen-asr` leaves the dependency baseline. The versions Dongle runs (spec §19.10) are the starting evidence, not NT2W's pins: every version goes through `/dependency`.
 - A CUDA build still has to be made and measured (OD-18), and English and mixed-language segment rules validated (OD-17), in milestone 3.
 - Whether `asr/` could later share the backend's Python version and lockfile is not decided here.
 

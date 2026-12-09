@@ -24,31 +24,31 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from n2watch.channels.tables import Channel
-from n2watch.core.settings import JobSettings
-from n2watch.discovery.saving import save_uploads
-from n2watch.discovery.sources import Upload
-from n2watch.discovery.windows import Publication
-from n2watch.download.failures import DownloadFailed, FailureReason
-from n2watch.download.youtube import Approve, ProgressCallback
-from n2watch.jobs.broker import create_publisher
-from n2watch.jobs.dispatcher import dispatch_once
-from n2watch.jobs.service import reclaim_expired_leases
-from n2watch.jobs.tables import JobStage, JobStatus, ProcessingJob
-from n2watch.jobs.worker import StageWorker, run_job, serve_stages
-from n2watch.notifications.credentials import CredentialCipher
-from n2watch.notifications.platforms import Platform
-from n2watch.notifications.tables import DeliveryStatus, NotificationDelivery
-from n2watch.pipeline.rediscovery import queue_what_is_missing
-from n2watch.pipeline.summary_stage import summary_work
-from n2watch.pipeline.transcription_stage import (
+from nt2w.channels.tables import Channel
+from nt2w.core.settings import JobSettings
+from nt2w.discovery.saving import save_uploads
+from nt2w.discovery.sources import Upload
+from nt2w.discovery.windows import Publication
+from nt2w.download.failures import DownloadFailed, FailureReason
+from nt2w.download.youtube import Approve, ProgressCallback
+from nt2w.jobs.broker import create_publisher
+from nt2w.jobs.dispatcher import dispatch_once
+from nt2w.jobs.service import reclaim_expired_leases
+from nt2w.jobs.tables import JobStage, JobStatus, ProcessingJob
+from nt2w.jobs.worker import StageWorker, run_job, serve_stages
+from nt2w.notifications.credentials import CredentialCipher
+from nt2w.notifications.platforms import Platform
+from nt2w.notifications.tables import DeliveryStatus, NotificationDelivery
+from nt2w.pipeline.rediscovery import queue_what_is_missing
+from nt2w.pipeline.summary_stage import summary_work
+from nt2w.pipeline.transcription_stage import (
     queue_summary,
     transcription_work,
     youtube_audio,
 )
-from n2watch.summaries.chat_model import ChatModelUnavailable
-from n2watch.summaries.tables import Summary
-from n2watch.videos.transcripts import read_transcript
+from nt2w.summaries.chat_model import ChatModelUnavailable
+from nt2w.summaries.tables import Summary
+from nt2w.videos.transcripts import read_transcript
 from tests.integration.jobs.harness import age_lease, wait_until
 from tests.integration.notifications.support import add_destination, add_user, follow
 from tests.integration.pipeline.fakes import ScriptedChatModel

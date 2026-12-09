@@ -8,7 +8,7 @@ import {
 } from "@/features/search/search-api";
 
 /** Marks a history entry written while the person typed, which the next pause may replace. */
-const TYPED = "n2watchTypedSearch";
+const TYPED = "nt2wTypedSearch";
 
 /**
  * The search as it stands in the address (`/search?q=…&channel=…`), and the

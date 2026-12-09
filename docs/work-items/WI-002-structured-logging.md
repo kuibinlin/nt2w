@@ -12,7 +12,7 @@ An operator reading `docker compose logs api` sees one JSON object per line, wit
 
 ## In scope
 
-- Settings: `N2WATCH_LOG_LEVEL` (default `INFO`) and `N2WATCH_LOG_FORMAT` (`json` default, `console` for reading by eye), validated at start-up like the database address, and listed in `.env.example`.
+- Settings: `NT2W_LOG_LEVEL` (default `INFO`) and `NT2W_LOG_FORMAT` (`json` default, `console` for reading by eye), validated at start-up like the database address, and listed in `.env.example`.
 - `core/logging.py`: structlog over the standard library, configured once at start-up from the settings, so that application, SQLAlchemy and uvicorn records all come out in one format.
 - A request-ID middleware: an incoming `X-Request-ID` is kept when it is a short, plain token; otherwise a new random one is made. It is bound for every log line of the request and returned in the response header.
 - One access line per request, written by the middleware with method, path (without the query string, which may carry search text), status and duration in milliseconds. Uvicorn's own access log is switched off so that requests are not logged twice.
@@ -90,7 +90,7 @@ structlog's standard-library integration: `structlog.stdlib.ProcessorFormatter` 
 - **HTTP-client loggers quietened with no production client** (fair): removed, as above.
 - **Three sensitive key words untested** (real): `test_values_under_sensitive_keys_are_redacted` now covers each.
 - **`token_count` and `transcript_id` are hidden too** (trade-off): kept, since hiding too much is the safer error; the comment says how to name such fields.
-- **`N2WATCH_LOG_LEVEL` did not reach uvicorn's loggers** (real): their level is now NOTSET; `test_the_configured_level_applies_to_uvicorn`.
+- **`NT2W_LOG_LEVEL` did not reach uvicorn's loggers** (real): their level is now NOTSET; `test_the_configured_level_applies_to_uvicorn`.
 - **The fixture restored only part of the logging state** (real): it now restores every logger it changes.
 - **The unreachable address was both a constant and two literals** (real): one constant.
 - Noted, not changed: console format prints strings raw (development only); a client may choose its own request ID (as the work item asks; it cannot forge a line).

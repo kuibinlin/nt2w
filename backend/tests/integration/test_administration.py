@@ -15,13 +15,13 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from n2watch.accounts import administration, service
-from n2watch.accounts.administration import StatusChange
-from n2watch.accounts.passwords import PasswordHasher
-from n2watch.accounts.sessions import SESSION_COOKIE
-from n2watch.accounts.tables import User, UserRole, UserStatus
-from n2watch.core.database import create_database_engine
-from n2watch.core.settings import Settings
+from nt2w.accounts import administration, service
+from nt2w.accounts.administration import StatusChange
+from nt2w.accounts.passwords import PasswordHasher
+from nt2w.accounts.sessions import SESSION_COOKIE
+from nt2w.accounts.tables import User, UserRole, UserStatus
+from nt2w.core.database import create_database_engine
+from nt2w.core.settings import Settings
 from tests.conftest import CapturedLogs
 from tests.integration.accounts_support import (
     PASSWORD,

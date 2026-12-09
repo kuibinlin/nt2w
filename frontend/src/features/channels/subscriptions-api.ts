@@ -43,7 +43,7 @@ const explainedCodes = new Set<ProblemCode>([
 /** What to tell the person when following, pausing or removing did not work. */
 export function failureMessage(error: unknown, attempted: string): string {
   if (!(error instanceof ApiError)) {
-    return "N2Watch could not be reached. Check your connection and try again.";
+    return "NT2W could not be reached. Check your connection and try again.";
   }
   const { code, detail, request_id } = error.problem;
   if (code && explainedCodes.has(code) && detail) return detail;

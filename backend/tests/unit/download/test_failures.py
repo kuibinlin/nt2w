@@ -2,7 +2,7 @@
 
 import pytest
 
-from n2watch.download.failures import (
+from nt2w.download.failures import (
     GENERIC_MESSAGE,
     MAX_DETAIL_LENGTH,
     DownloadFailed,

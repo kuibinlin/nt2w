@@ -4,15 +4,15 @@ import json
 
 import pytest
 
-from n2watch.summaries.chat_model import ChatMessage
-from n2watch.summaries.prompts import (
+from nt2w.summaries.chat_model import ChatMessage
+from nt2w.summaries.prompts import (
     MAX_TITLE_CHARACTERS,
     combined_notes_messages,
     part_notes_messages,
     summary_from_notes_messages,
     summary_messages,
 )
-from n2watch.summaries.summarising import (
+from nt2w.summaries.summarising import (
     MAX_OUTPUT_TOKENS,
     PROMPT_ALLOWANCE_TOKENS,
     estimate_tokens,

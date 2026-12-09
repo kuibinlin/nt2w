@@ -11,10 +11,10 @@ from typing import Any, Self
 import pytest
 from yt_dlp.utils import DownloadError
 
-from n2watch.download import youtube
-from n2watch.download.checks import VideoDetails
-from n2watch.download.failures import DownloadFailed, FailureReason
-from n2watch.download.youtube import YtDlpAudioSource, spoken_language, video_details
+from nt2w.download import youtube
+from nt2w.download.checks import VideoDetails
+from nt2w.download.failures import DownloadFailed, FailureReason
+from nt2w.download.youtube import YtDlpAudioSource, spoken_language, video_details
 
 VIDEO_ID = "dQw4w9WgXcQ"
 DETAILS: dict[str, Any] = {

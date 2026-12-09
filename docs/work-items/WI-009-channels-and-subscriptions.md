@@ -150,4 +150,4 @@ Screenshots (phone and desktop, light and dark): `frontend/screenshots/channels-
 - UX-008: row density on a phone, for the owner.
 - `last_successful_discovery_at` on subscriptions with discovery (M2 slice 3).
 - Run the resolver against real handles, `/c/` and `/user/` links once, when YouTube access is allowed, and record what yt-dlp returns.
-- `browser-test.sh` gives the throwaway stack its own PostgreSQL password but not a Redis one, so it fails until `make install` has added `N2WATCH_REDIS_PASSWORD` to `.env` (found here after merging WI-008; not changed in this slice).
+- `browser-test.sh` gives the throwaway stack its own PostgreSQL password but not a Redis one, so it fails until `make install` has added `NT2W_REDIS_PASSWORD` to `.env` (found here after merging WI-008; not changed in this slice).

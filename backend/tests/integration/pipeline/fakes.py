@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from n2watch.summaries.chat_model import ChatMessage
+from nt2w.summaries.chat_model import ChatMessage
 
 
 @dataclass

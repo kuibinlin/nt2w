@@ -12,11 +12,11 @@ A signed-in user opens the Feed and sees, newest first, the videos of the last s
 
 ## In scope
 
-- **The access rule**, once: `video_is_visible_to(user_id, video_channel_id)` in `backend/src/n2watch/channels/service.py`, a SQLAlchemy condition true for a video whose channel the user follows with an enabled subscription while their account is active. Every query in this item that returns videos, transcripts or summaries has it in its `WHERE`.
+- **The access rule**, once: `video_is_visible_to(user_id, video_channel_id)` in `backend/src/nt2w/channels/service.py`, a SQLAlchemy condition true for a video whose channel the user follows with an enabled subscription while their account is active. Every query in this item that returns videos, transcripts or summaries has it in its `WHERE`.
 - **The two-user library fixture**, `two_user_library` in `backend/tests/integration/conftest.py`: the two users of `two_users`, a channel both follow, one each follows alone, and one nobody follows, with videos in each processing state, transcripts and summaries; and `assert_answered_as_missing`, which checks that a request for something not the user's is answered exactly as one for something that does not exist.
 - **A `library` feature** (backend): `GET /feed` (the last seven days, cursor-paginated), `GET /videos` (all, cursor-paginated, `channel` filter), `GET /videos/{youtube_video_id}` (metadata, processing state, summary), `GET /videos/{youtube_video_id}/transcript` (full text and timestamped segments with their playback links). Videos are named by their YouTube ID (ADR-0002); a malformed ID is "not found".
 - **The processing state** a user sees, derived from the transcript's status, the video's `process_video` job and its summary: queued, transcribing, summarising, ready, failed.
-- **The playback link** in one function, `playback_url` in `backend/src/n2watch/videos/playback.py`: the start floored to whole seconds; M4 slice 2 adds the lead-in there.
+- **The playback link** in one function, `playback_url` in `backend/src/nt2w/videos/playback.py`: the start floored to whole seconds; M4 slice 2 adds the lead-in there.
 - **Pages:** Feed (`/`), Videos (`/videos`), Video details (`/videos/[videoId]`) with Summary, Full transcript and Timestamped transcript tabs, the tab in the address; every state; `content-visibility: auto` for long transcripts; `lang` on summary and transcript from their language; phone and desktop.
 - Signed-out and wrong-user tests for each page and route.
 

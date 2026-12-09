@@ -175,7 +175,7 @@ describe("LoginForm", () => {
     );
   });
 
-  it("says when N2Watch cannot be reached", async () => {
+  it("says when NT2W cannot be reached", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     render(<LoginForm next="/" />);
 

@@ -16,11 +16,11 @@ from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
-from n2watch.transcription.joining import is_cjk, join_texts
-from n2watch.transcription.reconciliation import AlignmentError, TimedToken, is_spoken
-from n2watch.transcription.segments import Segment, build_segments
-from n2watch.videos.tables import TranscriptSegment, TranscriptStatus, Video
-from n2watch.videos.transcripts import (
+from nt2w.transcription.joining import is_cjk, join_texts
+from nt2w.transcription.reconciliation import AlignmentError, TimedToken, is_spoken
+from nt2w.transcription.segments import Segment, build_segments
+from nt2w.videos.tables import TranscriptSegment, TranscriptStatus, Video
+from nt2w.videos.transcripts import (
     StoredVideo,
     Transcript,
     VideoNotFound,

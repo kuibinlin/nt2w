@@ -16,23 +16,23 @@ from pydantic import HttpUrl, SecretStr, TypeAdapter
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import DBAPIError
 
-from n2watch.accounts.tables import User, UserStatus
-from n2watch.channels.tables import Subscription
-from n2watch.core.settings import JobSettings
-from n2watch.discovery.windows import SyncWindow
-from n2watch.jobs.service import Lease, claim_job, reclaim_expired_leases
-from n2watch.jobs.tables import JobStage, JobStatus, ProcessingJob
-from n2watch.jobs.worker import SaveResult, run_job
-from n2watch.notifications.credentials import CredentialCipher
-from n2watch.notifications.deliveries import SENT_AGAIN, deliver, enqueue_deliveries
-from n2watch.notifications.history import DeliveryKind
-from n2watch.notifications.platforms import Platform
-from n2watch.notifications.tables import (
+from nt2w.accounts.tables import User, UserStatus
+from nt2w.channels.tables import Subscription
+from nt2w.core.settings import JobSettings
+from nt2w.discovery.windows import SyncWindow
+from nt2w.jobs.service import Lease, claim_job, reclaim_expired_leases
+from nt2w.jobs.tables import JobStage, JobStatus, ProcessingJob
+from nt2w.jobs.worker import SaveResult, run_job
+from nt2w.notifications.credentials import CredentialCipher
+from nt2w.notifications.deliveries import SENT_AGAIN, deliver, enqueue_deliveries
+from nt2w.notifications.history import DeliveryKind
+from nt2w.notifications.platforms import Platform
+from nt2w.notifications.tables import (
     DeliveryStatus,
     NotificationDelivery,
     NotificationDestination,
 )
-from n2watch.summaries.tables import Summary
+from nt2w.summaries.tables import Summary
 from tests.integration.jobs.harness import age_lease, load_job, make_due
 from tests.integration.library_support import add_channel
 from tests.integration.notifications.support import (
@@ -479,9 +479,9 @@ async def test_c3_a_retryable_failure_is_retried_until_the_attempts_run_out(
         DeliveryStatus.FAILED,
         job_settings.job_max_attempts,
     )
-    # Nothing is left for the person to try: N2Watch says it has stopped.
+    # Nothing is left for the person to try: NT2W says it has stopped.
     assert delivery.last_error == (
-        f"Slack is busy or failing (HTTP 500). N2Watch tried {job_settings.job_max_attempts} "
+        f"Slack is busy or failing (HTTP 500). NT2W tried {job_settings.job_max_attempts} "
         "times and has stopped trying."
     )
     assert (await load_job(sessions, job_id)).status == JobStatus.FAILED
@@ -646,10 +646,10 @@ async def test_c5_both_switches_change_what_is_sent(
     assert sent_kinds == sent
 
 
-# AC-32: the message links to N2Watch when the public address is set
+# AC-32: the message links to NT2W when the public address is set
 
 
-@pytest.mark.parametrize("public_url", [None, "https://n2watch.example/"])
+@pytest.mark.parametrize("public_url", [None, "https://nt2w.example/"])
 async def test_ac32_the_sent_message_links_to_the_video_page_only_with_a_public_address(
     sessions: Sessions,
     library: Library,
@@ -677,10 +677,10 @@ async def test_ac32_the_sent_message_links_to_the_video_page_only_with_a_public_
     assert text.startswith("Channel shared: Video sharedVideo\nSummary of sharedVideo.")
     assert "Watch on YouTube: https://www.youtube.com/watch?v=sharedVideo" in text
     if public_url is None:
-        assert "N2Watch:" not in text
+        assert "NT2W:" not in text
     else:
         assert text.endswith(
-            "Read the full summary in N2Watch: https://n2watch.example/videos/sharedVideo"
+            "Read the full summary in NT2W: https://nt2w.example/videos/sharedVideo"
         )
     # The body is the platform's JSON; no secret is in the text.
     assert "AAExample" not in json.dumps(text)

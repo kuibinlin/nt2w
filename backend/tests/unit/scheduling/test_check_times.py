@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, time
 from zoneinfo import ZoneInfo
 
-from n2watch.scheduling.check_times import next_check
+from nt2w.scheduling.check_times import next_check
 
 SINGAPORE = ZoneInfo("Asia/Singapore")
 LONDON = ZoneInfo("Europe/London")

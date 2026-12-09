@@ -12,18 +12,18 @@ The summary job of M3 slice 7 can take a video's completed transcript and get it
 
 ## In scope
 
-- A `summaries` feature package in `backend/src/n2watch/summaries/`:
+- A `summaries` feature package in `backend/src/nt2w/summaries/`:
   - the **`summaries` table** (spec §10): video (foreign key to `videos.id`), language, configuration key, text, creation time; unique video, language and configuration key;
   - the **chat-model seam** (`chat_model.py`): a protocol and three error classes, and one adapter for the OpenAI-compatible chat completions API built on httpx2 (`openai_compatible.py`), with base URL, model, context length and timeout as typed settings listed in `.env.example`;
   - **summarising** (`summarising.py`) as logic over the seam: split the transcript at segment boundaries into parts that fit the context, notes per part, notes combined until they fit, one final summary, in the source language; the configuration key;
   - **prompts** (`prompts.py`) that hold the title and transcript (and the model's own notes) only as JSON-encoded data in the user message, with fixed instructions in the system message;
-  - the **service** (`service.py`), in three steps that work in the caller's transaction and never commit, like `n2watch.jobs.service` and `n2watch.videos.transcripts`: `find_summary`, `write_summary` (outside any transaction), `store_summary` (`INSERT … ON CONFLICT DO NOTHING`, returning whichever row is stored); plus `chat_model_from_settings`, the one place the provider is chosen.
+  - the **service** (`service.py`), in three steps that work in the caller's transaction and never commit, like `nt2w.jobs.service` and `nt2w.videos.transcripts`: `find_summary`, `write_summary` (outside any transaction), `store_summary` (`INSERT … ON CONFLICT DO NOTHING`, returning whichever row is stored); plus `chat_model_from_settings`, the one place the provider is chosen.
 - OD-13 confirmed (source language); ADR-0006 for what this slice must settle of OD-12 and of the summary key; httpx2 moved from the development to the runtime dependencies.
 
 ## Out of scope
 
 - The summary job: claiming, lease, retries and backoff by error class, and committing `store_summary` with `complete_job` and the next stage's outbox event: M3 slice 7 (stage chaining). AC-07 and AC-08 are proven there end to end; this item proves the summary stage's part of them.
-- Discovery's columns of `videos` and loading a transcript for the stage (`n2watch.videos.transcripts.read_transcript`): M2 slice 3 and M3 slice 7.
+- Discovery's columns of `videos` and loading a transcript for the stage (`nt2w.videos.transcripts.read_transcript`): M2 slice 3 and M3 slice 7.
 - Showing a summary (Video details page, M4 slice 1) and putting it in notifications (M5); both add the video link and must escape the text and bound its length (it is model output steered by untrusted text).
 - Choosing the model, its context length and quantisation (OD-12, benchmark on the deployment host, M3 slice 7 and M6 slice 5); an Ollama service in `compose.yaml` (M3 slice 7); external providers and API keys (not needed for local inference).
 - Summary variants beyond the source language (an output-language setting for multilingual videos): OD-13's "final policy TBD" stays for later.
@@ -121,7 +121,7 @@ All three reviewers ran in a fresh context, on the range from `5db83ea`. Each fi
 - **M3 slice 7 (stage chaining):**
   - The summary job runs `find_summary` → `write_summary` → (`complete_job` + `store_summary` + next-stage event) in one transaction.
   - Classify retries: `ChatModelNotReady` waits and alerts rather than failing each video; `ChatModelFailed` and `SummaryImpossible` fail for good and are visible to administrators.
-  - Pass the `N2WATCH_SUMMARY_*` variables to the worker in `compose.yaml`, and add an Ollama service (an architecture change: ADR).
+  - Pass the `NT2W_SUMMARY_*` variables to the worker in `compose.yaml`, and add an Ollama service (an architecture change: ADR).
   - Decide whether "required summary exists" means the current key only, since changing the model or context makes every stored summary a non-match.
   - Consider an overall deadline for the stage: a long transcript can need a dozen replies of up to 600 s each.
   - Import-linter: the pipeline feature may import `summaries.service` only, so it needs an ignore for `summaries.chat_model` to catch the error classes, or the service re-exports them.

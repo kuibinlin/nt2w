@@ -48,7 +48,7 @@ function json(status: number, body: unknown) {
 function serve(subscriptions: Subscription[], pageSize = 50) {
   fetchMock.mockImplementation((input, init) => {
     // apiRequest passes a path as a string, and a body as JSON text.
-    const url = new URL(input as string, "http://n2watch.test");
+    const url = new URL(input as string, "http://nt2w.test");
     const method = init?.method ?? "GET";
     const id = url.pathname.split("/")[3];
     if (method === "GET") {
@@ -283,7 +283,7 @@ describe("following a channel", () => {
     expect(field.getAttribute("aria-describedby")).toContain("channel-error");
   });
 
-  it("says when N2Watch cannot be reached", async () => {
+  it("says when NT2W cannot be reached", async () => {
     serve([]);
     renderPage();
     await screen.findByText("No channels yet");
@@ -292,7 +292,7 @@ describe("following a channel", () => {
     follow("@someone");
 
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "N2Watch could not be reached. Check your connection and try again.",
+      "NT2W could not be reached. Check your connection and try again.",
     );
   });
 });

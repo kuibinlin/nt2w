@@ -48,7 +48,7 @@ type Answer = (method: string, path: string, body: unknown) => Response | null;
 /** An API with these destinations; `answer` may answer a request first. */
 function serve(destinations: Destination[], answer: Answer = () => null) {
   fetchMock.mockImplementation((input, init) => {
-    const url = new URL(input as string, "http://n2watch.test");
+    const url = new URL(input as string, "http://nt2w.test");
     const method = init?.method ?? "GET";
     const body: unknown = init?.body ? JSON.parse(init.body as string) : null;
     const special = answer(method, url.pathname, body);
@@ -450,7 +450,7 @@ describe("each destination's latest summary (WI-022 C8, UX-017)", () => {
     const item = itemWith(await textOf("Team"));
     expect(
       within(item).getByText(
-        "The latest summary was not sent: N2Watch gave up Mon 7 Dec, 20:00. Slack refused the message (HTTP 404): “no_service”.",
+        "The latest summary was not sent: NT2W gave up Mon 7 Dec, 20:00. Slack refused the message (HTTP 404): “no_service”.",
       ),
     ).toBeTruthy();
   });

@@ -485,7 +485,7 @@ def upgrade() -> None:
         DO $$
         BEGIN
           IF lower(normalize('É', NFC)) <> 'é' OR length(lower('İ')) <> 1 THEN
-            RAISE EXCEPTION 'N2Watch search needs a database whose lower() maps one character '
+            RAISE EXCEPTION 'NT2W search needs a database whose lower() maps one character '
               'to one beyond ASCII, as a libc UTF-8 locale such as en_US.utf8 does; '
               'this database''s locale does not (spec 17.6, WI-020)';
           END IF;

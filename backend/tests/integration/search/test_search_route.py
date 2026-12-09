@@ -5,7 +5,7 @@ import asyncio
 import pytest
 from fastapi.testclient import TestClient
 
-from n2watch.search.service import MAX_QUERY_CHARACTERS
+from nt2w.search.service import MAX_QUERY_CHARACTERS
 from tests.integration.conftest import TwoUsers
 from tests.integration.search.conftest import Library
 

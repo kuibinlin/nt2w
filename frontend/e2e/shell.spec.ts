@@ -58,7 +58,7 @@ test("C1: the navigation and the account menu offer the same items at both width
     null,
   ]);
   await expect(page.getByRole("menu")).toContainText(
-    `Signed in as ${process.env.N2WATCH_BROWSER_TEST_USERNAME ?? ""}`,
+    `Signed in as ${process.env.NT2W_BROWSER_TEST_USERNAME ?? ""}`,
   );
 });
 

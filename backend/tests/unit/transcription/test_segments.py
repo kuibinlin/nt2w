@@ -1,14 +1,14 @@
 """Turning recognised text and timed tokens into timed segments.
 
 Ported from Dongle's tests/unit/pipeline/test_sentences.py (sentence → segment,
-seconds → integer milliseconds), with N2Watch's checks on the order of the result
+seconds → integer milliseconds), with NT2W's checks on the order of the result
 and on characters that must not be lost.
 """
 
 import pytest
 
-from n2watch.transcription.reconciliation import AlignmentError, TimedToken
-from n2watch.transcription.segments import Segment, build_segments
+from nt2w.transcription.reconciliation import AlignmentError, TimedToken
+from nt2w.transcription.segments import Segment, build_segments
 
 STEP_MS = 200  # length of each token in the test data
 
@@ -205,7 +205,7 @@ def test_ac25_symbols_between_tokens_are_kept_as_text() -> None:
 def test_c2_punctuation_and_spaces_dongle_dropped_are_kept(
     text: str, units: list[str], expected: list[str]
 ) -> None:
-    """C2: Dongle dropped these characters; N2Watch keeps every written character."""
+    """C2: Dongle dropped these characters; NT2W keeps every written character."""
     assert segment_texts(text, units) == expected
 
 

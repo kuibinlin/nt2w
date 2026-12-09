@@ -82,7 +82,7 @@ function serve(
   followed = [followedChannel],
 ) {
   fetchMock.mockImplementation((input) => {
-    const url = new URL(input as string, "http://n2watch.test");
+    const url = new URL(input as string, "http://nt2w.test");
     if (url.pathname === "/api/subscriptions") {
       return Promise.resolve(
         json(200, {
@@ -101,7 +101,7 @@ function results(videos: SearchVideo[], nextCursor: string | null = null) {
 
 function searchesMade() {
   return fetchMock.mock.calls
-    .map(([input]) => new URL(input as string, "http://n2watch.test"))
+    .map(([input]) => new URL(input as string, "http://nt2w.test"))
     .filter((url) => url.pathname === "/api/search");
 }
 
@@ -395,7 +395,7 @@ describe("Search page", () => {
     expect(document.activeElement).toBe(field);
   });
 
-  it("offers to try again when the search failed for a reason of N2Watch's own", async () => {
+  it("offers to try again when the search failed for a reason of NT2W's own", async () => {
     serve(() => json(500, { status: 500, code: "internal_error" }));
     window.history.replaceState(null, "", "/search?q=sing");
     renderPage();

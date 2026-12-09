@@ -8,9 +8,9 @@ from typing import Any
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from n2watch import scheduler_main
-from n2watch.core.settings import JobSettings
-from n2watch.scheduler_main import run_scheduler
+from nt2w import scheduler_main
+from nt2w.core.settings import JobSettings
+from nt2w.scheduler_main import run_scheduler
 from tests.integration.scheduling.support import (
     Sessions,
     add_channel,

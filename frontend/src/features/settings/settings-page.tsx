@@ -25,7 +25,7 @@ export function SettingsPage() {
     return (
       <ErrorState
         title="Your settings could not be loaded"
-        description="Nothing has changed: your time zone and links stay as they were. Try again; if it keeps failing, N2Watch may be restarting."
+        description="Nothing has changed: your time zone and links stay as they were. Try again; if it keeps failing, NT2W may be restarting."
         action={
           <Button variant="outline" onClick={() => void preferences.refetch()}>
             Try again

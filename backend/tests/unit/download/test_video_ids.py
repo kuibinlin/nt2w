@@ -2,7 +2,7 @@
 
 import pytest
 
-from n2watch.download.video_ids import is_video_id, watch_url
+from nt2w.download.video_ids import is_video_id, watch_url
 
 
 @pytest.mark.parametrize("video_id", ["dQw4w9WgXcQ", "av--C29qSFY", "___________", "-abcdefghij"])

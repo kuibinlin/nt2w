@@ -20,14 +20,14 @@ export default async function RegisterPage() {
       id="content"
       className="mx-auto w-full max-w-sm px-4 pt-12 pb-12 md:pt-24"
     >
-      <p className="text-base font-semibold tracking-tight">N2Watch</p>
+      <p className="text-base font-semibold tracking-tight">NT2W</p>
       <h1 className="mt-6 text-2xl font-semibold tracking-tight">
         Request an account
       </h1>
       <p className="mt-2 text-sm text-muted-foreground">
         {open
           ? "An administrator approves each request before you can sign in."
-          : "This N2Watch does not take requests for accounts. Ask an administrator to create one for you."}
+          : "This NT2W does not take requests for accounts. Ask an administrator to create one for you."}
       </p>
       {open && (
         <div className="mt-8">

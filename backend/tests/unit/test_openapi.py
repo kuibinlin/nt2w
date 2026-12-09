@@ -2,10 +2,10 @@
 
 from pydantic import SecretStr
 
-from n2watch.core.problems import PROBLEM_MEDIA_TYPE
-from n2watch.core.settings import Settings
-from n2watch.main import create_app
-from n2watch.openapi import with_problem_media_type
+from nt2w.core.problems import PROBLEM_MEDIA_TYPE
+from nt2w.core.settings import Settings
+from nt2w.main import create_app
+from nt2w.openapi import with_problem_media_type
 from tests.conftest import UNREACHABLE_DATABASE_URL
 
 

@@ -67,7 +67,7 @@ export function TemporaryPassword({
           "This browser cannot copy it here: select it and copy it yourself."}
       </p>
       <p className="text-sm text-muted-foreground">
-        It will not be shown again: N2Watch keeps no copy. Give it to {username}{" "}
+        It will not be shown again: NT2W keeps no copy. Give it to {username}{" "}
         privately; they choose their own password when they sign in.
       </p>
       <Button type="button" variant="outline" className="h-11" onClick={onDone}>

@@ -15,4 +15,4 @@
 services:
   worker:
     environment:
-      N2WATCH_SUMMARY_BASE_URL: http://host.docker.internal:51434/v1
+      NT2W_SUMMARY_BASE_URL: http://host.docker.internal:51434/v1

@@ -18,19 +18,19 @@ from sqlalchemy import delete, func, insert, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from n2watch.core.database import create_database_engine
-from n2watch.core.settings import Settings
-from n2watch.summaries.chat_model import ChatMessage, ChatModelUnavailable
-from n2watch.summaries.service import (
+from nt2w.core.database import create_database_engine
+from nt2w.core.settings import Settings
+from nt2w.summaries.chat_model import ChatMessage, ChatModelUnavailable
+from nt2w.summaries.service import (
     CompletedTranscript,
     StoredSummary,
     find_summary,
     store_summary,
     write_summary,
 )
-from n2watch.summaries.summarising import SummaryImpossible, configuration_key
-from n2watch.summaries.tables import Summary
-from n2watch.videos.tables import Video
+from nt2w.summaries.summarising import SummaryImpossible, configuration_key
+from nt2w.summaries.tables import Summary
+from nt2w.videos.tables import Video
 from tests.integration.conftest import add_discovered_video
 
 # Two videos every test database holds (see with_database).

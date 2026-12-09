@@ -4,9 +4,9 @@ from typing import Any
 
 import pytest
 
-from n2watch.channels.tables import SyncStatus
-from n2watch.jobs.tables import JobStatus
-from n2watch.scheduling.progress import Progress, RequestProgress, RunProgress, run_progress
+from nt2w.channels.tables import SyncStatus
+from nt2w.jobs.tables import JobStatus
+from nt2w.scheduling.progress import Progress, RequestProgress, RunProgress, run_progress
 
 
 @pytest.mark.parametrize(

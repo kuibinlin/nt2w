@@ -4,12 +4,12 @@ from datetime import time
 
 import pytest
 
-from n2watch.core.settings import SettingsError, load_settings
+from nt2w.core.settings import SettingsError, load_settings
 
 
 @pytest.fixture(autouse=True)
 def database_address(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("N2WATCH_DATABASE_URL", "postgresql+psycopg://n2watch@postgres/n2watch")
+    monkeypatch.setenv("NT2W_DATABASE_URL", "postgresql+psycopg://nt2w@postgres/nt2w")
 
 
 def test_c11_the_defaults_are_the_specifications() -> None:
@@ -23,7 +23,7 @@ def test_c11_the_defaults_are_the_specifications() -> None:
 def test_c11_default_times_are_read_as_a_json_list_and_put_in_order(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("N2WATCH_SCHEDULE_DEFAULT_TIMES", '["21:30", "07:00"]')
+    monkeypatch.setenv("NT2W_SCHEDULE_DEFAULT_TIMES", '["21:30", "07:00"]')
 
     assert load_settings().schedule_default_times == [time(7), time(21, 30)]
 
@@ -31,14 +31,14 @@ def test_c11_default_times_are_read_as_a_json_list_and_put_in_order(
 @pytest.mark.parametrize(
     ("variable", "value"),
     [
-        ("N2WATCH_SCHEDULE_DEFAULT_TIMES", "[]"),
-        ("N2WATCH_SCHEDULE_DEFAULT_TIMES", '["08:00", "08:00"]'),
-        ("N2WATCH_SCHEDULE_DEFAULT_TIMES", '["08:00:30"]'),
-        ("N2WATCH_SCHEDULE_DEFAULT_TIMES", '["25:00"]'),
-        ("N2WATCH_SCHEDULE_MIN_INTERVAL_MINUTES", "0"),
-        ("N2WATCH_SCHEDULER_TICK_SECONDS", "1"),
-        ("N2WATCH_SYNC_MAX_DAYS", "2"),
-        ("N2WATCH_MANUAL_SYNCS_PER_HOUR", "0"),
+        ("NT2W_SCHEDULE_DEFAULT_TIMES", "[]"),
+        ("NT2W_SCHEDULE_DEFAULT_TIMES", '["08:00", "08:00"]'),
+        ("NT2W_SCHEDULE_DEFAULT_TIMES", '["08:00:30"]'),
+        ("NT2W_SCHEDULE_DEFAULT_TIMES", '["25:00"]'),
+        ("NT2W_SCHEDULE_MIN_INTERVAL_MINUTES", "0"),
+        ("NT2W_SCHEDULER_TICK_SECONDS", "1"),
+        ("NT2W_SYNC_MAX_DAYS", "2"),
+        ("NT2W_MANUAL_SYNCS_PER_HOUR", "0"),
     ],
 )
 def test_c11_a_value_out_of_bounds_names_the_variable(

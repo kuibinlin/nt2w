@@ -29,10 +29,10 @@ from sqlalchemy import event
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from n2watch.core.database import create_database_engine
-from n2watch.core.settings import Settings
-from n2watch.search.service import Search, find_videos, search_text
-from n2watch.transcription.joining import join_texts
+from nt2w.core.database import create_database_engine
+from nt2w.core.settings import Settings
+from nt2w.search.service import Search, find_videos, search_text
+from nt2w.transcription.joining import join_texts
 
 CHANNELS = 500
 VIDEOS_PER_CHANNEL = 20

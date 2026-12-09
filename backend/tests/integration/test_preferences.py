@@ -14,8 +14,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
-from n2watch.core.settings import Settings
-from n2watch.discovery.windows import initial_sync_window
+from nt2w.core.settings import Settings
+from nt2w.discovery.windows import initial_sync_window
 from tests.integration.conftest import SignedInUser, TwoUsers
 from tests.integration.library_support import FIRSTS, SHARED, TwoUserLibrary
 

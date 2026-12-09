@@ -16,8 +16,8 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import create_engine, text
 
-from n2watch.core.settings import Settings
-from n2watch.main import create_app
+from nt2w.core.settings import Settings
+from nt2w.main import create_app
 from tests.conftest import CapturedLogs
 from tests.integration.conftest import FakePlatforms, SignedInUser, TwoUsers
 
@@ -205,7 +205,7 @@ def test_ac24_a_test_message_that_arrives_is_reported_as_sent_without_the_secret
             "slack": "hooks.slack.com",
         }[platform]
     )
-    assert "N2Watch" in request.content.decode()
+    assert "NT2W" in request.content.decode()
 
 
 @pytest.mark.parametrize("platform", ["telegram", "google_chat", "slack"])

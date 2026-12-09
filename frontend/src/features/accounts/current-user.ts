@@ -16,7 +16,7 @@ export async function fetchCurrentUser(): Promise<CurrentUser | null> {
   return (await response.json()) as CurrentUser;
 }
 
-/** Whether people may ask for an account (N2WATCH_SELF_REGISTRATION). */
+/** Whether people may ask for an account (NT2W_SELF_REGISTRATION). */
 export async function fetchRegistrationOpen(): Promise<boolean> {
   const response = await getFromApi("/auth/registration");
   if (!response.ok) {

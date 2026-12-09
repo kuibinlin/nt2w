@@ -17,14 +17,14 @@ OD-33 settled the principle: code is organised by feature in both the backend an
 | By feature, with a shared core (chosen) | What changes together lives together; a slice touches one folder per side; matches OD-33 and the project's rules | A newcomer must learn where shared code stops and a feature starts |
 | By layer (`routers/`, `models/`, `services/`; `components/`, `hooks/`) | Familiar from framework tutorials | One feature spreads over every folder; ruled out by OD-33 |
 | `web/` for the Next.js application, as spec §18.2 shows | Matches the specification's sketch | "Web" does not say which half of the system it is; the owner chose `frontend/` |
-| Backend package at `backend/n2watch/` (flat) | One folder less | Tests can import the source tree by accident instead of the installed package; `src/` is uv's default for an application with a package |
+| Backend package at `backend/nt2w/` (flat) | One folder less | Tests can import the source tree by accident instead of the installed package; `src/` is uv's default for an application with a package |
 
 ## Decision
 
 ```text
-n2watch/
+nt2w/
   backend/                    FastAPI, and later the scheduler, dispatcher and workers
-    src/n2watch/
+    src/nt2w/
       main.py                 builds the FastAPI app and includes each feature's router
       core/                   settings, database session; later security and logging
       <feature>/              e.g. health/, accounts/, channels/, search/
@@ -50,7 +50,7 @@ A feature has only the files it needs: `health/` has a `routes.py` and nothing e
 
 ## Consequences
 
-- A slice adds one folder in `backend/src/n2watch/` and one in `frontend/src/features/`, plus routes under `frontend/src/app/`.
+- A slice adds one folder in `backend/src/nt2w/` and one in `frontend/src/features/`, plus routes under `frontend/src/app/`.
 - shadcn/ui is configured to write its components to `src/shared/ui/` rather than its default `components/ui/`.
 - `.claude/rules/` path patterns are checked against this layout in WI-001.
 - Repository-wide developer tools (pre-commit) are development dependencies of the backend, not a project of their own.

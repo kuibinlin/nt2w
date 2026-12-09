@@ -17,12 +17,12 @@ from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from taskiq import TaskiqMessage, TaskiqMiddleware, TaskiqResult
 
-from n2watch.core.database import create_database_engine
-from n2watch.core.settings import JobSettings
-from n2watch.jobs.broker import create_broker
-from n2watch.jobs.service import Lease
-from n2watch.jobs.tables import JobStage
-from n2watch.jobs.worker import StageWorker, Work, do_nothing, receive_jobs, register_job_task
+from nt2w.core.database import create_database_engine
+from nt2w.core.settings import JobSettings
+from nt2w.jobs.broker import create_broker
+from nt2w.jobs.service import Lease
+from nt2w.jobs.tables import JobStage
+from nt2w.jobs.worker import StageWorker, Work, do_nothing, receive_jobs, register_job_task
 
 
 class WaitForeverBeforeAcknowledging(TaskiqMiddleware):

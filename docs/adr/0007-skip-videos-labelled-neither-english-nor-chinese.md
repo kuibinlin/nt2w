@@ -8,7 +8,7 @@
 
 ## Context
 
-The download stage (WI-011) reads a video's details from YouTube before it downloads anything (spec §19.8). Among them is the spoken language as YouTube labels it: the language of the original audio track, else the language of the `-orig` automatic captions. N2Watch transcribes English and Mandarin (FR-09); the specification left open whether a video labelled with some other language is skipped before download or downloaded and left to the recogniser (§16, OD-15). YouTube often gives no label at all, Chinese videos especially, and §19.8 already rules that a missing label never counts against a video.
+The download stage (WI-011) reads a video's details from YouTube before it downloads anything (spec §19.8). Among them is the spoken language as YouTube labels it: the language of the original audio track, else the language of the `-orig` automatic captions. NT2W transcribes English and Mandarin (FR-09); the specification left open whether a video labelled with some other language is skipped before download or downloaded and left to the recogniser (§16, OD-15). YouTube often gives no label at all, Chinese videos especially, and §19.8 already rules that a missing label never counts against a video.
 
 ## Options considered
 

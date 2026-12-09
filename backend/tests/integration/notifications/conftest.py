@@ -7,10 +7,10 @@ from cryptography.fernet import Fernet
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from n2watch.core.database import create_database_engine
-from n2watch.core.settings import JobSettings
-from n2watch.notifications.credentials import CredentialCipher
-from n2watch.notifications.platforms import Platform
+from nt2w.core.database import create_database_engine
+from nt2w.core.settings import JobSettings
+from nt2w.notifications.credentials import CredentialCipher
+from nt2w.notifications.platforms import Platform
 from tests.integration.library_support import add_channel
 from tests.integration.notifications.support import (
     OTHER_CHANNEL,

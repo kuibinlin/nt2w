@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "N2Watch", template: "%s · N2Watch" },
+  title: { default: "NT2W", template: "%s · NT2W" },
   description: "Too much to watch. Too little time.",
 };
 

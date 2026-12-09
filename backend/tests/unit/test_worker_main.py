@@ -8,12 +8,12 @@ from cryptography.fernet import Fernet
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from n2watch.core.settings import JobSettings
-from n2watch.discovery.feed import YouTubeFeed
-from n2watch.discovery.history import YtDlpHistory
-from n2watch.jobs.tables import JobStage
-from n2watch.pipeline.rediscovery import queue_what_is_missing
-from n2watch.worker_main import (
+from nt2w.core.settings import JobSettings
+from nt2w.discovery.feed import YouTubeFeed
+from nt2w.discovery.history import YtDlpHistory
+from nt2w.jobs.tables import JobStage
+from nt2w.pipeline.rediscovery import queue_what_is_missing
+from nt2w.worker_main import (
     WorkerCannotStart,
     general_stages,
     transcription_problems,
@@ -80,13 +80,13 @@ def test_wi017_c6_the_transcription_worker_names_everything_it_lacks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(shutil, "which", lambda name: None)
-    monkeypatch.setattr("n2watch.worker_main.missing_model_libraries", lambda: ["torch"])
+    monkeypatch.setattr("nt2w.worker_main.missing_model_libraries", lambda: ["torch"])
 
     problems = transcription_problems(SETTINGS)
 
     assert problems == [
-        "N2WATCH_TRANSCRIPTION_MODEL_REVISION is not set",
-        "N2WATCH_TRANSCRIPTION_ALIGNER_REVISION is not set",
+        "NT2W_TRANSCRIPTION_MODEL_REVISION is not set",
+        "NT2W_TRANSCRIPTION_ALIGNER_REVISION is not set",
         "torch not installed: run the worker in the asr/ environment",
         "ffmpeg is not installed",
     ]
@@ -98,7 +98,7 @@ def test_wi017_c6_a_transcription_worker_with_everything_runs_process_video_one_
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr("n2watch.worker_main.missing_model_libraries", lambda: [])
+    monkeypatch.setattr("nt2w.worker_main.missing_model_libraries", lambda: [])
     settings = SETTINGS.model_copy(
         update={
             "transcription_model_revision": REVISION,

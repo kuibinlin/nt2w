@@ -15,7 +15,7 @@ export default defineConfig({
   forbidOnly: true,
   reporter: "list",
   use: {
-    baseURL: process.env.N2WATCH_BROWSER_TEST_URL ?? "http://127.0.0.1:3000",
+    baseURL: process.env.NT2W_BROWSER_TEST_URL ?? "http://127.0.0.1:3000",
     browserName: "chromium",
   },
   projects: [

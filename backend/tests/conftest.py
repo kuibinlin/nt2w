@@ -10,11 +10,11 @@ import pytest
 import structlog
 from pydantic import SecretStr
 
-from n2watch.core.logging import configure_logging
-from n2watch.core.settings import Settings
+from nt2w.core.logging import configure_logging
+from nt2w.core.settings import Settings
 
 # Port 1 on this machine has nothing listening: a connection is refused at once.
-UNREACHABLE_DATABASE_URL = "postgresql+psycopg://n2watch@127.0.0.1:1/n2watch"
+UNREACHABLE_DATABASE_URL = "postgresql+psycopg://nt2w@127.0.0.1:1/nt2w"
 
 
 class CapturedLogs:

@@ -16,15 +16,15 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr
 
-from n2watch.core.settings import JobSettings
-from n2watch.download.checks import VideoDetails
-from n2watch.download.failures import DownloadFailed, FailureReason
-from n2watch.download.stage import (
+from nt2w.core.settings import JobSettings
+from nt2w.download.checks import VideoDetails
+from nt2w.download.failures import DownloadFailed, FailureReason
+from nt2w.download.stage import (
     UnsafeDownloadFolder,
     downloaded_audio,
     remove_abandoned_job_folders,
 )
-from n2watch.download.youtube import Approve, ProgressCallback
+from nt2w.download.youtube import Approve, ProgressCallback
 from tests.conftest import UNREACHABLE_DATABASE_URL, CapturedLogs
 from tests.unit.download.conftest import needs_ffmpeg, write_tone
 

@@ -81,7 +81,7 @@ function serve(
   answer: Answer = () => null,
 ) {
   fetchMock.mockImplementation((input, init) => {
-    const url = new URL(input as string, "http://n2watch.test");
+    const url = new URL(input as string, "http://nt2w.test");
     const method = init?.method ?? "GET";
     const body: unknown = init?.body ? JSON.parse(init.body as string) : null;
     const special = answer(method, url.pathname, body);
@@ -190,7 +190,7 @@ describe("the schedule", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
-  it("says the zone is N2Watch's default until the user chooses one, even while checks are off", async () => {
+  it("says the zone is NT2W's default until the user chooses one, even while checks are off", async () => {
     serve(
       { ...DEFAULT_SCHEDULE, enabled: false, timezone_is_default: true },
       [],
@@ -198,7 +198,7 @@ describe("the schedule", () => {
     renderPage();
 
     const line = await screen.findByText(
-      /^Times are in N2Watch's default time zone, Singapore \(GMT\+8\), until you choose yours\./,
+      /^Times are in NT2W's default time zone, Singapore \(GMT\+8\), until you choose yours\./,
     );
     // Not inside the switched-off fieldset, so neither it nor its link looks disabled.
     expect(line.closest("fieldset")).toBeNull();
@@ -507,7 +507,7 @@ describe("recent checks", () => {
     ).toBeTruthy();
     expect(
       paragraph(
-        /^N2Watch was away for a long time: Another was checked only from .* Ask for a check of earlier dates/,
+        /^NT2W was away for a long time: Another was checked only from .* Ask for a check of earlier dates/,
       ),
     ).toBeTruthy();
     expect(

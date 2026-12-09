@@ -9,8 +9,8 @@ import pytest
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from n2watch.core.database import create_database_engine
-from n2watch.core.settings import JobSettings
+from nt2w.core.database import create_database_engine
+from nt2w.core.settings import JobSettings
 
 
 @pytest.fixture

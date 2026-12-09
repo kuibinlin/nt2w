@@ -19,8 +19,8 @@ import resource
 import sys
 from datetime import UTC, date, datetime
 
-from n2watch.discovery.history import YtDlpHistory
-from n2watch.discovery.sources import SourceUnavailable
+from nt2w.discovery.history import YtDlpHistory
+from nt2w.discovery.sources import SourceUnavailable
 
 CHANNEL_ID = "UC4QobU6STFB0P71PMvOGN5A"
 VIDEO_ID = "jNQXAC9IVRw"

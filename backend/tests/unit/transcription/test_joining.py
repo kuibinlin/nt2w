@@ -2,7 +2,7 @@
 
 import pytest
 
-from n2watch.transcription.joining import is_cjk, join_texts, join_with_offsets
+from nt2w.transcription.joining import is_cjk, join_texts, join_with_offsets
 
 
 @pytest.mark.parametrize(

@@ -12,8 +12,8 @@ import pytest
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from n2watch.core.settings import JobSettings
-from n2watch.jobs.service import (
+from nt2w.core.settings import JobSettings
+from nt2w.jobs.service import (
     JobPostponed,
     Lease,
     LeaseLost,
@@ -29,7 +29,7 @@ from n2watch.jobs.service import (
     reclaim_expired_leases,
     release_job,
 )
-from n2watch.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
+from nt2w.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
 from tests.integration.jobs.harness import (
     age_lease,
     age_publication,

@@ -16,7 +16,7 @@ A developer writing the next route raises one exception and gets a correct RFC 9
 - The handler of last resort in the request-context middleware: an unexpected exception is logged with the request ID and answered as a 500 problem carrying that ID, in the body and the `X-Request-ID` header.
 - Validation problems name each field at fault (`body.email`) and never repeat the submitted value, which may be a password.
 - The OpenAPI schema declares the problem response for every route.
-- `n2watch.openapi` prints the schema without a database; `scripts/api-types.sh` turns it into `frontend/src/shared/api/schema.ts` with openapi-typescript; `make api-types` regenerates it and `make check` fails while it is stale.
+- `nt2w.openapi` prints the schema without a database; `scripts/api-types.sh` turns it into `frontend/src/shared/api/schema.ts` with openapi-typescript; `make api-types` regenerates it and `make check` fails while it is stale.
 - Paths are `/api/<resource>` without a version segment (spec §11 note).
 
 ## Out of scope
@@ -82,7 +82,7 @@ Starlette's exception handlers cover what FastAPI raises itself. An exception no
 
 - **A body FastAPI cannot parse became a 500 and an error line** (real): FastAPI raises its own 400 and 413 `HTTPException`s. Every 4xx from the framework is now a client problem (`bad_request` unless it is a 404 or 405); only a 5xx is logged and answered as `internal_error`. `test_a_body_that_cannot_be_parsed_is_a_bad_request_problem`.
 - **The 405 lost its `Allow` header** (real, RFC 9110 requires it): the framework's headers are kept. The C2 test asserts `Allow` and the media type.
-- **The schema filed problems under `application/json`** (real): `n2watch.openapi` now declares them as `application/problem+json`; `tests/unit/test_openapi.py` checks every operation; the types were regenerated.
+- **The schema filed problems under `application/json`** (real): `nt2w.openapi` now declares them as `application/problem+json`; `tests/unit/test_openapi.py` checks every operation; the types were regenerated.
 - **A failure after the response started was untested** (fair): `test_a_failure_after_the_response_has_started_is_logged_once_with_its_request_id`. It re-raises, so the server also logs it, without the ID; that second line is the server's and is left alone.
 - **A validator's message could quote the value** (fair): the handler's comment says custom messages must not.
 - **The C4 test's secret sat in a valid field** (real): the password is now the wrongly typed field, the bad query value is asserted absent too, and the fields are compared as an ordered list.

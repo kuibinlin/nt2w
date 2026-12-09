@@ -4,12 +4,12 @@
 # from its CPU-only index, as in Dongle (spec §19.10): the default Linux wheels
 # pull in several GB of CUDA libraries. A CUDA build is OD-18.
 [project]
-name = "n2watch-asr"
+name = "nt2w-asr"
 version = "0.1.0"
-description = "The transcription worker's environment: the N2Watch backend with the speech-model libraries."
+description = "The transcription worker's environment: the NT2W backend with the speech-model libraries."
 requires-python = "==3.15.*"
 dependencies = [
-    "n2watch",
+    "nt2w",
     "numpy==2.5.5",
     "torch==2.15.0",
     "transformers==5.26.0",
@@ -21,7 +21,7 @@ package = false
 exclude-newer = "1 day"
 
 [tool.uv.sources]
-n2watch = { path = "../backend" }
+nt2w = { path = "../backend" }
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 
 [[tool.uv.index]]

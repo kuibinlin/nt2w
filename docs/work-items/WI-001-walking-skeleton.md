@@ -89,7 +89,7 @@ All on 2026-12-07, on macOS (Apple Silicon) with Rancher Desktop's Docker engine
 - `make check`: Ruff format and lint clean; import-linter "1 kept, 0 broken"; mypy strict "no issues found in 14 source files"; ESLint 0 problems; `tsc` clean; pytest 9 passed; Vitest 5 passed.
 - `make stack-test`: "C1 … C4 … C5 … C6 … stack-test passed", about 23 s from a clean clone.
 - Running stack: `/api/health` → `{"status":"ok","database":"ok"}` [200]; `migrate` "Running upgrade -> 0001" and exited 0; published ports `frontend 3000/tcp -> 127.0.0.1:3000` only; `id -u` 10001 (api) and 1000 (frontend); `alembic_version` = `0001`.
-- C7, frontend by hand: the built server started without `N2WATCH_API_INTERNAL_URL` printed "Invalid configuration. N2WATCH_API_INTERNAL_URL: missing (for example http://api:8000)" and exited 1. Before the fix it logged the error and answered 500.
+- C7, frontend by hand: the built server started without `NT2W_API_INTERNAL_URL` printed "Invalid configuration. NT2W_API_INTERNAL_URL: missing (for example http://api:8000)" and exited 1. Before the fix it logged the error and answered 500.
 - C8: Python format → `ruff format --check`; lint (unused import) → `ruff check`; type → `mypy`; failing test → `pytest` (1 failed); boundary (core importing a feature) → `lint-imports`. TypeScript format → `prettier --check`; lint (`any`) → ESLint; type → `tsc`; failing test → Vitest; boundary (feature importing app) → `import/no-restricted-paths`.
 - C9: a staged random `ghp_` token → "gitleaks … Failed, leaks found: 1". First attempt passed wrongly: git inside the container refused the mount ("dubious ownership") and gitleaks reported no leaks; fixed with `safe.directory`. A badly formatted Python file → Ruff format and Ruff check failed (F401); a badly formatted TypeScript file → Prettier rewrote it and the hook failed.
 - C10: `def   scratch( a,b ):` became `def scratch(a, b):`; `className="p-2 text-sm flex"` became `className="flex p-2 text-sm"`.
@@ -109,7 +109,7 @@ Two reviewers, fresh context: `change-reviewer` ("ready after small fixes") and 
 - **Pieces nothing used** (change): pytest-asyncio and its settings, Alembic's post-write hook, `.gitignore` entries for absent tools, the `next start` script. Removed. `Base` stays: `migrations/env.py` uses its metadata.
 - **The stack test compared Docker timestamps as text** (change): replaced by a check that `api` depends on `migrate` completing successfully. It now also prints the end of the log when install or start-up fails.
 - **`make db-reset` named the volume by hand** (change): now `docker compose down --volumes`, which follows the project name.
-- **Two names for the frontend** (`n2watch-web`, "Web application"), and an unexplained test switch in `migrations/env.py` (change): fixed.
+- **Two names for the frontend** (`nt2w-web`, "Web application"), and an unexplained test switch in `migrations/env.py` (change): fixed.
 
 After the fixes: `make check` passed (Ruff, import-linter, mypy "no issues found in 15 source files", pytest 14 passed, ESLint, `tsc`, Vitest 11 passed) and `make stack-test` passed.
 

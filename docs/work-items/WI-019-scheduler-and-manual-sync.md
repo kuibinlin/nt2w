@@ -14,10 +14,10 @@ On the Schedule page a user sees when their channels are checked (08:00, 12:00 a
 
 - A `schedules` table: one row per user (check times of day, or an interval in minutes; enabled; next check), private. Until a user saves their own, the operator's default times apply; the scheduler writes that default down the first time it is needed.
 - A parent `sync_requests` table (§10: "parent run/grouping may be added"): one row per initial sync, scheduled check of a user's channels, or manual request; `sync_history` rows (one per subscription) belong to one. `trigger_type` moves to the parent.
-- The scheduler: `python -m n2watch.scheduler_main`, a compose service, a tick every `N2WATCH_SCHEDULER_TICK_SECONDS`. Each tick, in one transaction under a PostgreSQL advisory lock: claim due schedules, advance them past now (missed checks coalesce into one), and for each due user's enabled, first-synced subscriptions that have no scheduled or initial run in progress, write a run whose window starts at the earlier of the watermark and the three-date lookback, bounded by `N2WATCH_SYNC_MAX_DAYS` (a shortened window is recorded and shown).
+- The scheduler: `python -m nt2w.scheduler_main`, a compose service, a tick every `NT2W_SCHEDULER_TICK_SECONDS`. Each tick, in one transaction under a PostgreSQL advisory lock: claim due schedules, advance them past now (missed checks coalesce into one), and for each due user's enabled, first-synced subscriptions that have no scheduled or initial run in progress, write a run whose window starts at the earlier of the watermark and the three-date lookback, bounded by `NT2W_SYNC_MAX_DAYS` (a shortened window is recorded and shown).
 - Coalescing: in one tick, one discovery job per channel and window, shared by every user's run with that window (all checks on time have the same three-date lookback); a catch-up after an outage has its own job. The job asks YouTube once and completes each run with its own count and watermark.
 - The watermark moves only on a successful initial or scheduled run (to its window's end, never back); a manual run never moves it and never marks the first sync.
-- Manual sync: `POST /sync-requests` with `from_date`, `to_date` and an optional `subscription_id`; 202 with the request's ID and status. Local dates become UTC windows (historical dates end at the next local midnight, today at the request's moment); future dates, reversed or over-long ranges and paused subscriptions are refused. Asking again for the same dates and channels while the first is unfinished returns the first. At most `N2WATCH_MANUAL_SYNCS_PER_HOUR` per user.
+- Manual sync: `POST /sync-requests` with `from_date`, `to_date` and an optional `subscription_id`; 202 with the request's ID and status. Local dates become UTC windows (historical dates end at the next local midnight, today at the request's moment); future dates, reversed or over-long ranges and paused subscriptions are refused. Asking again for the same dates and channels while the first is unfinished returns the first. At most `NT2W_MANUAL_SYNCS_PER_HOUR` per user.
 - Progress: `GET /sync-requests` (newest first, cursor) and `GET /sync-requests/{id}` with each channel's run. A run whose job failed without the run being marked shows as failed (WI-015 follow-up).
 - `GET /schedule`, `PUT /schedule`.
 - The **Schedule page** (brief T7): automatic checks, check now, recent checks, every state, phone and desktop.
@@ -25,7 +25,7 @@ On the Schedule page a user sees when their channels are checked (08:00, 12:00 a
 
 ## Out of scope
 
-- A per-user time zone: M4 slice 2. Everyone has `N2WATCH_DEFAULT_TIMEZONE`, which the page names.
+- A per-user time zone: M4 slice 2. Everyone has `NT2W_DEFAULT_TIMEZONE`, which the page names.
 - Notifications for scheduled and manual runs (the `notify` flag of §11's example): M5 slices 2 and 3.
 - Rate limits and quotas beyond the two this slice needs (OD-24, M6 slice 6).
 - An administrator's view of all runs and jobs: M6 slice 2.
@@ -42,7 +42,7 @@ On the Schedule page a user sees when their channels are checked (08:00, 12:00 a
 | C3 | Who is checked: enabled subscriptions of an active user with no initial or scheduled run in progress; one whose first sync failed has its first sync started again; a disabled schedule is not due; a window longer than the limit, or a catch-up too long for YouTube to list, is shortened and marked | integration (written first) | `test_scheduler.py` |
 | C4 | Coalescing: users due in one tick on one channel with the same window share one discovery job; YouTube is asked once; each run gets its own count and watermark; a paused one is cancelled while the other succeeds; a catch-up has its own job, and its failure fails no one else | integration | `test_scheduler.py` |
 | C5 | The watermark moves only when an initial or scheduled run succeeds, to its window's end, never backwards; a failed or manual run leaves it, and a manual run does not mark the first sync | integration | `test_scheduler.py`, `test_sync_requests.py` |
-| C6 | Manual windows and refusals: today ends at the request, a past date at the next local midnight; a future date, a range ending before it starts or longer than `N2WATCH_SYNC_MAX_DAYS`, a paused subscription and no enabled subscriptions are refused with a reason and write nothing | unit + integration (written first) | `test_windows.py`; `test_sync_requests.py` |
+| C6 | Manual windows and refusals: today ends at the request, a past date at the next local midnight; a future date, a range ending before it starts or longer than `NT2W_SYNC_MAX_DAYS`, a paused subscription and no enabled subscriptions are refused with a reason and write nothing | unit + integration (written first) | `test_windows.py`; `test_sync_requests.py` |
 | C7 | Duplicates and limits: the same dates and channels while unfinished return the first request, even sent twice at once; more than the hourly limit answers 429 with `Retry-After` | integration (written first) | `test_sync_requests.py` |
 | C8 | Wrong user: another user's request or subscription ID answers exactly as a missing one; lists hold only the user's own; one user's schedule is never seen or changed by another; signed out 401; cross-site 403 | integration (written first) | `test_sync_requests.py`, `test_schedule_routes.py` |
 | C9 | Progress: a request is pending, running, succeeded, failed or cancelled from its runs; a pending run whose job failed counts as failed; counts of channels and videos | integration | `test_sync_requests.py` |
@@ -85,16 +85,16 @@ Shared discovery: one job per channel and window per tick. `sync_history.job_id`
 - **One schedule per user**, `GET`/`PUT /schedule`, not §11's illustrative `/schedules` collection: several daily times or one interval, which FR-05's "times or intervals" allows. A user who never saved one has the operator's default; the scheduler writes it down marked `is_default`, and it follows the operator's default times.
 - **`/sync-requests`, not §11's illustrative `/sync-runs`**: a request (initial sync, scheduled check of a user, or manual) groups one run per channel, in a new `sync_requests` table; `trigger_type` moved there. Status is derived when read, so a pending run whose job failed shows as failed (the WI-015 follow-up).
 - **Coalescing only for the same window**: in one tick, users' runs on one channel with the same window share a job (every check on time has the same three-date lookback); a catch-up has its own, so that one user's long walk cannot fail another's check (security and reliability reviews).
-- **A catch-up too long for YouTube to list** (more uploads than the history walk lists) is checked from the usual lookback instead, marked shortened, and the page says so and suggests a check of the earlier dates. The watermark then moves past the gap, as a window cut to `N2WATCH_SYNC_MAX_DAYS` does.
+- **A catch-up too long for YouTube to list** (more uploads than the history walk lists) is checked from the usual lookback instead, marked shortened, and the page says so and suggests a check of the earlier dates. The watermark then moves past the gap, as a window cut to `NT2W_SYNC_MAX_DAYS` does.
 - **A failed first sync is started again at the user's next scheduled check**, with the same key as following anew; before, only pausing and resuming retried it.
 - **Manual runs never move the watermark** nor mark the first sync: they cover dates the user chose.
 - **A video's processing is queued again after it failed, at most three failed jobs per video** (`MAX_FAILED_PROCESSING_JOBS`): scheduled checks find the same videos again and again (FR-08, bounded retries). WI-015 re-queued without a bound.
 - **A saved schedule's next check is at least the minimum interval after the last scheduled check**, so that saving again and again cannot check more often than the operator allows.
 - **Manual dates before 2005 are refused** (YouTube has no older videos); `0001-01-01` was a 500.
-- **Limits are settings** (OD-24 stays open): `N2WATCH_SCHEDULE_DEFAULT_TIMES`, `N2WATCH_SCHEDULE_MIN_INTERVAL_MINUTES` (5), `N2WATCH_SCHEDULER_TICK_SECONDS` (60), `N2WATCH_SYNC_MAX_DAYS` (31), `N2WATCH_MANUAL_SYNCS_PER_HOUR` (10).
+- **Limits are settings** (OD-24 stays open): `NT2W_SCHEDULE_DEFAULT_TIMES`, `NT2W_SCHEDULE_MIN_INTERVAL_MINUTES` (5), `NT2W_SCHEDULER_TICK_SECONDS` (60), `NT2W_SYNC_MAX_DAYS` (31), `NT2W_MANUAL_SYNCS_PER_HOUR` (10).
 - **Run errors are not shown to users** (they can hold paths); the page says a channel could not be checked and what tries again, and claims no cause.
-- Everyone has `N2WATCH_DEFAULT_TIMEZONE` until M4 slice 2; the page names it as N2Watch's time zone.
-- `compose.yaml` now passes `N2WATCH_DEFAULT_TIMEZONE` to the backend services; it did not before.
+- Everyone has `NT2W_DEFAULT_TIMEZONE` until M4 slice 2; the page names it as NT2W's time zone.
+- `compose.yaml` now passes `NT2W_DEFAULT_TIMEZONE` to the backend services; it did not before.
 
 ## Done checklist
 
@@ -121,14 +121,14 @@ All run in this session after the last code change and after merging `m1-integra
 - Reviews:
   - reliability-reviewer: two blockers, two should-fix, four notes. Fixed: one run's `TooManyUploads` failed every coalesced run, for good (coalescing by window, and the catch-up fallback); failed videos re-queued by every check (bounded at three failed jobs); a failed first sync never checked again (restarted by the tick); a shared job saving a paused run's window (moot: shared runs now have one window); a paused run failed rather than cancelled on the last attempt; manual de-duplication matching a removed channel's request (channels compared run by run); tick duration not logged (logged, with a warning past the interval). Left: a SIGTERM while the last attempt records failure can leave a job succeeded with its runs failed (narrow; the next check recovers); 500 schedules a tick at one moment slip a tick per 500.
   - security-reviewer: no access-control finding. Fixed: a long catch-up failing other users' checks (as above); saving the schedule repeatedly to check every tick; a year-1 date answering 500. Tests added: run error text not in the API, cross-site `PUT /schedule`, early dates.
-  - change-reviewer: ready after small fixes. Fixed: a scheduler-written default stopped being shown as the default; a failed first sync said the next check tries again when none would (now true); tick duration; the meaning of `N2WATCH_SYNC_MAX_DAYS`; ADR and work-item DST wording; §17.4's cron sentence; three readability spots; the weak paused-schedule and scheduler-process tests (C3, C11).
+  - change-reviewer: ready after small fixes. Fixed: a scheduler-written default stopped being shown as the default; a failed first sync said the next check tries again when none would (now true); tick duration; the meaning of `NT2W_SYNC_MAX_DAYS`; ADR and work-item DST wording; §17.4's cron sentence; three readability spots; the weak paused-schedule and scheduler-process tests (C3, C11).
   - ux-reviewer: eight findings, recorded as UX-050 to UX-057 in `docs/ux/findings.md`; UX-050 (severity 3, a one-channel check never named its channel) and five more fixed; UX-054 (forms offered with no channels), UX-055 (a time zone of one's own) and UX-057 (small details) partly fixed and left open.
 
 Not verified: real YouTube or yt-dlp (all sources faked; how often a 31-day catch-up exceeds the history walk's limit is reasoned, not measured); the tick's duration at scale; native date and time pickers on iOS and Android; a real screen reader (axe and accessible names only); two scheduler containers at once (two sessions in one process are tested).
 
 ## Follow-ups
 
-- A user's own time zone (M4 slice 2): schedules, windows and the page use `N2WATCH_DEFAULT_TIMEZONE` until then.
+- A user's own time zone (M4 slice 2): schedules, windows and the page use `NT2W_DEFAULT_TIMEZONE` until then.
 - Notifications for scheduled and manual runs, and §11's `notify` flag (M5 slices 2 and 3).
 - Explicit reprocessing of a video that failed three times, and an administrator's view of runs and jobs (M6 slice 2).
 - OD-24: per-user quotas and fair admission; a manual "all channels" range fans out to every subscription, bounded only by the hourly limit and the range.

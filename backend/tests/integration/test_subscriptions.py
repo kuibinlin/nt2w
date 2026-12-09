@@ -16,10 +16,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from n2watch.channels import service
-from n2watch.channels.youtube import YouTubeUnavailable
-from n2watch.core.database import create_database_engine
-from n2watch.core.settings import Settings
+from nt2w.channels import service
+from nt2w.channels.youtube import YouTubeUnavailable
+from nt2w.core.database import create_database_engine
+from nt2w.core.settings import Settings
 from tests.integration.conftest import FakeChannelResolver, SignedInUser, TwoUsers
 
 # Made-up channel IDs in YouTube's format: "UC" and 22 more characters.

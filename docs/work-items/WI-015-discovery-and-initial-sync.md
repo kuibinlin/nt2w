@@ -14,10 +14,10 @@ When a user follows a channel, a discovery job finds the channel's uploads publi
 
 - The rest of §10's `videos` columns beside WI-013's: `channel_id`, `title`, `youtube_url`, `published_at`, `publication_date`, `publication_precision`, `duration_seconds`; the upsert by `youtube_video_id` (one statement, constraint-backed).
 - `subscriptions.last_successful_discovery_at` (§10, §17.4: the watermark per subscription) and the `sync_history` table (§10): one row per run, with who, which channel, trigger, window, status, counts and last error.
-- A feature package `n2watch/discovery`: one seam `UploadSource` with two adapters, the RSS feed (recent uploads, exact times; parsed with the standard library) and yt-dlp (the channel's Videos and Live tabs, and Shorts when switched on, newest first, with each video's details); the eligibility rule (window, Shorts, upcoming and live); the date-window rules of FR-04 and ADR-0011.
+- A feature package `nt2w/discovery`: one seam `UploadSource` with two adapters, the RSS feed (recent uploads, exact times; parsed with the standard library) and yt-dlp (the channel's Videos and Live tabs, and Shorts when switched on, newest first, with each video's details); the eligibility rule (window, Shorts, upcoming and live); the date-window rules of FR-04 and ADR-0011.
 - Initial synchronisation (FR-04) in `channels`: following a channel writes the run and its discovery job in the same transaction; the job discovers, saves the videos, queues processing and marks the subscription's first sync and watermark in one fenced transaction; a run for a removed or paused subscription is cancelled; resuming a paused subscription whose first sync never finished starts it again (the retry FR-04 asks for).
 - Job stages `discovery` and `process_video` (payload: the job's `video_id`, a new `processing_jobs` column, §10). At most one `process_video` job per video while one is active or after one succeeded, by a partial unique index (FR-08); a video whose job failed is queued again when a run finds it. No `process_video` handler: WI-014 and M3 slice 7 supply it.
-- The worker runs each job with the work of its stage, and leaves a job of a stage it has no work for queued; its entry point moves to `n2watch.worker_main`, which lists the stages' work.
+- The worker runs each job with the work of its stage, and leaves a job of a stage it has no work for queued; its entry point moves to `nt2w.worker_main`, which lists the stages' work.
 - Settings: the default time zone for users (users have no time zone column until M4 slice 2), whether Shorts are included, the discovery timeout and the history walk's limit.
 
 ## Out of scope
@@ -74,7 +74,7 @@ The import layers change: `discovery` sits between the features that use it (`ch
 
 `make check`, 2026-12-08, after the review fixes: exit 0. "All checks passed!" (Ruff); "Contracts: 1 kept, 0 broken." (import layers); "Success: no issues found in 150 source files" (mypy); "841 passed in 60.19s" (backend); "Test Files 11 passed (11)", "Tests 86 passed (86)" (frontend).
 
-The backend image (`python:3.15.2-slim-trixie`, pinned) has system time-zone data: `ZoneInfo('Asia/Singapore')` loads in `n2watch-backend:local`.
+The backend image (`python:3.15.2-slim-trixie`, pinned) has system time-zone data: `ZoneInfo('Asia/Singapore')` loads in `nt2w-backend:local`.
 
 Review findings and what was done:
 
@@ -96,9 +96,9 @@ Review findings and what was done:
 - Until a worker runs `process_video`, the dispatcher re-publishes each queued job every `job_redelivery_seconds`, and the Redis stream is never trimmed. Resolve with M3 slice 7, or give the stream an approximate `maxlen`.
 - M2 slice 6: a run whose job failed without the run being marked (worker killed, or its save failing, on the last attempt) stays `pending`. Show a pending run whose job has failed as failed (one join), or mark it in the dispatcher's reclaim pass.
 - §16 rate limits and quotas: following made-up bare channel IDs, or unfollowing and following again, queues failing discovery work without a per-user bound.
-- M4 slice 2: everyone's windows use the operator's `N2WATCH_DEFAULT_TIMEZONE` until users have a time zone.
+- M4 slice 2: everyone's windows use the operator's `NT2W_DEFAULT_TIMEZONE` until users have a time zone.
 - Not verified against YouTube: the feed's Shorts links. yt-dlp's missing-tab wording and its field shapes were checked on 2026-12-09 and can be checked again by hand (`backend/tests/live/youtube_history_walk.py`); that day's fix to the walk's memory, the limit on walks at once and the feed's retries are in ADR-0005's amendment.
-- A walk looks up every video from the newest back to the window's start, between 1.5 and 2 s each, so a check of an old date on a busy channel is slow and reaches `N2WATCH_DISCOVERY_HISTORY_MAX_VIDEOS`. Reading only the videos near the window, by the approximate dates the tab's list can carry (never stored: ADR-0011), needs its own work item.
-- A walk has no deadline of its own, only a time limit on each request. Two slow walks hold both of a worker's turns (`N2WATCH_DISCOVERY_HISTORY_CONCURRENT_WALKS`), and the discovery jobs waiting behind them can fill the stage's ten places, so that checks the feed would answer wait too. Nothing is lost and leases hold. A deadline checked between lookups, as the download stage has, belongs with the work item above (reliability review, 2026-12-09).
+- A walk looks up every video from the newest back to the window's start, between 1.5 and 2 s each, so a check of an old date on a busy channel is slow and reaches `NT2W_DISCOVERY_HISTORY_MAX_VIDEOS`. Reading only the videos near the window, by the approximate dates the tab's list can carry (never stored: ADR-0011), needs its own work item.
+- A walk has no deadline of its own, only a time limit on each request. Two slow walks hold both of a worker's turns (`NT2W_DISCOVERY_HISTORY_CONCURRENT_WALKS`), and the discovery jobs waiting behind them can fill the stage's ten places, so that checks the feed would answer wait too. Nothing is lost and leases hold. A deadline checked between lookups, as the download stage has, belongs with the work item above (reliability review, 2026-12-09).
 - A video YouTube shows without a publication date now fails the walk (ADR-0005's amendment). If one ever stayed undated for good, every check that walks past it would fail until the code changed; none is known.
 - The Channels page does not show a failed first sync (M2 slice 6).

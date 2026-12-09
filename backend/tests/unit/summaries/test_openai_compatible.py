@@ -8,14 +8,14 @@ from typing import Any
 import httpx2
 import pytest
 
-from n2watch.summaries.chat_model import (
+from nt2w.summaries.chat_model import (
     ChatMessage,
     ChatModelError,
     ChatModelFailed,
     ChatModelNotReady,
     ChatModelUnavailable,
 )
-from n2watch.summaries.openai_compatible import OpenAICompatibleChatModel
+from nt2w.summaries.openai_compatible import OpenAICompatibleChatModel
 
 MESSAGES = [
     ChatMessage(role="system", content="Summarise the data."),

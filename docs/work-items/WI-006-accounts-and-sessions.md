@@ -14,7 +14,7 @@ After installation the operator creates the first administrator from the command
 
 - Tables `users` and `sessions` in the one migration (ADR-0004), with only the columns this item uses: case-insensitive unique username and email, role (`admin`, `user`) and status (`pending`, `active`, `rejected`, `suspended`) as checked text.
 - Argon2id hashes through pwdlib, with time, memory and parallelism as bounded settings.
-- `python -m n2watch.accounts.create_admin` (and `make create-admin ADMIN_USERNAME=… ADMIN_EMAIL=…`): creates an active administrator once, refuses when one exists, reads the password from a prompt or standard input, never from an argument.
+- `python -m nt2w.accounts.create_admin` (and `make create-admin ADMIN_USERNAME=… ADMIN_EMAIL=…`): creates an active administrator once, refuses when one exists, reads the password from a prompt or standard input, never from an argument.
 - `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me`.
 - Opaque sessions: a random token in an `HttpOnly`, `SameSite=Lax` cookie, `Secure` unless configured off; only its SHA-256 is stored; expiry is a setting; a new token at every login, the previous one revoked; revoked at logout.
 - The `current_user` dependency that every later route uses: a valid, unexpired, unrevoked session of an active account, or 401.
@@ -55,7 +55,7 @@ Failure cases: wrong user (C4, C5), duplicate (C1), bad or hostile input (C1, C9
 
 ## Approach
 
-`accounts` is a feature that sits below the others: later features import its `current_user` dependency, so it is its own layer between the features and `core` in the import contract. Service functions take an `AsyncSession` and plain arguments; routes are thin. The token is 32 random bytes; the database keeps its SHA-256, which is enough for a high-entropy token and lets the lookup use an index. Login verifies against a fixed dummy hash when the username is unknown, so that timing does not reveal it. The cross-site check uses Fetch Metadata, the approach Go's `CrossOriginProtection` takes: browsers send `Sec-Fetch-Site` to secure origins (HTTPS and localhost), so the frontend needs no token; over plain HTTP elsewhere, where they do not, the request's `Origin` must match the address the browser used, which Next.js's proxy passes on as `X-Forwarded-Host`. The attempt limiter is in memory, per process, keyed by the normalised username, and counts an attempt when it is admitted, before the password is checked, so that a burst cannot slip past it; the API runs one process, and a restart clearing it is acceptable. Hashing runs in a thread under a semaphore (`N2WATCH_PASSWORD_HASH_CONCURRENCY`), and settings refuse a memory cost × concurrency above 384 MiB, inside the container's 512 MiB. A hash made at an older cost is replaced at the next successful sign-in, so that every check takes as long as the stand-in check for an unknown name.
+`accounts` is a feature that sits below the others: later features import its `current_user` dependency, so it is its own layer between the features and `core` in the import contract. Service functions take an `AsyncSession` and plain arguments; routes are thin. The token is 32 random bytes; the database keeps its SHA-256, which is enough for a high-entropy token and lets the lookup use an index. Login verifies against a fixed dummy hash when the username is unknown, so that timing does not reveal it. The cross-site check uses Fetch Metadata, the approach Go's `CrossOriginProtection` takes: browsers send `Sec-Fetch-Site` to secure origins (HTTPS and localhost), so the frontend needs no token; over plain HTTP elsewhere, where they do not, the request's `Origin` must match the address the browser used, which Next.js's proxy passes on as `X-Forwarded-Host`. The attempt limiter is in memory, per process, keyed by the normalised username, and counts an attempt when it is admitted, before the password is checked, so that a burst cannot slip past it; the API runs one process, and a restart clearing it is acceptable. Hashing runs in a thread under a semaphore (`NT2W_PASSWORD_HASH_CONCURRENCY`), and settings refuse a memory cost × concurrency above 384 MiB, inside the container's 512 MiB. A hash made at an older cost is replaced at the next successful sign-in, so that every check takes as long as the stand-in check for an unknown name.
 
 Risky work item: these tests were written before the code they test.
 
@@ -105,7 +105,7 @@ Risky work item: these tests were written before the code they test.
 - C11: `tests/unit/test_settings.py::test_out_of_bounds_account_setting_names_the_variable`, `test_hashing_that_could_exceed_its_memory_budget_names_both_variables`.
 - Schema: `tests/integration/test_migrations.py::test_the_migrated_schema_matches_the_declared_tables` (Alembic's comparison: not check constraints or server defaults, as its docstring says).
 - Tests able to fail, checked by breaking the code: without the active-status filter in the session query, C6's suspended case fails; with the cross-site check disabled, the three C9 refusal cases fail.
-- By hand in the stack (`make db-reset` with `N2WATCH_SESSION_COOKIE_SECURE=false`): `create_admin` created `owner`, a second run answered "Not created: an administrator already exists"; through `http://127.0.0.1:3000/api`, sign-in as `OWNER` answered 204 with `HttpOnly; Max-Age=1209600; Path=/; SameSite=lax`, `/api/me` returned the user, a cross-site sign-in got 403, a wrong password 401, and after logout `/api/me` got 401 `not_authenticated`.
+- By hand in the stack (`make db-reset` with `NT2W_SESSION_COOKIE_SECURE=false`): `create_admin` created `owner`, a second run answered "Not created: an administrator already exists"; through `http://127.0.0.1:3000/api`, sign-in as `OWNER` answered 204 with `HttpOnly; Max-Age=1209600; Path=/; SameSite=lax`, `/api/me` returned the user, a cross-site sign-in got 403, a wrong password 401, and after logout `/api/me` got 401 `not_authenticated`.
 
 ### Independent reviews
 
@@ -118,7 +118,7 @@ Risky work item: these tests were written before the code they test.
 - **Case variants of a username were untested against the limit** (real gap): new test.
 - **C6's expired and inactive cases did not assert the code** (fair): they do now.
 - **The drift test's docstring claimed more than Alembic compares** (real): it now says check constraints and server defaults are not compared.
-- **`n2watch/tables.py` declared no tables** (fair): renamed `all_tables.py`.
+- **`nt2w/tables.py` declared no tables** (fair): renamed `all_tables.py`.
 - **`_field_of` read the constraint name defensively** (fair): it now takes a `UniqueViolation`, and any other integrity error is re-raised.
 - **`make create-admin USERNAME=…` could pick up the shell's `USERNAME`** (real on Linux desktops): the variables are `ADMIN_USERNAME` and `ADMIN_EMAIL`.
 - **Anyone can keep a known username refused** (accepted, low): a per-username limit lets a stranger delay the real owner for one window at a time. The alternative, a softer limit for a browser that held a session, adds state for a case the deployment (10 to 100 known people) makes unlikely. Recorded against OD-24, which sets per-client limits.
@@ -154,4 +154,4 @@ Reviews of step 6, 2026-12-08: `change-reviewer`, `ux-reviewer`, `security-revie
 - Security hardening with the public-address setting (M5 or M6): refuse requests whose `Host` is not the configured one (DNS rebinding), and add `frame-ancestors 'none'`. The back-forward cache can show a signed-in page after sign-out until it is reloaded.
 
 - OD-24 (M6): per-client and global sign-in limits; the per-username limit lets a stranger delay a known user's sign-in for a window at a time.
-- `make install` writes `N2WATCH_SESSION_COOKIE_SECURE=false` for this machine; the deployment guide (M6 slice 7) must say to set it true behind HTTPS.
+- `make install` writes `NT2W_SESSION_COOKIE_SECURE=false` for this machine; the deployment guide (M6 slice 7) must say to set it true behind HTTPS.

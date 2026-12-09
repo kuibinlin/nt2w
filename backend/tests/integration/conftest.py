@@ -36,17 +36,17 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
 
-from n2watch.accounts import service as accounts
-from n2watch.accounts.passwords import PasswordHasher
-from n2watch.accounts.sessions import SESSION_COOKIE
-from n2watch.accounts.tables import User, UserRole, UserStatus
-from n2watch.channels.links import ChannelPage
-from n2watch.channels.tables import Channel
-from n2watch.channels.youtube import ChannelNotFound, FoundChannel
-from n2watch.core.database import create_database_engine
-from n2watch.core.settings import Settings
-from n2watch.main import create_app
-from n2watch.videos.tables import PublicationPrecision, TranscriptStatus, Video
+from nt2w.accounts import service as accounts
+from nt2w.accounts.passwords import PasswordHasher
+from nt2w.accounts.sessions import SESSION_COOKIE
+from nt2w.accounts.tables import User, UserRole, UserStatus
+from nt2w.channels.links import ChannelPage
+from nt2w.channels.tables import Channel
+from nt2w.channels.youtube import ChannelNotFound, FoundChannel
+from nt2w.core.database import create_database_engine
+from nt2w.core.settings import Settings
+from nt2w.main import create_app
+from nt2w.videos.tables import PublicationPrecision, TranscriptStatus, Video
 from tests.integration.library_support import TwoUserLibrary, build_two_user_library
 
 COMPOSE_FILE = Path(__file__).resolve().parents[3] / "compose.yaml"

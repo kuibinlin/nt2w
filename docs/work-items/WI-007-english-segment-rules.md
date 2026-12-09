@@ -12,7 +12,7 @@ The transcription worker of slice 4 can hand the pure pipeline what the models r
 
 ## In scope
 
-- In `backend/src/n2watch/transcription/`:
+- In `backend/src/nt2w/transcription/`:
   - **joining:** one rule for joining pieces of transcript text, for chunk texts now and for search (FR-12) and the readable transcript (FR-10) later: one space between two pieces unless both sides are Han characters or CJK punctuation, or a space is already there (§19.7);
   - **segments:** the ASCII full stop ends a segment only before whitespace, closing punctuation or the end of the text; a segment longer than the maximum (30 s by default) is cut at the comma nearest its middle, else at the largest gap between tokens, nearest the middle on a tie, using real token times (§19.7);
   - **chunk transcripts:** what the models return for each chunk (text, the recogniser's language name, tokens on the recording's timeline), joined into segments; the video's language as the one covering the most audio with speech, as a code (`en`, `zh`) (§19.7).

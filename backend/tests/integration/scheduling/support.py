@@ -9,14 +9,14 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from n2watch.accounts.tables import User, UserRole, UserStatus
-from n2watch.channels.sync_job import run_sync
-from n2watch.channels.tables import Channel, Subscription, SyncRequest, SyncRun
-from n2watch.core.settings import JobSettings
-from n2watch.discovery.sources import Upload, UploadList, UploadSource
-from n2watch.discovery.windows import Publication
-from n2watch.jobs.worker import run_job
-from n2watch.scheduling.tables import Schedule
+from nt2w.accounts.tables import User, UserRole, UserStatus
+from nt2w.channels.sync_job import run_sync
+from nt2w.channels.tables import Channel, Subscription, SyncRequest, SyncRun
+from nt2w.core.settings import JobSettings
+from nt2w.discovery.sources import Upload, UploadList, UploadSource
+from nt2w.discovery.windows import Publication
+from nt2w.jobs.worker import run_job
+from nt2w.scheduling.tables import Schedule
 
 Sessions = async_sessionmaker[AsyncSession]
 

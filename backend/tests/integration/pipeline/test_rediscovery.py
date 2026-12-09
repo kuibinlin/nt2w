@@ -11,10 +11,10 @@ import pytest
 from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from n2watch.jobs.tables import JobStage, JobStatus, ProcessingJob
-from n2watch.pipeline.rediscovery import MAX_FAILED_SUMMARY_JOBS, queue_what_is_missing
-from n2watch.pipeline.transcription_stage import queue_summary
-from n2watch.videos.transcripts import store_transcript
+from nt2w.jobs.tables import JobStage, JobStatus, ProcessingJob
+from nt2w.pipeline.rediscovery import MAX_FAILED_SUMMARY_JOBS, queue_what_is_missing
+from nt2w.pipeline.transcription_stage import queue_summary
+from nt2w.videos.transcripts import store_transcript
 from tests.integration.conftest import add_discovered_video
 from tests.integration.pipeline.test_summary_stage import RAIN
 

@@ -13,12 +13,12 @@ from tests.conftest import CapturedLogs
 def test_each_line_is_a_json_object_with_timestamp_level_logger_and_event(
     captured_logs: CapturedLogs,
 ) -> None:
-    structlog.stdlib.get_logger("n2watch.example").info("something happened", count=2)
+    structlog.stdlib.get_logger("nt2w.example").info("something happened", count=2)
 
     [line] = captured_logs.lines()
     assert line["event"] == "something happened"
     assert line["level"] == "info"
-    assert line["logger"] == "n2watch.example"
+    assert line["logger"] == "nt2w.example"
     assert line["count"] == 2
     assert datetime.fromisoformat(line["timestamp"]).utcoffset() == timedelta(0)
 
@@ -47,14 +47,14 @@ def test_standard_library_records_get_the_same_shape(captured_logs: CapturedLogs
     ],
 )
 def test_values_under_sensitive_keys_are_redacted(captured_logs: CapturedLogs, key: str) -> None:
-    structlog.stdlib.get_logger("n2watch.example").info("attempt", **{key: "sensitive-value"})
+    structlog.stdlib.get_logger("nt2w.example").info("attempt", **{key: "sensitive-value"})
 
     assert "sensitive-value" not in captured_logs.text()
     assert captured_logs.lines()[0][key] == "[redacted]"
 
 
 def test_redaction_reaches_nested_values_and_secret_strings(captured_logs: CapturedLogs) -> None:
-    structlog.stdlib.get_logger("n2watch.example").info(
+    structlog.stdlib.get_logger("nt2w.example").info(
         "attempt",
         destination={"webhook_url": "webhook-value", "platform": "slack"},
         recipients=[{"email": "email-value"}],

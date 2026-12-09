@@ -6,7 +6,7 @@
 #
 #   summary-model-native.sh start   in the background, when COMPOSE_FILE chooses
 #                                   it (make up): starts the server, pulls
-#                                   N2WATCH_SUMMARY_MODEL if this machine lacks
+#                                   NT2W_SUMMARY_MODEL if this machine lacks
 #                                   it, and loads it; the server's log is
 #                                   .local/summary-model.log
 #   summary-model-native.sh stop    the one running, and with it the model (make down)
@@ -25,8 +25,8 @@ PORT=51434
 START_WAIT_SECONDS=30
 STOP_WAIT_SECONDS=30
 # Another .env and another folder only for the tests of this script.
-env_file=${N2WATCH_ENV_FILE:-.env}
-state_dir=${N2WATCH_NATIVE_STATE_DIR:-.local}
+env_file=${NT2W_ENV_FILE:-.env}
+state_dir=${NT2W_NATIVE_STATE_DIR:-.local}
 pid_file=$state_dir/summary-model.pid
 log_file=$state_dir/summary-model.log
 
@@ -100,7 +100,7 @@ else
     fail "Something else already answers on $OLLAMA_HOST; stop it first."
   fi
   # Of .env, only the context length reaches the server.
-  context_tokens=${N2WATCH_SUMMARY_CONTEXT_TOKENS:-$(env_value N2WATCH_SUMMARY_CONTEXT_TOKENS)}
+  context_tokens=${NT2W_SUMMARY_CONTEXT_TOKENS:-$(env_value NT2W_SUMMARY_CONTEXT_TOKENS)}
   mkdir -p "$state_dir"
   # No prompt cache, as in compose.yaml: it would only hold memory.
   OLLAMA_CONTEXT_LENGTH=${context_tokens:-8192} OLLAMA_KEEP_ALIVE=-1 LLAMA_ARG_CACHE_RAM=0 \
@@ -127,11 +127,11 @@ warn() {
   echo "$1 Summaries wait until it is fixed and make up is run again." >&2
   exit 0
 }
-model=${N2WATCH_SUMMARY_MODEL:-$(env_value N2WATCH_SUMMARY_MODEL)}
-[ -n "$model" ] || warn "N2WATCH_SUMMARY_MODEL is not set in $env_file."
+model=${NT2W_SUMMARY_MODEL:-$(env_value NT2W_SUMMARY_MODEL)}
+[ -n "$model" ] || warn "NT2W_SUMMARY_MODEL is not set in $env_file."
 # The name goes into JSON below: an Ollama name never needs quoting.
 case "$model" in
-  *[!A-Za-z0-9._:/-]*) warn "N2WATCH_SUMMARY_MODEL in $env_file is not an Ollama model name." ;;
+  *[!A-Za-z0-9._:/-]*) warn "NT2W_SUMMARY_MODEL in $env_file is not an Ollama model name." ;;
 esac
 if ! ollama show "$model" >/dev/null 2>&1; then
   echo "Pulling $model, once"

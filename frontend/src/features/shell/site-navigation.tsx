@@ -83,7 +83,7 @@ export function SiteNavigation({ user }: { user: SignedInUser }) {
       className="fixed inset-x-0 bottom-0 z-40 bg-background pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:bottom-auto md:flex md:h-dvh md:w-56 md:shrink-0 md:flex-col md:border-r md:p-3"
     >
       <p className="hidden px-3 pt-3 pb-6 text-base font-semibold tracking-tight md:block">
-        N2Watch
+        NT2W
       </p>
       <ul className="grid h-(--navigation-bar-height) grid-cols-4 gap-1 border-t p-1 md:flex md:h-auto md:flex-1 md:flex-col md:border-t-0 md:p-0">
         {primaryDestinations.map(({ href, label, icon: Icon }) => {

@@ -8,10 +8,10 @@ from pydantic import SecretStr
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from n2watch.core.database import create_database_engine
-from n2watch.core.settings import JobSettings
-from n2watch.jobs.broker import job_stream
-from n2watch.jobs.tables import JobStage
+from nt2w.core.database import create_database_engine
+from nt2w.core.settings import JobSettings
+from nt2w.jobs.broker import job_stream
+from nt2w.jobs.tables import JobStage
 
 
 def job_settings_for(database_url: str, redis_url: str) -> JobSettings:

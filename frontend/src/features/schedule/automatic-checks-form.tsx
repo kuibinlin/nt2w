@@ -174,7 +174,7 @@ export function AutomaticChecksForm({ schedule }: { schedule: Schedule }) {
       {/* Outside the fieldset, so that it is not dimmed while checks are off. */}
       <p id="schedule-zone" className="text-sm text-muted-foreground">
         {schedule.timezone_is_default
-          ? `Times are in N2Watch's default time zone, ${zone}, until you choose yours.`
+          ? `Times are in NT2W's default time zone, ${zone}, until you choose yours.`
           : `Times are in your time zone, ${zone}.`}{" "}
         <Link
           href="/settings"

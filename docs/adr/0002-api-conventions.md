@@ -18,11 +18,11 @@ Two project rules bear on it: a user must learn nothing about other users' data,
 |---|---|---|
 | Pagination | **Cursor.** The response carries an opaque `next_cursor`, absent or null on the last page; order is deterministic with a tie-breaker | Page numbers and offsets: items shift between pages while new videos arrive, and deep offsets are slow on search |
 | Errors | **RFC 9457 problem details** (`application/problem+json`), with a stable machine-readable code and, for validation, the fields at fault | A format of our own: one more thing to document, and nothing gained |
-| IDs in URLs | **Random UUIDs** for N2Watch's own resources; **YouTube's own IDs** for videos and channels | Sequential integers: they reveal how many accounts, subscriptions and destinations exist, and invite guessing |
+| IDs in URLs | **Random UUIDs** for NT2W's own resources; **YouTube's own IDs** for videos and channels | Sequential integers: they reveal how many accounts, subscriptions and destinations exist, and invite guessing |
 
 ## Decision
 
-List endpoints paginate by cursor. Errors are RFC 9457 problem details. Resources N2Watch creates are identified in URLs by random UUIDs, and videos and channels by their validated YouTube IDs.
+List endpoints paginate by cursor. Errors are RFC 9457 problem details. Resources NT2W creates are identified in URLs by random UUIDs, and videos and channels by their validated YouTube IDs.
 
 ## Consequences
 

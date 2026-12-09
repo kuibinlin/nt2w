@@ -2,7 +2,7 @@
 
 import asyncio
 
-from n2watch.jobs.worker import WorkerJobs
+from nt2w.jobs.worker import WorkerJobs
 
 
 async def test_c4_a_job_waits_for_a_free_slot_whichever_receiver_started_the_others() -> None:

@@ -1,6 +1,6 @@
 ---
 name: work-item
-description: Draft, size and start an N2Watch work item from the roadmap, with its requirements, acceptance criteria, scope limits and test plan, and get the owner's go-ahead before code is written. Use this whenever the user wants to start, plan, pick up, continue or break down a piece of the project ("let's start accounts", "what's next?", "plan the discovery slice", "begin M2"), and before writing production code for a roadmap slice that has no work item in Ready state. Not needed for small fixes, bug fixes or UI polish.
+description: Draft, size and start an NT2W work item from the roadmap, with its requirements, acceptance criteria, scope limits and test plan, and get the owner's go-ahead before code is written. Use this whenever the user wants to start, plan, pick up, continue or break down a piece of the project ("let's start accounts", "what's next?", "plan the discovery slice", "begin M2"), and before writing production code for a roadmap slice that has no work item in Ready state. Not needed for small fixes, bug fixes or UI polish.
 argument-hint: "[slice name from docs/roadmap.md, or WI-NNN]"
 ---
 

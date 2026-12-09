@@ -9,11 +9,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from n2watch.core.settings import JobSettings
-from n2watch.jobs.broker import RUN_JOB_TASK, create_broker
-from n2watch.jobs.service import JobPostponed, Lease, claim_job, reclaim_expired_leases
-from n2watch.jobs.tables import JobStage, JobStatus, ProcessingJob
-from n2watch.jobs.worker import SaveResult, StageWorker, register_job_task, run_job
+from nt2w.core.settings import JobSettings
+from nt2w.jobs.broker import RUN_JOB_TASK, create_broker
+from nt2w.jobs.service import JobPostponed, Lease, claim_job, reclaim_expired_leases
+from nt2w.jobs.tables import JobStage, JobStatus, ProcessingJob
+from nt2w.jobs.worker import SaveResult, StageWorker, register_job_task, run_job
 from tests.integration.jobs.harness import (
     age_lease,
     age_publication,

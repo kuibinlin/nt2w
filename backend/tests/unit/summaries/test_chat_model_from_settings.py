@@ -3,15 +3,15 @@
 import pytest
 from pydantic import SecretStr
 
-from n2watch.core.settings import Settings
-from n2watch.summaries.service import SummaryModelNotConfigured, chat_model_from_settings
+from nt2w.core.settings import Settings
+from nt2w.summaries.service import SummaryModelNotConfigured, chat_model_from_settings
 from tests.conftest import UNREACHABLE_DATABASE_URL
 
 
 def test_c7_without_a_model_no_chat_model_is_built() -> None:
     settings = Settings(database_url=SecretStr(UNREACHABLE_DATABASE_URL))
 
-    with pytest.raises(SummaryModelNotConfigured, match="N2WATCH_SUMMARY_MODEL"):
+    with pytest.raises(SummaryModelNotConfigured, match="NT2W_SUMMARY_MODEL"):
         chat_model_from_settings(settings)
 
 

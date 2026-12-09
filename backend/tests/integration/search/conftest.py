@@ -19,16 +19,16 @@ from pydantic import SecretStr
 from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from n2watch.accounts.tables import User, UserRole, UserStatus
-from n2watch.channels.tables import Channel, Subscription
-from n2watch.core.database import create_database_engine
-from n2watch.core.pagination import ListPosition
-from n2watch.core.settings import Settings
-from n2watch.search.service import Search, VideoResult, find_videos, search_text
-from n2watch.summaries.tables import Summary
-from n2watch.transcription.segments import Segment
-from n2watch.videos.tables import PublicationPrecision, Video
-from n2watch.videos.transcripts import Transcript, store_transcript
+from nt2w.accounts.tables import User, UserRole, UserStatus
+from nt2w.channels.tables import Channel, Subscription
+from nt2w.core.database import create_database_engine
+from nt2w.core.pagination import ListPosition
+from nt2w.core.settings import Settings
+from nt2w.search.service import Search, VideoResult, find_videos, search_text
+from nt2w.summaries.tables import Summary
+from nt2w.transcription.segments import Segment
+from nt2w.videos.tables import PublicationPrecision, Video
+from nt2w.videos.transcripts import Transcript, store_transcript
 
 SEGMENT_MS = 10_000
 TIMEZONE = ZoneInfo("Asia/Singapore")

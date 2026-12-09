@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from n2watch.search.service import Search, find_videos
+from nt2w.search.service import Search, find_videos
 from tests.integration.search.conftest import TIMEZONE, Library, database
 
 

@@ -10,9 +10,9 @@ from typing import Any
 import pytest
 from yt_dlp.utils import DownloadError
 
-from n2watch.channels import youtube
-from n2watch.channels.links import ChannelPage
-from n2watch.channels.youtube import (
+from nt2w.channels import youtube
+from nt2w.channels.links import ChannelPage
+from nt2w.channels.youtube import (
     ChannelNotFound,
     FoundChannel,
     YouTubeUnavailable,

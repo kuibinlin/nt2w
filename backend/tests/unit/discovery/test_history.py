@@ -18,8 +18,8 @@ from typing import Any
 import pytest
 from yt_dlp.utils import DownloadError, ExtractorError
 
-from n2watch.discovery.history import YouTubeClient, YtDlpHistory
-from n2watch.discovery.sources import LiveStatus, SourceUnavailable, TooManyUploads
+from nt2w.discovery.history import YouTubeClient, YtDlpHistory
+from nt2w.discovery.sources import LiveStatus, SourceUnavailable, TooManyUploads
 
 CHANNEL_ID = "UCtestchannel0000000000a"
 TAB_URL = f"https://www.youtube.com/channel/{CHANNEL_ID}/"

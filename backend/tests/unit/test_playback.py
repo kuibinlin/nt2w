@@ -2,8 +2,8 @@
 
 import pytest
 
-from n2watch.accounts.tables import DEFAULT_LEAD_IN_SECONDS, MAX_LEAD_IN_SECONDS
-from n2watch.videos.playback import playback_url
+from nt2w.accounts.tables import DEFAULT_LEAD_IN_SECONDS, MAX_LEAD_IN_SECONDS
+from nt2w.videos.playback import playback_url
 
 WATCH_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 

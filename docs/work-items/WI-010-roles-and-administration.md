@@ -12,7 +12,7 @@ An administrator sees new accounts waiting for approval as soon as they open Adm
 
 ## In scope
 
-- Setting `N2WATCH_SELF_REGISTRATION` (default false), in `.env.example` and compose.
+- Setting `NT2W_SELF_REGISTRATION` (default false), in `.env.example` and compose.
 - `users.must_change_password`; table `audit_events` (actor, action, target, time, redacted details).
 - API, administrators only (`403 not_permitted` for anyone else):
   - `GET /admin/accounts`: the list, waiting accounts first.

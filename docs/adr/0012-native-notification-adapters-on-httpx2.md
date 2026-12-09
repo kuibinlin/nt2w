@@ -8,7 +8,7 @@
 
 ## Context
 
-N2Watch sends to exactly three platforms: the Telegram Bot API, Google Chat incoming webhooks and Slack incoming webhooks (FR-15). Each is one HTTPS POST of a small JSON body. The specification recommends Apprise 2.x but says it is "a proposed unified library, not a mandatory selection", with "direct native HTTP adapter fallback if needed" (§17.7). It also requires, against SSRF, that requests go only to the platforms' approved HTTPS hosts, that redirects are not followed, and that a token or webhook URL is never exposed (§17.7, §17.8). Those are the properties a choice of library must make easy to enforce and to test.
+NT2W sends to exactly three platforms: the Telegram Bot API, Google Chat incoming webhooks and Slack incoming webhooks (FR-15). Each is one HTTPS POST of a small JSON body. The specification recommends Apprise 2.x but says it is "a proposed unified library, not a mandatory selection", with "direct native HTTP adapter fallback if needed" (§17.7). It also requires, against SSRF, that requests go only to the platforms' approved HTTPS hosts, that redirects are not followed, and that a token or webhook URL is never exposed (§17.7, §17.8). Those are the properties a choice of library must make easy to enforce and to test.
 
 Checked on 2026-12-08: resolving `apprise==2.0.1` for Python 3.15 adds ten packages (apprise, requests, requests-oauthlib, oauthlib, urllib3, idna, charset-normalizer, certifi, markdown, pyyaml, click) of which the backend has none. httpx2 2.18.0 is already a runtime dependency (the summary adapter, WI-012). Apprise's own handling of redirects and proxies was not read in this session.
 
@@ -21,7 +21,7 @@ Checked on 2026-12-08: resolving `apprise==2.0.1` for Python 3.15 adds ten packa
 
 ## Decision
 
-The notification adapters are native: one file per platform in `backend/src/n2watch/notifications/`, registered in one mapping (`platforms.py`), all sending through one function (`sending.py`) that allows HTTPS to the platform's own host only, never follows a redirect, ignores proxy settings from the environment, and returns our own result type. Apprise is not added.
+The notification adapters are native: one file per platform in `backend/src/nt2w/notifications/`, registered in one mapping (`platforms.py`), all sending through one function (`sending.py`) that allows HTTPS to the platform's own host only, never follows a redirect, ignores proxy settings from the environment, and returns our own result type. Apprise is not added.
 
 ## Consequences
 

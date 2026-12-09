@@ -7,7 +7,7 @@ digits: "COVID-19" comes back as one token "COVID19", "35℃" as "35".
 
 import pytest
 
-from n2watch.transcription.reconciliation import AlignmentError, TimedToken, reconcile
+from nt2w.transcription.reconciliation import AlignmentError, TimedToken, reconcile
 
 
 def test_punctuation_is_kept_in_place_between_tokens() -> None:

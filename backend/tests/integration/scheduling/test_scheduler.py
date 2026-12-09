@@ -12,17 +12,17 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, update
 
-from n2watch.accounts.tables import User, UserStatus
-from n2watch.channels.tables import Subscription, SyncRun, SyncStatus, SyncTrigger
-from n2watch.core.settings import JobSettings
-from n2watch.discovery.sources import SourceUnavailable, TooManyUploads, UploadList
-from n2watch.discovery.windows import initial_sync_window, scheduled_window
-from n2watch.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
-from n2watch.scheduling.check_times import next_check
-from n2watch.scheduling.schedules import get_schedule, save_schedule
-from n2watch.scheduling.tables import Schedule
-from n2watch.scheduling.tick import run_tick
-from n2watch.videos.tables import PublicationPrecision, TranscriptStatus, Video
+from nt2w.accounts.tables import User, UserStatus
+from nt2w.channels.tables import Subscription, SyncRun, SyncStatus, SyncTrigger
+from nt2w.core.settings import JobSettings
+from nt2w.discovery.sources import SourceUnavailable, TooManyUploads, UploadList
+from nt2w.discovery.windows import initial_sync_window, scheduled_window
+from nt2w.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
+from nt2w.scheduling.check_times import next_check
+from nt2w.scheduling.schedules import get_schedule, save_schedule
+from nt2w.scheduling.tables import Schedule
+from nt2w.scheduling.tick import run_tick
+from nt2w.videos.tables import PublicationPrecision, TranscriptStatus, Video
 from tests.integration.scheduling.support import (
     FakeSource,
     Sessions,

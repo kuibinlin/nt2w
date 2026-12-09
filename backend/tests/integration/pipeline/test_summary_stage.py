@@ -12,16 +12,16 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from structlog.testing import capture_logs
 
-from n2watch.core.settings import JobSettings
-from n2watch.jobs.service import claim_job, enqueue_job, reclaim_expired_leases
-from n2watch.jobs.tables import JobStage, JobStatus
-from n2watch.jobs.worker import run_job
-from n2watch.pipeline.summary_stage import summary_work
-from n2watch.summaries.chat_model import ChatModelFailed, ChatModelNotReady, ChatModelUnavailable
-from n2watch.summaries.tables import Summary
-from n2watch.transcription.reconciliation import TimedToken
-from n2watch.transcription.segments import Segment
-from n2watch.videos.transcripts import Transcript, read_transcript, store_transcript
+from nt2w.core.settings import JobSettings
+from nt2w.jobs.service import claim_job, enqueue_job, reclaim_expired_leases
+from nt2w.jobs.tables import JobStage, JobStatus
+from nt2w.jobs.worker import run_job
+from nt2w.pipeline.summary_stage import summary_work
+from nt2w.summaries.chat_model import ChatModelFailed, ChatModelNotReady, ChatModelUnavailable
+from nt2w.summaries.tables import Summary
+from nt2w.transcription.reconciliation import TimedToken
+from nt2w.transcription.segments import Segment
+from nt2w.videos.transcripts import Transcript, read_transcript, store_transcript
 from tests.integration.conftest import add_discovered_video
 from tests.integration.jobs.harness import age_lease, load_job, make_due, wait_until
 from tests.integration.pipeline.fakes import ScriptedChatModel

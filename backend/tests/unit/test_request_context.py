@@ -4,9 +4,9 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from n2watch.core.request_context import REQUEST_ID_HEADER, request_id_from
-from n2watch.core.settings import Settings
-from n2watch.main import create_app
+from nt2w.core.request_context import REQUEST_ID_HEADER, request_id_from
+from nt2w.core.settings import Settings
+from nt2w.main import create_app
 from tests.conftest import UNREACHABLE_DATABASE_URL, CapturedLogs
 
 

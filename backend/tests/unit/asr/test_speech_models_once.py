@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from n2watch.asr.speech_models import SpeechModelsOnce, TranscriptionStopped
+from nt2w.asr.speech_models import SpeechModelsOnce, TranscriptionStopped
 from tests.unit.asr.fakes import ALIGNER_MODEL, ASR_MODEL, FakeSpeechModels
 
 

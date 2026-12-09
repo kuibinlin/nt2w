@@ -7,8 +7,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from n2watch.core.settings import Settings
-from n2watch.main import create_app
+from nt2w.core.settings import Settings
+from nt2w.main import create_app
 from tests.conftest import UNREACHABLE_DATABASE_URL
 
 
@@ -32,10 +32,10 @@ def client() -> Iterator[TestClient]:
     "headers",
     [
         {"sec-fetch-site": "cross-site", "origin": "https://evil.example"},
-        {"sec-fetch-site": "same-site", "origin": "https://other.n2watch.example"},
+        {"sec-fetch-site": "same-site", "origin": "https://other.nt2w.example"},
         # Plain HTTP: no Sec-Fetch-Site, and an Origin that is not this site.
-        {"origin": "http://evil.example", "x-forwarded-host": "n2watch.lan:3000"},
-        {"origin": "null", "x-forwarded-host": "n2watch.lan:3000"},
+        {"origin": "http://evil.example", "x-forwarded-host": "nt2w.lan:3000"},
+        {"origin": "null", "x-forwarded-host": "nt2w.lan:3000"},
         {"origin": "http://evil.example"},
     ],
 )
@@ -52,7 +52,7 @@ def test_a_change_from_another_site_is_refused(client: TestClient, headers: dict
         {"sec-fetch-site": "same-origin", "origin": "http://127.0.0.1:3000"},
         {"sec-fetch-site": "none"},
         # Plain HTTP: no Sec-Fetch-Site, and an Origin that is this site.
-        {"origin": "http://n2watch.lan:3000", "x-forwarded-host": "n2watch.lan:3000"},
+        {"origin": "http://nt2w.lan:3000", "x-forwarded-host": "nt2w.lan:3000"},
         {"origin": "http://testserver"},
         {},
     ],

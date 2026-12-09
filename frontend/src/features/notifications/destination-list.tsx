@@ -41,7 +41,7 @@ export function DestinationList({
     return (
       <ErrorState
         title="Your destinations could not be loaded"
-        description="Nothing has changed. Try again; if it keeps failing, N2Watch may be restarting."
+        description="Nothing has changed. Try again; if it keeps failing, NT2W may be restarting."
         action={
           <Button variant="outline" onClick={() => void destinations.refetch()}>
             Try again

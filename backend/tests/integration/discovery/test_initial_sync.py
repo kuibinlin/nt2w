@@ -15,25 +15,25 @@ import pytest
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from n2watch.accounts.tables import User, UserRole, UserStatus
-from n2watch.channels import service
-from n2watch.channels.links import ChannelPage
-from n2watch.channels.sync_job import run_sync
-from n2watch.channels.tables import (
+from nt2w.accounts.tables import User, UserRole, UserStatus
+from nt2w.channels import service
+from nt2w.channels.links import ChannelPage
+from nt2w.channels.sync_job import run_sync
+from nt2w.channels.tables import (
     Subscription,
     SyncRequest,
     SyncRun,
     SyncStatus,
     SyncTrigger,
 )
-from n2watch.channels.youtube import FoundChannel
-from n2watch.core.settings import JobSettings
-from n2watch.discovery.sources import SourceUnavailable, TooManyUploads, Upload, UploadList
-from n2watch.discovery.windows import Publication, initial_sync_window
-from n2watch.jobs.service import Lease, claim_job, complete_job, reclaim_expired_leases
-from n2watch.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
-from n2watch.jobs.worker import SaveResult, run_job
-from n2watch.videos.tables import Video
+from nt2w.channels.youtube import FoundChannel
+from nt2w.core.settings import JobSettings
+from nt2w.discovery.sources import SourceUnavailable, TooManyUploads, Upload, UploadList
+from nt2w.discovery.windows import Publication, initial_sync_window
+from nt2w.jobs.service import Lease, claim_job, complete_job, reclaim_expired_leases
+from nt2w.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
+from nt2w.jobs.worker import SaveResult, run_job
+from nt2w.videos.tables import Video
 
 Sessions = async_sessionmaker[AsyncSession]
 

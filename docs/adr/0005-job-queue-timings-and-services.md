@@ -25,16 +25,16 @@ Spec §17.3 and FR-08 ask for leases, heartbeats, fencing, bounded retries with 
 
 ## Decision
 
-- **Settings** (`JobSettings` in `backend/src/n2watch/core/settings.py`, listed in `.env.example`), with these defaults and bounds:
+- **Settings** (`JobSettings` in `backend/src/nt2w/core/settings.py`, listed in `.env.example`), with these defaults and bounds:
 
   | Setting | Default | Bounds |
   |---|---|---|
-  | `N2WATCH_JOB_LEASE_SECONDS` | 120 | 30 to 3600 |
-  | `N2WATCH_JOB_HEARTBEAT_SECONDS` | 10 | 1 to 600, and at most a third of the lease |
-  | `N2WATCH_JOB_MAX_ATTEMPTS` | 5 | 1 to 20; an expired lease counts as an attempt |
-  | `N2WATCH_JOB_RETRY_BASE_SECONDS` | 60 | 1 to 3600 |
-  | `N2WATCH_JOB_RETRY_MAX_SECONDS` | 3600 | 1 to 86400, and at least the base |
-  | `N2WATCH_JOB_REDELIVERY_SECONDS` | 900 | 60 to 86400 |
+  | `NT2W_JOB_LEASE_SECONDS` | 120 | 30 to 3600 |
+  | `NT2W_JOB_HEARTBEAT_SECONDS` | 10 | 1 to 600, and at most a third of the lease |
+  | `NT2W_JOB_MAX_ATTEMPTS` | 5 | 1 to 20; an expired lease counts as an attempt |
+  | `NT2W_JOB_RETRY_BASE_SECONDS` | 60 | 1 to 3600 |
+  | `NT2W_JOB_RETRY_MAX_SECONDS` | 3600 | 1 to 86400, and at least the base |
+  | `NT2W_JOB_REDELIVERY_SECONDS` | 900 | 60 to 86400 |
 
   The same numbers apply to every stage until a stage shows it needs its own.
 - **Design.** PostgreSQL decides; Redis only wakes a worker, and a message carries the job ID alone. `processing_jobs` holds the job, its status, attempts, fencing token, and the times it may run, was claimed, last beat, loses its lease and finished; one active job per key is a partial unique index. `outbox_events` holds one row per job: when it may be published and when Redis took it. A claim is one conditional update that increments the fencing token and the attempt; completion and failure lock the row and check the token. Lease times use PostgreSQL's clock.
@@ -69,7 +69,7 @@ On 2026-12-09 the kernel killed the worker for memory at each discovery job that
 Each lookup had run YouTube's player code in Deno, which a download needs and a listing does not. Four changes followed (`discovery/history.py`, `discovery/feed.py`):
 
 - A lookup skips the player code. The 16 uploads found, their exact times, lengths and stream statuses were the same with and without it.
-- A worker runs at most `N2WATCH_DISCOVERY_HISTORY_CONCURRENT_WALKS` walks at once (default 2, 1 to 10); the others wait their turn, holding their leases by heartbeat. Checks the feed answers are not limited.
+- A worker runs at most `NT2W_DISCOVERY_HISTORY_CONCURRENT_WALKS` walks at once (default 2, 1 to 10); the others wait their turn, holding their leases by heartbeat. Checks the feed answers are not limited.
 - The feed is asked up to three times, a second apart, when YouTube answers with a server error: 10 of 28 requests got HTTP 503 that day, and the same request a second later usually got the feed.
 - A video YouTube shows without a publication date fails the walk, where it used to be left out with a warning. Without the player code yt-dlp may one day return less, and a walk that leaves undated videos out would report a complete list with nothing in it. `backend/tests/live/youtube_history_walk.py`, run by hand after a yt-dlp upgrade, checks the date, the length and that the player code is not run. The cost: if YouTube ever showed one video without a date for good, every check that walks past it would fail until the code changed; no such video is known.
 

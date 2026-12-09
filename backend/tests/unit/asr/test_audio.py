@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from n2watch.asr.audio import decode_audio
-from n2watch.asr.speech_models import TranscriptionError
+from nt2w.asr.audio import decode_audio
+from nt2w.asr.speech_models import TranscriptionError
 
 needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="FFmpeg is not installed")
 

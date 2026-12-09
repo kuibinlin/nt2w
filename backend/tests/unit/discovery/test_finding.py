@@ -5,9 +5,9 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from n2watch.discovery.finding import find_uploads, is_eligible
-from n2watch.discovery.sources import LiveStatus, SourceUnavailable, Upload, UploadList
-from n2watch.discovery.windows import Publication, SyncWindow
+from nt2w.discovery.finding import find_uploads, is_eligible
+from nt2w.discovery.sources import LiveStatus, SourceUnavailable, Upload, UploadList
+from nt2w.discovery.windows import Publication, SyncWindow
 
 CHANNEL_ID = "UCtestchannel0000000000a"
 WINDOW = SyncWindow(

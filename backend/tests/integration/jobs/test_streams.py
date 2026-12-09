@@ -6,12 +6,12 @@ import uuid
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from n2watch.core.settings import JobSettings
-from n2watch.jobs.broker import create_publisher, job_stream, publish_job
-from n2watch.jobs.dispatcher import publish_due_events
-from n2watch.jobs.service import Lease, enqueue_job
-from n2watch.jobs.tables import JobStage, JobStatus
-from n2watch.jobs.worker import SaveResult, StageWorker, do_nothing, serve_stages
+from nt2w.core.settings import JobSettings
+from nt2w.jobs.broker import create_publisher, job_stream, publish_job
+from nt2w.jobs.dispatcher import publish_due_events
+from nt2w.jobs.service import Lease, enqueue_job
+from nt2w.jobs.tables import JobStage, JobStatus
+from nt2w.jobs.worker import SaveResult, StageWorker, do_nothing, serve_stages
 from tests.integration.jobs.harness import (
     enqueue_noop_job,
     load_job,

@@ -7,8 +7,8 @@ never repeats what was typed.
 
 import pytest
 
-from n2watch.notifications.notifier import InvalidDestination
-from n2watch.notifications.platforms import Platform, notifier_for
+from nt2w.notifications.notifier import InvalidDestination
+from nt2w.notifications.platforms import Platform, notifier_for
 
 # Made-up credentials in each platform's format.
 BOT_TOKEN = "123456789:AAExampleExampleExampleExample_-123"

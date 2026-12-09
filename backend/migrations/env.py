@@ -10,8 +10,8 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine
 
-from n2watch.all_tables import metadata
-from n2watch.core.settings import Settings, load_settings
+from nt2w.all_tables import metadata
+from nt2w.core.settings import Settings, load_settings
 
 # Tests set configure_logger to False: fileConfig would replace the logging
 # handlers that pytest uses to capture output.

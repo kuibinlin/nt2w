@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from n2watch.core.sliding_window import SlidingWindowLimit
+from nt2w.core.sliding_window import SlidingWindowLimit
 
 
 class FakeClock:

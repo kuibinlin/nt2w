@@ -40,7 +40,7 @@ export default function ErrorPage({
       </h1>
       <div className="mt-6">
         <ErrorState
-          title="N2Watch could not show this page"
+          title="NT2W could not show this page"
           description={`It may work if you try again. If it keeps happening, tell an administrator and ${whatToTell}.`}
           action={
             <Button size="lg" onClick={retry}>

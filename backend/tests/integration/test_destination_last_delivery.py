@@ -10,15 +10,15 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from n2watch.core.database import create_database_engine
-from n2watch.core.settings import Settings
-from n2watch.jobs.service import enqueue_job
-from n2watch.jobs.tables import JobStage, JobStatus, ProcessingJob
-from n2watch.notifications.history import DeliveryKind
-from n2watch.notifications.service import STOPPED_UNSURE
-from n2watch.notifications.tables import DeliveryStatus, NotificationDelivery
-from n2watch.summaries.tables import Summary
-from n2watch.videos.tables import Video
+from nt2w.core.database import create_database_engine
+from nt2w.core.settings import Settings
+from nt2w.jobs.service import enqueue_job
+from nt2w.jobs.tables import JobStage, JobStatus, ProcessingJob
+from nt2w.notifications.history import DeliveryKind
+from nt2w.notifications.service import STOPPED_UNSURE
+from nt2w.notifications.tables import DeliveryStatus, NotificationDelivery
+from nt2w.summaries.tables import Summary
+from nt2w.videos.tables import Video
 from tests.integration.conftest import SignedInUser
 from tests.integration.library_support import FIRSTS, SHARED, TwoUserLibrary
 

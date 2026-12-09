@@ -1,4 +1,4 @@
-# Developer commands for N2Watch. `make help` lists them.
+# Developer commands for NT2W. `make help` lists them.
 #
 # The backend runs through uv, the frontend through pnpm on the Node version in
 # frontend/.node-version (through fnm when it is installed, as on a developer
@@ -27,19 +27,19 @@ install: ## Install locked dependencies, the git hooks and a local .env
 	cd backend && uv sync --locked
 	cd frontend && $(FNM) pnpm install --frozen-lockfile
 	@if [ ! -f .env ]; then \
-		sed -e "s/^N2WATCH_POSTGRES_PASSWORD=.*/N2WATCH_POSTGRES_PASSWORD=$$(openssl rand -hex 24)/" \
-			-e "s/^N2WATCH_REDIS_PASSWORD=.*/N2WATCH_REDIS_PASSWORD=$$(openssl rand -hex 24)/" \
-			-e "s/^N2WATCH_SESSION_COOKIE_SECURE=.*/N2WATCH_SESSION_COOKIE_SECURE=false/" \
-			-e "s/^N2WATCH_NOTIFICATION_KEY=.*/N2WATCH_NOTIFICATION_KEY=$$(openssl rand -base64 32 | tr '+/' '-_')/" \
+		sed -e "s/^NT2W_POSTGRES_PASSWORD=.*/NT2W_POSTGRES_PASSWORD=$$(openssl rand -hex 24)/" \
+			-e "s/^NT2W_REDIS_PASSWORD=.*/NT2W_REDIS_PASSWORD=$$(openssl rand -hex 24)/" \
+			-e "s/^NT2W_SESSION_COOKIE_SECURE=.*/NT2W_SESSION_COOKIE_SECURE=false/" \
+			-e "s/^NT2W_NOTIFICATION_KEY=.*/NT2W_NOTIFICATION_KEY=$$(openssl rand -base64 32 | tr '+/' '-_')/" \
 			.env.example > .env; \
 		echo "Created .env with random database and Redis passwords and a notification key, for plain HTTP on this machine."; \
 	fi
-	@if ! grep -q '^N2WATCH_REDIS_PASSWORD=' .env; then \
-		echo "N2WATCH_REDIS_PASSWORD=$$(openssl rand -hex 24)" >> .env; \
+	@if ! grep -q '^NT2W_REDIS_PASSWORD=' .env; then \
+		echo "NT2W_REDIS_PASSWORD=$$(openssl rand -hex 24)" >> .env; \
 		echo "Added a random Redis password to .env."; \
 	fi
-	@if ! grep -q '^N2WATCH_NOTIFICATION_KEY=' .env; then \
-		echo "N2WATCH_NOTIFICATION_KEY=$$(openssl rand -base64 32 | tr '+/' '-_')" >> .env; \
+	@if ! grep -q '^NT2W_NOTIFICATION_KEY=' .env; then \
+		echo "NT2W_NOTIFICATION_KEY=$$(openssl rand -base64 32 | tr '+/' '-_')" >> .env; \
 		echo "Added a random notification key to .env."; \
 	fi
 	@chmod 600 .env  # it holds passwords: readable by its owner only
@@ -94,7 +94,7 @@ summary-model-log: ## Follow the log of the summary model's server make up start
 
 create-admin: ## Create the first administrator: make create-admin ADMIN_USERNAME=name ADMIN_EMAIL=address
 	@test -n "$(ADMIN_USERNAME)" -a -n "$(ADMIN_EMAIL)" || { echo "Usage: make create-admin ADMIN_USERNAME=name ADMIN_EMAIL=address"; exit 1; }
-	docker compose exec api python -m n2watch.accounts.create_admin --username "$(ADMIN_USERNAME)" --email "$(ADMIN_EMAIL)"
+	docker compose exec api python -m nt2w.accounts.create_admin --username "$(ADMIN_USERNAME)" --email "$(ADMIN_EMAIL)"
 
 # The two volumes by name: `down --volumes` would also delete the models of
 # the profiles .env chooses.

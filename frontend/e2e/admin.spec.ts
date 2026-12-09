@@ -166,7 +166,7 @@ test("an action the API refuses says why, after asking once (C9)", async ({
       }),
     }),
   );
-  const username = process.env.N2WATCH_BROWSER_TEST_USERNAME ?? "";
+  const username = process.env.NT2W_BROWSER_TEST_USERNAME ?? "";
   await page.goto("/admin");
 
   await page.getByRole("button", { name: `Actions for ${username}` }).click();

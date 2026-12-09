@@ -1,4 +1,4 @@
-# N2Watch
+# NT2W
 
 Self-hosted, multi-user YouTube monitoring: users follow channels, get automatic summaries, search transcripts by literal text and jump to the matching moment in the video.
 
@@ -8,7 +8,7 @@ Self-hosted, multi-user YouTube monitoring: users follow channels, get automatic
 
 | Question | Document |
 |---|---|
-| What must the product do? | `N2Watch_Production_Spec_v0.5.md` (the specification) |
+| What must the product do? | `NT2W_Production_Spec_v0.5.md` (the specification) |
 | What should the interface feel like, on a phone and a desktop? | `docs/ux/design-brief.md`; known problems in `docs/ux/findings.md` |
 | What is decided, and what is not? | `docs/adr/`, `docs/open-decisions.md` |
 | What is built in which order? | `docs/roadmap.md` |
@@ -111,7 +111,7 @@ Prerequisites: uv, fnm (with `fnm env --use-on-cd`), pnpm, Docker with `docker c
 - **Migrations:** one revision until a deployment's data must be kept (ADR-0004): edit `backend/migrations/versions/0001_initial.py`, then `make db-reset` (deletes the local database).
 - **API types:** after changing a route or schema, `make api-types` regenerates `frontend/src/shared/api/schema.ts` from the OpenAPI schema; `make check` fails while it is out of date.
 - **Reports:** `make criteria` lists acceptance criteria that no test names.
-- **Browser tests and screenshots** (Docker; Playwright runs in its pinned image, nothing is installed on the host): `make browser-test` starts a throwaway stack of its own (compose project `n2watch-browser-test`, port 3902) with a made-up administrator, signs in, and checks the pages at 375 px and 1440 px, including axe at WCAG 2.2 AA; `make screenshots` writes both widths, light and dark, to `frontend/screenshots/` (not committed). New UI pieces: `cd frontend && pnpm exec shadcn add <component>` (writes to `src/shared/ui`).
+- **Browser tests and screenshots** (Docker; Playwright runs in its pinned image, nothing is installed on the host): `make browser-test` starts a throwaway stack of its own (compose project `nt2w-browser-test`, port 3902) with a made-up administrator, signs in, and checks the pages at 375 px and 1440 px, including axe at WCAG 2.2 AA; `make screenshots` writes both widths, light and dark, to `frontend/screenshots/` (not committed). New UI pieces: `cd frontend && pnpm exec shadcn add <component>` (writes to `src/shared/ui`).
 
 ## Skills and agents
 
@@ -129,7 +129,7 @@ Prerequisites: uv, fnm (with `fnm env --use-on-cd`), pnpm, Docker with `docker c
 
 ## Dongle
 
-The owner's earlier project, normally at `../dongle`: YouTube audio → Qwen3-ASR → forced alignment → timed sentences, for Mandarin only. Spec section 19 records what to reuse and what must be adapted. Its stack choices are not N2Watch's.
+The owner's earlier project, normally at `../dongle`: YouTube audio → Qwen3-ASR → forced alignment → timed sentences, for Mandarin only. Spec section 19 records what to reuse and what must be adapted. Its stack choices are not NT2W's.
 
 ## Writing in this repository
 

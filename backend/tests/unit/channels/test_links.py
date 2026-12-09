@@ -2,7 +2,7 @@
 
 import pytest
 
-from n2watch.channels.links import (
+from nt2w.channels.links import (
     MAX_LINK_LENGTH,
     ChannelPage,
     InvalidChannelLink,

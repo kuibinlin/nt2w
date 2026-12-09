@@ -63,7 +63,7 @@ type Answer = (url: URL) => Response;
 /** Answer each request from `answer`, given its address. */
 function serve(answer: Answer) {
   fetchMock.mockImplementation((input) =>
-    Promise.resolve(answer(new URL(input as string, "http://n2watch.test"))),
+    Promise.resolve(answer(new URL(input as string, "http://nt2w.test"))),
   );
 }
 

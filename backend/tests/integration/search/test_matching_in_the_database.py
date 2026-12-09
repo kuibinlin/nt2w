@@ -10,9 +10,9 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from sqlalchemy import text
 
-from n2watch.core.pagination import ListPosition
-from n2watch.search.matching import TextRun
-from n2watch.search.service import SearchTimedOut, VideoResult
+from nt2w.core.pagination import ListPosition
+from nt2w.search.matching import TextRun
+from nt2w.search.service import SearchTimedOut, VideoResult
 from tests.integration.search.conftest import Library, database
 
 

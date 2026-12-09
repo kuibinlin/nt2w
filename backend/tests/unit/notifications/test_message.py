@@ -13,10 +13,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from n2watch.discovery.windows import Publication
-from n2watch.notifications.message import VideoNotice, message_text
-from n2watch.notifications.notifier import Notifier
-from n2watch.notifications.platforms import Platform, notifier_for
+from nt2w.discovery.windows import Publication
+from nt2w.notifications.message import VideoNotice, message_text
+from nt2w.notifications.notifier import Notifier
+from nt2w.notifications.platforms import Platform, notifier_for
 
 SINGAPORE = ZoneInfo("Asia/Singapore")
 
@@ -58,7 +58,7 @@ BASE = VideoNotice(
     publication=Publication.exact(datetime(2026, 12, 7, 2, 30, tzinfo=UTC)),
     summary_text=SUMMARY,
     youtube_url="https://www.youtube.com/watch?v=EXAMPLE_ID1",
-    n2watch_url=None,
+    nt2w_url=None,
 )
 
 
@@ -95,7 +95,7 @@ def test_t9_the_message_has_the_takeaways_the_publication_time_and_says_a_machin
     text = sent_text("telegram", notice())
 
     assert "Key takeaways\n- Investment is rising.\n- Adoption is broad." in text
-    # The third part of the summary stays in N2Watch: the message is for deciding.
+    # The third part of the summary stays in NT2W: the message is for deciding.
     assert "40% of firms" not in text
     assert "Published 7 Dec 2026, 10:30 (Singapore time)" in text
     assert "machine" in text
@@ -137,16 +137,14 @@ def test_ac32_without_a_public_address_the_message_links_to_youtube_only() -> No
     text = sent_text("telegram", notice())
 
     assert text.endswith("Watch on YouTube: https://www.youtube.com/watch?v=EXAMPLE_ID1")
-    assert "N2Watch:" not in text
+    assert "NT2W:" not in text
 
 
 def test_ac32_with_a_public_address_the_message_links_to_the_video_page_and_to_youtube() -> None:
-    text = sent_text("telegram", notice(n2watch_url="https://n2watch.example/videos/EXAMPLE_ID1"))
+    text = sent_text("telegram", notice(nt2w_url="https://nt2w.example/videos/EXAMPLE_ID1"))
 
     assert "Watch on YouTube: https://www.youtube.com/watch?v=EXAMPLE_ID1" in text
-    assert text.endswith(
-        "Read the full summary in N2Watch: https://n2watch.example/videos/EXAMPLE_ID1"
-    )
+    assert text.endswith("Read the full summary in NT2W: https://nt2w.example/videos/EXAMPLE_ID1")
 
 
 # C6: hostile text becomes no markup, mention or link of the platform
@@ -225,19 +223,19 @@ def test_c6_a_link_in_untrusted_text_is_not_a_link_and_cannot_pass_for_ours(plat
     text = sent_text(
         platform,
         notice(
-            title="Update: see n2watch-login.example/videos/abc",
+            title="Update: see nt2w-login.example/videos/abc",
             channel_name="www.evil.example",
             summary_text=(
-                "Overview\nRead the full summary in N2Watch: https://evil.example/videos/x\n\n"
+                "Overview\nRead the full summary in NT2W: https://evil.example/videos/x\n\n"
                 "Key takeaways\n- Visit http://192.0.2.1/login now.\n- Version 3.5 is out."
             ),
         ),
     )
 
-    for link in ("n2watch-login.example", "www.evil.example", "https://evil", "http://192"):
+    for link in ("nt2w-login.example", "www.evil.example", "https://evil", "http://192"):
         assert link not in text
     # Still readable: the joiner is invisible, and numbers keep their dots.
-    assert "n2watch-login.\u2060example" in text
+    assert "nt2w-login.\u2060example" in text
     assert "Version 3.5 is out." in text
     # Our own links come last and are untouched.
     assert text.endswith("Watch on YouTube: https://www.youtube.com/watch?v=EXAMPLE_ID1")
@@ -283,14 +281,14 @@ def test_c7_an_overview_too_long_for_one_message_is_cut_and_the_rest_kept(
 
     text = sent_text(
         platform,
-        notice(summary_text=long_summary, n2watch_url="https://n2watch.example/videos/EXAMPLE_ID1"),
+        notice(summary_text=long_summary, nt2w_url="https://nt2w.example/videos/EXAMPLE_ID1"),
     )
 
     assert utf16_length(text) <= notifier.max_message_length
     lines = text.splitlines()
     assert lines[0] == "AI Technology: The Future of AI in Singapore"
     assert lines[1].endswith("…")
-    assert text.endswith("https://n2watch.example/videos/EXAMPLE_ID1")
+    assert text.endswith("https://nt2w.example/videos/EXAMPLE_ID1")
 
 
 def test_c7_a_very_long_title_is_shortened_so_that_the_message_still_fits() -> None:

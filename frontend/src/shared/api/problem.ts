@@ -36,7 +36,7 @@ export function fieldError(
 }
 
 export const UNREACHABLE =
-  "N2Watch could not be reached. Check your connection and try again.";
+  "NT2W could not be reached. Check your connection and try again.";
 
 /** "Try again in 5 minutes.", from a 429 answer's Retry-After header. */
 export function tryAgainIn(response: Response): string {

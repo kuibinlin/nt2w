@@ -26,7 +26,7 @@ export default async function LoginPage({
       id="content"
       className="mx-auto w-full max-w-sm px-4 pt-12 pb-12 md:pt-24"
     >
-      <p className="text-base font-semibold tracking-tight">N2Watch</p>
+      <p className="text-base font-semibold tracking-tight">NT2W</p>
       <h1 className="mt-6 text-2xl font-semibold tracking-tight">Sign in</h1>
       <p className="mt-2 text-sm text-muted-foreground">
         {nextPath === "/" ? "" : "Sign in to see the page you opened. "}

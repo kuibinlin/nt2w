@@ -45,7 +45,7 @@ export function VideoList({
     return (
       <ErrorState
         title="Videos could not be loaded"
-        description="Try again; if it keeps failing, N2Watch may be restarting."
+        description="Try again; if it keeps failing, NT2W may be restarting."
         action={
           <Button variant="outline" onClick={() => void pages.refetch()}>
             Try again

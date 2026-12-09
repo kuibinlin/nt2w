@@ -42,7 +42,7 @@ def test_c9_only_the_api_and_the_worker_get_the_notification_key() -> None:
     holders = {
         name
         for name, service in services.items()
-        if "N2WATCH_NOTIFICATION_KEY" in (service.get("environment") or {})
+        if "NT2W_NOTIFICATION_KEY" in (service.get("environment") or {})
     }
 
     assert holders == {"api", "worker"}

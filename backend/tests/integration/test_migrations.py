@@ -15,7 +15,7 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, make_url, text
 
-from n2watch.all_tables import metadata
+from nt2w.all_tables import metadata
 from tests.integration.conftest import alembic_config
 
 

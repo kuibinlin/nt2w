@@ -15,18 +15,18 @@ import httpx2
 from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from n2watch.accounts.tables import User, UserRole, UserStatus
-from n2watch.channels.tables import Subscription, SyncRequest, SyncRun, SyncTrigger
-from n2watch.core.settings import JobSettings
-from n2watch.discovery.windows import SyncWindow
-from n2watch.jobs.service import enqueue_job
-from n2watch.jobs.tables import JobStage
-from n2watch.jobs.worker import run_job
-from n2watch.notifications import service as destinations
-from n2watch.notifications.credentials import CredentialCipher
-from n2watch.notifications.deliveries import deliver, enqueue_deliveries
-from n2watch.notifications.platforms import Platform
-from n2watch.notifications.tables import NotificationDelivery
+from nt2w.accounts.tables import User, UserRole, UserStatus
+from nt2w.channels.tables import Subscription, SyncRequest, SyncRun, SyncTrigger
+from nt2w.core.settings import JobSettings
+from nt2w.discovery.windows import SyncWindow
+from nt2w.jobs.service import enqueue_job
+from nt2w.jobs.tables import JobStage
+from nt2w.jobs.worker import run_job
+from nt2w.notifications import service as destinations
+from nt2w.notifications.credentials import CredentialCipher
+from nt2w.notifications.deliveries import deliver, enqueue_deliveries
+from nt2w.notifications.platforms import Platform
+from nt2w.notifications.tables import NotificationDelivery
 from tests.integration.library_support import SeededVideo, add_video
 
 Sessions = async_sessionmaker[AsyncSession]

@@ -1,7 +1,7 @@
 /**
  * The web server's settings, read from its environment and checked.
  *
- * Every setting is an environment variable named N2WATCH_<NAME>, listed with a
+ * Every setting is an environment variable named NT2W_<NAME>, listed with a
  * placeholder in .env.example. Nothing else in the web application reads
  * process.env.
  */
@@ -15,7 +15,7 @@ export class ConfigError extends Error {
   override name = "ConfigError";
 }
 
-const API_INTERNAL_URL = "N2WATCH_API_INTERNAL_URL";
+const API_INTERNAL_URL = "NT2W_API_INTERNAL_URL";
 
 export function readServerConfig(
   environment: Record<string, string | undefined>,

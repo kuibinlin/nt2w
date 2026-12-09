@@ -7,9 +7,9 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from n2watch.core.settings import JobSettings
-from n2watch.jobs.broker import create_publisher, job_stream, publish_job
-from n2watch.jobs.service import (
+from nt2w.core.settings import JobSettings
+from nt2w.jobs.broker import create_publisher, job_stream, publish_job
+from nt2w.jobs.service import (
     Lease,
     LeaseLost,
     claim_job,
@@ -18,8 +18,8 @@ from n2watch.jobs.service import (
     hold_lease,
     reclaim_expired_leases,
 )
-from n2watch.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
-from n2watch.jobs.worker import StageWorker, run_job, serve_stages
+from nt2w.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
+from nt2w.jobs.worker import StageWorker, run_job, serve_stages
 from tests.integration.conftest import add_discovered_video
 from tests.integration.jobs.harness import age_lease, enqueue_noop_job, load_job, wait_for_status
 

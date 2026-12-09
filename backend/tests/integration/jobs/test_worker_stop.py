@@ -11,10 +11,10 @@ from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from n2watch.core.settings import JobSettings
-from n2watch.jobs.broker import create_publisher
-from n2watch.jobs.dispatcher import dispatch_once
-from n2watch.jobs.tables import JobStatus
+from nt2w.core.settings import JobSettings
+from nt2w.jobs.broker import create_publisher
+from nt2w.jobs.dispatcher import dispatch_once
+from nt2w.jobs.tables import JobStatus
 from tests.integration.jobs.harness import (
     enqueue_noop_job,
     load_outbox_event,

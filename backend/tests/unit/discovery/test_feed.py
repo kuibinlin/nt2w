@@ -9,14 +9,14 @@ from datetime import UTC, date, datetime
 import httpx2
 import pytest
 
-from n2watch.discovery.feed import (
+from nt2w.discovery.feed import (
     FEED_ATTEMPTS,
     FEED_RETRY_PAUSE_SECONDS,
     MAX_FEED_BYTES,
     YouTubeFeed,
     parse_feed,
 )
-from n2watch.discovery.sources import SourceUnavailable
+from nt2w.discovery.sources import SourceUnavailable
 
 CHANNEL_ID = "UCtestchannel0000000000a"
 

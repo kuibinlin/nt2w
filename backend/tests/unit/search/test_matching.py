@@ -6,7 +6,7 @@ database's lower(), which is what gives it in the running application.
 
 import pytest
 
-from n2watch.search.matching import (
+from nt2w.search.matching import (
     EXCERPT_CONTEXT_CHARACTERS,
     ComparableText,
     SegmentText,

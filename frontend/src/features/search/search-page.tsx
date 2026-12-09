@@ -237,7 +237,7 @@ function describeFailure(error: Error | null): {
   }
   return {
     title: "The search did not run",
-    detail: "Try again; if it keeps failing, N2Watch may be restarting.",
+    detail: "Try again; if it keeps failing, NT2W may be restarting.",
     canRetry: true,
   };
 }

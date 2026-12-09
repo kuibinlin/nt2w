@@ -1,6 +1,6 @@
 # Roadmap
 
-How the specification is delivered: six milestones (section 14 of `N2Watch_Production_Spec_v0.5.md`), each cut into slices. A slice is a candidate work item: small enough to finish and verify in one or two working sessions, and ending in something that can be demonstrated or tested.
+How the specification is delivered: six milestones (section 14 of `NT2W_Production_Spec_v0.5.md`), each cut into slices. A slice is a candidate work item: small enough to finish and verify in one or two working sessions, and ending in something that can be demonstrated or tested.
 
 Rules for this file:
 
@@ -85,7 +85,7 @@ Exit gate: AC-12 to AC-18.
 |---|---|---|---|---|
 | 1 | Destinations | Telegram, Google Chat, Slack; encrypted credentials; host restrictions against SSRF; test message; the **Notifications page** (FR-15; AC-24; brief task T6) | OD-21 (ADR-0012) | In review (WI-016) |
 | 2 | Deliveries | One record per user, video and destination; independent retry; eligibility re-checked before sending (FR-16; AC-19, AC-20, AC-22) | | In review (WI-022) |
-| 3 | Message format and history policy | The message as a piece of interface (brief task T9): what and why in the first two lines, the link to the video's N2Watch page when an address is configured (AC-32), length limits, splitting, notifications for initial and historical syncs | OD-22 (ADR-0018) | In review (WI-022) |
+| 3 | Message format and history policy | The message as a piece of interface (brief task T9): what and why in the first two lines, the link to the video's NT2W page when an address is configured (AC-32), length limits, splitting, notifications for initial and historical syncs | OD-22 (ADR-0018) | In review (WI-022) |
 
 Exit gate: AC-19, AC-20, AC-22, AC-24, AC-32; the webhook SSRF gate check.
 

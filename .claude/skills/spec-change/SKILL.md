@@ -1,12 +1,12 @@
 ---
 name: spec-change
-description: Change the N2Watch specification safely, keeping requirement and acceptance-criterion numbers stable, the revision history current and the roadmap, traceability table and open-decisions register in step. Use this for every edit to N2Watch_Production_Spec_v0.5.md, however small, including adding or rewording a requirement or acceptance criterion, settling a TBD after a decision, correcting a version in the dependency baseline, and whenever code and specification are found to disagree.
+description: Change the NT2W specification safely, keeping requirement and acceptance-criterion numbers stable, the revision history current and the roadmap, traceability table and open-decisions register in step. Use this for every edit to NT2W_Production_Spec_v0.5.md, however small, including adding or rewording a requirement or acceptance criterion, settling a TBD after a decision, correcting a version in the dependency baseline, and whenever code and specification are found to disagree.
 argument-hint: "[what should change and why]"
 ---
 
 # Changing the specification
 
-`N2Watch_Production_Spec_v0.5.md` is the source of truth for what N2Watch does. Work items, tests and reviewers all quote it by ID and section number. An unannounced edit, or a renumbered requirement, breaks those references without anyone noticing, which is why changes go through these steps.
+`NT2W_Production_Spec_v0.5.md` is the source of truth for what NT2W does. Work items, tests and reviewers all quote it by ID and section number. An unannounced edit, or a renumbered requirement, breaks those references without anyone noticing, which is why changes go through these steps.
 
 Requested change: $ARGUMENTS
 

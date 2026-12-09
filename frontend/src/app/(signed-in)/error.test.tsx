@@ -14,7 +14,7 @@ describe("ErrorPage", () => {
     render(<ErrorPage error={error} retry={retry} />);
 
     const alert = screen.getByRole("alert");
-    expect(alert.textContent).toContain("N2Watch could not show this page");
+    expect(alert.textContent).toContain("NT2W could not show this page");
     expect(alert.textContent).toContain("quote the reference 3141592653");
     expect(alert.textContent).not.toContain("hidden in production");
 

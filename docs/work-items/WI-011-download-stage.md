@@ -12,7 +12,7 @@ The worker of a later slice can call one function with a video ID and its job ID
 
 ## In scope
 
-- `backend/src/n2watch/download/`, a new feature package:
+- `backend/src/nt2w/download/`, a new feature package:
   - **video IDs:** the 11-character check and the canonical watch URL, the only text that reaches yt-dlp (§19.2);
   - **checks before download** on the details YouTube gives: live, upcoming and `post_live`; availability; the language label (ADR-0007); duration over the maximum or missing (§19.8);
   - **failures:** one exception with a reason; each reason is permanent or retryable and has a message written for users or none (§17.3, §19.8, §19.9); yt-dlp's error text mapped to a reason;
@@ -49,7 +49,7 @@ Failure cases to test: hostile input · crash or stop in the middle · duplicate
 
 Port Dongle's `pipeline/download.py` and `youtube.py` (ID check and URL only) with their tests, at commit `677bf600c384a80807bd0f58f6280b08ff56d186`. Deliberate differences:
 
-- **Language:** Dongle refuses anything not Chinese; N2Watch refuses a label that is neither English nor Chinese, and never a missing label (ADR-0007).
+- **Language:** Dongle refuses anything not Chinese; NT2W refuses a label that is neither English nor Chinese, and never a missing label (ADR-0007).
 - **Permanent and retryable:** Dongle fails every error alike. Here each reason is classified (§17.3): the bot check and unknown yt-dlp errors are retryable, so a network fault does not lose a video; the queue bounds the retries.
 - **Availability** is checked on the details too (`private`, `premium_only`, `subscriber_only`, `needs_auth`), so a video yt-dlp describes without erroring is still refused before download.
 - **Our own FFmpeg step.** Dongle used yt-dlp's `FFmpegExtractAudio` to a WAV at the source rate (over 1 GB for 2 hours, §19.3). Here yt-dlp only downloads, and one FFmpeg call writes 16 kHz mono 16-bit WAV (about 230 MB for 2 hours): the rate the model takes, with a timeout and our own error classification. The transcription worker's decode (§19.3) reads it unchanged.
@@ -111,7 +111,7 @@ Three reviewers in fresh contexts. Every finding was checked against the code or
   - Two attempts of one job shared one folder: an attempt whose lease expired, or one still in Docker's stop grace period, could delete or overwrite the files of the attempt that took over, which fencing cannot catch. Fixed: each attempt works in its own folder inside the job's folder and removes only that; the job folder goes when it is empty. Tests: two attempts at once, an earlier attempt neither used nor touched.
   - Rate limit and upcoming (above). Live and upcoming were also failed for good while the message promised later processing. Fixed: they are marked `available_later` (not retried, no attempt spent) and the messages say "can be processed", not "is processed"; how the worker or discovery takes them up again is a follow-up (OD-09).
   - The sweep judged a running job by mtime, which stops changing during transcription. Fixed in part: the age must be at least four times the maximum duration (checked at start-up; transcription measured at about 0.6 minutes per audio minute on CPU, §19.10), the sweep looks at the attempt folders' times too, and a folder that vanishes meanwhile is skipped instead of stopping the sweep. Exact protection (touching the folder on each heartbeat, or asking PostgreSQL whether the job runs) needs the worker: follow-up.
-  - No overall limit on a download: a throttled trickle could hold a worker indefinitely. Fixed: `N2WATCH_DOWNLOAD_TIMEOUT_MINUTES` (default 30), enforced in the progress hook; test with an injected clock. That a raise in the hook propagates out of `process_ie_result` was read in yt-dlp's source, not run.
+  - No overall limit on a download: a throttled trickle could hold a worker indefinitely. Fixed: `NT2W_DOWNLOAD_TIMEOUT_MINUTES` (default 30), enforced in the progress hook; test with an injected clock. That a raise in the hook propagates out of `process_ie_result` was read in yt-dlp's source, not run.
   - `on_progress` must not raise unless it means to stop the download (§19.9): now in the protocol's docstring.
   - Not acted on: none of its findings was judged unreal.
 

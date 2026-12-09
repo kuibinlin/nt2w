@@ -2,13 +2,13 @@
 
 import pytest
 
-from n2watch.core.settings import SettingsError, load_job_settings
+from nt2w.core.settings import SettingsError, load_job_settings
 
 
 @pytest.fixture(autouse=True)
 def _job_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("N2WATCH_DATABASE_URL", "postgresql+psycopg://n2watch@postgres/n2watch")
-    monkeypatch.setenv("N2WATCH_REDIS_URL", "redis://redis:6379/0")
+    monkeypatch.setenv("NT2W_DATABASE_URL", "postgresql+psycopg://nt2w@postgres/nt2w")
+    monkeypatch.setenv("NT2W_REDIS_URL", "redis://redis:6379/0")
 
 
 def test_c7_defaults_are_the_decided_ones() -> None:
@@ -25,13 +25,13 @@ def test_c7_defaults_are_the_decided_ones() -> None:
 @pytest.mark.parametrize(
     ("variable", "value"),
     [
-        ("N2WATCH_TRANSCRIPTION_MODEL", "Qwen/Qwen3-ASR-7B"),
-        ("N2WATCH_TRANSCRIPTION_MODEL_REVISION", "main"),
-        ("N2WATCH_TRANSCRIPTION_ALIGNER_REVISION", "0123abc"),
-        ("N2WATCH_TRANSCRIPTION_DEVICE", "tpu"),
-        ("N2WATCH_TRANSCRIPTION_CHUNK_SECONDS", "181"),
-        ("N2WATCH_TRANSCRIPTION_MAX_SEGMENT_SECONDS", "4"),
-        ("N2WATCH_TRANSCRIPTION_DECODE_TIMEOUT_SECONDS", "0"),
+        ("NT2W_TRANSCRIPTION_MODEL", "Qwen/Qwen3-ASR-7B"),
+        ("NT2W_TRANSCRIPTION_MODEL_REVISION", "main"),
+        ("NT2W_TRANSCRIPTION_ALIGNER_REVISION", "0123abc"),
+        ("NT2W_TRANSCRIPTION_DEVICE", "tpu"),
+        ("NT2W_TRANSCRIPTION_CHUNK_SECONDS", "181"),
+        ("NT2W_TRANSCRIPTION_MAX_SEGMENT_SECONDS", "4"),
+        ("NT2W_TRANSCRIPTION_DECODE_TIMEOUT_SECONDS", "0"),
     ],
 )
 def test_c7_a_value_that_cannot_be_right_names_its_variable(

@@ -7,7 +7,7 @@ import { SIGNED_OUT } from "./session";
 // real API, at phone and desktop widths (one per project).
 //
 // No check may reach YouTube: every accepted request for a check is answered
-// here, in the browser, before it reaches N2Watch (acceptCheck). Refusals are
+// here, in the browser, before it reaches NT2W (acceptCheck). Refusals are
 // the real API's, since a refused check starts nothing. The phone and desktop
 // projects run at once as the same user, who has one schedule, so only the
 // desktop project changes it.

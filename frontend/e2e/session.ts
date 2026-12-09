@@ -10,10 +10,10 @@ export const SIGNED_OUT = { cookies: [], origins: [] };
 export async function signIn(page: Page, next = "/") {
   await page
     .getByLabel("Username")
-    .fill(process.env.N2WATCH_BROWSER_TEST_USERNAME ?? "");
+    .fill(process.env.NT2W_BROWSER_TEST_USERNAME ?? "");
   await page
     .getByLabel("Password", { exact: true })
-    .fill(process.env.N2WATCH_BROWSER_TEST_PASSWORD ?? "");
+    .fill(process.env.NT2W_BROWSER_TEST_PASSWORD ?? "");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(next);
 }

@@ -164,13 +164,13 @@ describe("the Settings page", () => {
     expect(screen.queryByRole("button", { name: /^Use / })).toBeNull();
   });
 
-  it("says the zone is N2Watch's default until the user chooses one", async () => {
+  it("says the zone is NT2W's default until the user chooses one", async () => {
     serve({ ...PREFERENCES, timezone_is_default: true });
     renderPage();
 
     expect(
       await screen.findByText(
-        /^N2Watch's default, Asia\/Singapore \(GMT\+8\), until you choose yours\./,
+        /^NT2W's default, Asia\/Singapore \(GMT\+8\), until you choose yours\./,
       ),
     ).toBeTruthy();
     fireEvent.change(zoneSelect(), { target: { value: "Asia/Shanghai" } });

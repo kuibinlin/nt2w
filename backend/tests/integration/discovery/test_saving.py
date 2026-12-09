@@ -8,12 +8,12 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from n2watch.channels.tables import Channel
-from n2watch.discovery.saving import MAX_FAILED_PROCESSING_JOBS, save_uploads
-from n2watch.discovery.sources import Upload
-from n2watch.discovery.windows import Publication
-from n2watch.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
-from n2watch.videos.tables import PublicationPrecision, Video
+from nt2w.channels.tables import Channel
+from nt2w.discovery.saving import MAX_FAILED_PROCESSING_JOBS, save_uploads
+from nt2w.discovery.sources import Upload
+from nt2w.discovery.windows import Publication
+from nt2w.jobs.tables import JobStage, JobStatus, OutboxEvent, ProcessingJob
+from nt2w.videos.tables import PublicationPrecision, Video
 
 Sessions = async_sessionmaker[AsyncSession]
 

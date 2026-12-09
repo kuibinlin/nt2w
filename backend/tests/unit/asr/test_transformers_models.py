@@ -12,9 +12,9 @@ from typing import Any
 import pytest
 from pydantic import SecretStr
 
-from n2watch.asr import transformers_models
-from n2watch.asr.speech_models import AlignmentFailed, TranscriptionError
-from n2watch.asr.transformers_models import (
+from nt2w.asr import transformers_models
+from nt2w.asr.speech_models import AlignmentFailed, TranscriptionError
+from nt2w.asr.transformers_models import (
     choose_device,
     choose_dtype,
     max_new_tokens,
@@ -22,14 +22,14 @@ from n2watch.asr.transformers_models import (
     transformers_checkpoint,
     transformers_speech_models,
 )
-from n2watch.core.settings import JobSettings
+from nt2w.core.settings import JobSettings
 
 REVISION = "0123456789abcdef0123456789abcdef01234567"
 
 
 def settings(**changes: object) -> JobSettings:
     defaults = JobSettings(
-        database_url=SecretStr("postgresql+psycopg://n2watch@postgres/n2watch"),
+        database_url=SecretStr("postgresql+psycopg://nt2w@postgres/nt2w"),
         redis_url=SecretStr("redis://redis:6379/0"),
     )
     return defaults.model_copy(update=changes)
@@ -66,7 +66,7 @@ def test_choose_device(requested: str, gpus: list[str], device: str) -> None:
 
 @pytest.mark.parametrize("requested", ["cuda", "mps"])
 def test_asking_for_a_missing_gpu_raises_a_transcription_error(requested: str) -> None:
-    with pytest.raises(TranscriptionError, match=f"N2WATCH_TRANSCRIPTION_DEVICE is {requested}"):
+    with pytest.raises(TranscriptionError, match=f"NT2W_TRANSCRIPTION_DEVICE is {requested}"):
         choose_device(requested, gpus=[])
 
 
@@ -99,9 +99,9 @@ def test_ac29_a_chunk_is_truncated_when_it_used_its_budget_without_ending(
 
 
 def test_c7_the_models_are_not_loaded_without_pinned_revisions() -> None:
-    with pytest.raises(TranscriptionError, match="N2WATCH_TRANSCRIPTION_MODEL_REVISION"):
+    with pytest.raises(TranscriptionError, match="NT2W_TRANSCRIPTION_MODEL_REVISION"):
         transformers_speech_models(settings(transcription_aligner_revision=REVISION))
-    with pytest.raises(TranscriptionError, match="N2WATCH_TRANSCRIPTION_ALIGNER_REVISION"):
+    with pytest.raises(TranscriptionError, match="NT2W_TRANSCRIPTION_ALIGNER_REVISION"):
         transformers_speech_models(settings(transcription_model_revision=REVISION))
 
 
@@ -135,7 +135,7 @@ def test_c8_without_pytorch_loading_raises_a_transcription_error(
 def test_c8_the_worker_process_imports_no_model_library() -> None:
     program = (
         "import sys\n"
-        "import n2watch.worker_main\n"
+        "import nt2w.worker_main\n"
         "print(','.join(n for n in ('torch', 'transformers', 'numpy') if n in sys.modules))\n"
     )
 

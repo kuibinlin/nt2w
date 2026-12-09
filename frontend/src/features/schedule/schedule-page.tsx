@@ -43,7 +43,7 @@ export function SchedulePage() {
     return (
       <ErrorState
         title="Your schedule could not be loaded"
-        description="Your channels are still checked as before. Try again; if it keeps failing, N2Watch may be restarting."
+        description="Your channels are still checked as before. Try again; if it keeps failing, NT2W may be restarting."
         action={
           <Button variant="outline" onClick={() => void schedule.refetch()}>
             Try again

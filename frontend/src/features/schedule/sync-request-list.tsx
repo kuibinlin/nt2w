@@ -45,7 +45,7 @@ export function SyncRequestList({ timezone }: { timezone: string }) {
     return (
       <ErrorState
         title="Your recent checks could not be loaded"
-        description="Your checks still run. Try again; if it keeps failing, N2Watch may be restarting."
+        description="Your checks still run. Try again; if it keeps failing, NT2W may be restarting."
         action={
           <Button variant="outline" onClick={() => void requests.refetch()}>
             Try again

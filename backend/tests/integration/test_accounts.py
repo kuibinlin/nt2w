@@ -14,18 +14,18 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, insert, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from n2watch.accounts import create_admin
-from n2watch.accounts.passwords import PasswordHasher
-from n2watch.accounts.service import (
+from nt2w.accounts import create_admin
+from nt2w.accounts.passwords import PasswordHasher
+from nt2w.accounts.service import (
     AccountDetailsInvalid,
     AccountTaken,
     AdministratorExists,
     create_first_administrator,
 )
-from n2watch.accounts.sessions import SESSION_COOKIE
-from n2watch.accounts.tables import User, UserRole, UserStatus
-from n2watch.core.database import create_database_engine
-from n2watch.core.settings import Settings
+from nt2w.accounts.sessions import SESSION_COOKIE
+from nt2w.accounts.tables import User, UserRole, UserStatus
+from nt2w.core.database import create_database_engine
+from nt2w.core.settings import Settings
 from tests.conftest import CapturedLogs
 from tests.integration.accounts_support import (
     PASSWORD,
@@ -133,10 +133,10 @@ def test_a_username_or_email_differing_only_in_case_is_taken(
 def test_the_command_reads_the_password_from_standard_input_and_refuses_a_second_run(
     settings: Settings, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("N2WATCH_DATABASE_URL", settings.database_url.get_secret_value())
-    monkeypatch.setenv("N2WATCH_PASSWORD_HASH_TIME_COST", "2")
-    monkeypatch.setenv("N2WATCH_PASSWORD_HASH_MEMORY_KIB", "19456")
-    monkeypatch.setenv("N2WATCH_PASSWORD_HASH_PARALLELISM", "1")
+    monkeypatch.setenv("NT2W_DATABASE_URL", settings.database_url.get_secret_value())
+    monkeypatch.setenv("NT2W_PASSWORD_HASH_TIME_COST", "2")
+    monkeypatch.setenv("NT2W_PASSWORD_HASH_MEMORY_KIB", "19456")
+    monkeypatch.setenv("NT2W_PASSWORD_HASH_PARALLELISM", "1")
     arguments = ["--username", "root", "--email", "root@example.org", "--password-stdin"]
 
     assert create_admin.main(arguments, stdin=io.StringIO(PASSWORD + "\n")) == 0

@@ -180,7 +180,7 @@ function LastFailure({
   if (lastDelivery === null || lastDelivery.sent) return null;
   return (
     <p className="mt-1 text-sm [overflow-wrap:anywhere] text-destructive">
-      The latest summary was not sent: N2Watch gave up{" "}
+      The latest summary was not sent: NT2W gave up{" "}
       {formatMoment(lastDelivery.at, timeZone)}. {lastDelivery.reason}
     </p>
   );
@@ -256,9 +256,9 @@ function RemovalConfirmation({
       className="mt-3 rounded-md bg-muted p-3"
     >
       <p className="text-sm [overflow-wrap:anywhere]">
-        Remove <span lang="">{name}</span>? Nothing more is sent there, and
-        N2Watch forgets its token or webhook URL: to use it again you would
-        paste it again.
+        Remove <span lang="">{name}</span>? Nothing more is sent there, and NT2W
+        forgets its token or webhook URL: to use it again you would paste it
+        again.
         {canTurnOff &&
           " Turning it off also stops what is sent, but keeps it for later."}
       </p>

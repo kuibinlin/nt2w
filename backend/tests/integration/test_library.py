@@ -8,8 +8,8 @@ from datetime import UTC, date, datetime, timedelta
 from http import HTTPStatus
 from typing import Any
 
-from n2watch.core.settings import Settings
-from n2watch.transcription.joining import join_texts
+from nt2w.core.settings import Settings
+from nt2w.transcription.joining import join_texts
 from tests.integration.accounts_support import run_sql
 from tests.integration.library_support import (
     FIRST_SEES,

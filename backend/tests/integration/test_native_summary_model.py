@@ -41,10 +41,10 @@ def test_c1_the_override_points_the_worker_at_this_machine_and_publishes_nothing
     plain = resolved_services("compose.yaml")
     native = resolved_services("compose.yaml", "compose.native-summary-model.yaml")
 
-    assert native["worker"]["environment"]["N2WATCH_SUMMARY_BASE_URL"] == (  # type: ignore[index]
+    assert native["worker"]["environment"]["NT2W_SUMMARY_BASE_URL"] == (  # type: ignore[index]
         "http://host.docker.internal:51434/v1"
     )
-    assert plain["worker"]["environment"]["N2WATCH_SUMMARY_BASE_URL"] == (  # type: ignore[index]
+    assert plain["worker"]["environment"]["NT2W_SUMMARY_BASE_URL"] == (  # type: ignore[index]
         "http://ollama:11434/v1"
     )
     assert [name for name, service in native.items() if service.get("ports")] == ["frontend"]
@@ -52,9 +52,9 @@ def test_c1_the_override_points_the_worker_at_this_machine_and_publishes_nothing
 
 CHOSEN = "COMPOSE_FILE=compose.yaml:compose.native-summary-model.yaml\n"
 ENV_FILE = """\
-N2WATCH_NOTIFICATION_KEY=notification-key-placeholder
-N2WATCH_SUMMARY_MODEL=summary-model:placeholder
-N2WATCH_SUMMARY_CONTEXT_TOKENS=16384
+NT2W_NOTIFICATION_KEY=notification-key-placeholder
+NT2W_SUMMARY_MODEL=summary-model:placeholder
+NT2W_SUMMARY_CONTEXT_TOKENS=16384
 """
 
 # A server answers on the port once ours has started, or when the folder holds
@@ -126,8 +126,8 @@ def run_script(tmp_path: Path, *arguments: str) -> subprocess.CompletedProcess[s
         env={
             "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin",
             "HOME": str(tmp_path),
-            "N2WATCH_ENV_FILE": str(tmp_path / "test.env"),
-            "N2WATCH_NATIVE_STATE_DIR": str(tmp_path / "state"),
+            "NT2W_ENV_FILE": str(tmp_path / "test.env"),
+            "NT2W_NATIVE_STATE_DIR": str(tmp_path / "state"),
         },
         capture_output=True,
         text=True,
@@ -164,8 +164,8 @@ def test_c2_make_up_starts_the_server_pulls_and_loads_the_model_and_make_down_st
         assert seen["OLLAMA_KEEP_ALIVE"] == "-1"
         assert seen["LLAMA_ARG_CACHE_RAM"] == "0"
         assert not (tmp_path / "opened-the-app").exists()  # its window would come forward
-        assert "N2WATCH_NOTIFICATION_KEY" not in seen  # nothing from .env but the numbers
-        assert "N2WATCH_SUMMARY_MODEL" not in seen
+        assert "NT2W_NOTIFICATION_KEY" not in seen  # nothing from .env but the numbers
+        assert "NT2W_SUMMARY_MODEL" not in seen
         assert (tmp_path / "pulled").read_text() == "summary-model:placeholder\n"
         loaded = (tmp_path / "loaded").read_text()
         assert '{"model": "summary-model:placeholder"}' in loaded
@@ -190,7 +190,7 @@ def test_c2_make_up_starts_the_server_pulls_and_loads_the_model_and_make_down_st
 def test_c2_a_model_already_on_this_machine_is_not_pulled_and_the_context_defaults_to_8192(
     tmp_path: Path,
 ) -> None:
-    prepare(tmp_path, "N2WATCH_SUMMARY_MODEL=summary-model:placeholder\n" + CHOSEN)
+    prepare(tmp_path, "NT2W_SUMMARY_MODEL=summary-model:placeholder\n" + CHOSEN)
     (tmp_path / "has-model").touch()
 
     try:
@@ -209,7 +209,7 @@ def test_c2_with_no_model_set_the_server_starts_and_says_summaries_wait(tmp_path
     try:
         started = run_script(tmp_path, "start")
         assert started.returncode == 0, started.stderr
-        assert "N2WATCH_SUMMARY_MODEL is not set" in started.stderr
+        assert "NT2W_SUMMARY_MODEL is not set" in started.stderr
         assert not (tmp_path / "loaded").exists()
     finally:
         run_script(tmp_path, "stop")

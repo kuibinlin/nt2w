@@ -2,13 +2,13 @@
 
 import pytest
 
-from n2watch.transcription.chunk_transcripts import (
+from nt2w.transcription.chunk_transcripts import (
     ChunkTranscript,
     segments_from_chunks,
     video_language,
 )
-from n2watch.transcription.chunking import SAMPLE_RATE, AudioChunk
-from n2watch.transcription.reconciliation import TimedToken
+from nt2w.transcription.chunking import SAMPLE_RATE, AudioChunk
+from nt2w.transcription.reconciliation import TimedToken
 
 TOKEN_MS = 1_000  # length of each token in the test data
 
@@ -135,7 +135,7 @@ def test_c4_silent_chunks_do_not_count() -> None:
     assert video_language(chunks) == "en"
 
 
-def test_c4_a_language_n2watch_does_not_support_is_unknown_not_guessed() -> None:
+def test_c4_a_language_nt2w_does_not_support_is_unknown_not_guessed() -> None:
     """C4: a Japanese video with a minute of English is not an English video."""
     chunks = [
         spoken(0, 60_000, "Hello.", ["Hello"], "English"),

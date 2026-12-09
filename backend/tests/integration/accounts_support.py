@@ -9,13 +9,13 @@ from pydantic import SecretStr
 from sqlalchemy import create_engine, insert, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from n2watch.accounts.passwords import PasswordHasher
-from n2watch.accounts.service import create_first_administrator
-from n2watch.accounts.sessions import SESSION_COOKIE
-from n2watch.accounts.tables import User, UserRole, UserStatus
-from n2watch.core.database import create_database_engine
-from n2watch.core.settings import Settings
-from n2watch.main import create_app
+from nt2w.accounts.passwords import PasswordHasher
+from nt2w.accounts.service import create_first_administrator
+from nt2w.accounts.sessions import SESSION_COOKIE
+from nt2w.accounts.tables import User, UserRole, UserStatus
+from nt2w.core.database import create_database_engine
+from nt2w.core.settings import Settings
+from nt2w.main import create_app
 
 PASSWORD = "correct horse battery staple"
 

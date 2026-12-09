@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from n2watch.core.pagination import InvalidCursor, ListPosition, decode_cursor, encode_cursor
+from nt2w.core.pagination import InvalidCursor, ListPosition, decode_cursor, encode_cursor
 
 
 def test_a_cursor_gives_back_the_position_it_was_made_from_to_the_microsecond() -> None:

@@ -4,8 +4,8 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from n2watch.discovery.windows import Publication, SyncWindow
-from n2watch.notifications.history import DeliveryKind, delivery_kind
+from nt2w.discovery.windows import Publication, SyncWindow
+from nt2w.notifications.history import DeliveryKind, delivery_kind
 
 # Followed on 7 Dec 2026 at 20:46 in Singapore: the window of AC-02.
 WINDOW = SyncWindow(

@@ -5,13 +5,13 @@
  */
 
 /** Set by the proxy on every page request: the path and query the browser asked for. */
-export const PAGE_PATH_HEADER = "x-n2watch-path";
+export const PAGE_PATH_HEADER = "x-nt2w-path";
 
 /** The cookie the API sets at sign-in (backend: accounts/sessions.py). */
-export const SESSION_COOKIE = "n2watch_session";
+export const SESSION_COOKIE = "nt2w_session";
 
 // Only for resolving a path; never contacted.
-const THIS_SITE = "http://n2watch.invalid";
+const THIS_SITE = "http://nt2w.invalid";
 
 /**
  * The page to return to after signing in: a path on this site, or the feed.

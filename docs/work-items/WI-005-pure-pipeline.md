@@ -12,7 +12,7 @@ The transcription worker of a later slice has the pure core it needs: it can spl
 
 ## In scope
 
-- `backend/src/n2watch/transcription/`, a new feature package of pure code:
+- `backend/src/nt2w/transcription/`, a new feature package of pure code:
   - **chunking:** split 16 kHz mono samples into non-overlapping chunks of at most a given length, cut in the middle of the quietest 0.5 s in the last 10 s before the limit (§19.3); each chunk's start and end in samples and in milliseconds; a model timestamp in seconds from the chunk's start becomes milliseconds from the start of the audio, clamped to the chunk;
   - **reconciliation:** walk the punctuated text and the timed tokens together; a token spanning a symbol is split and its time shared inside its own start and end (§19.6 steps 1 and 2);
   - **segments:** group into sentence-like segments at `。？！?!`, time each from its first token's start to its last token's end, and check the order of the result (§19.6 steps 3 and 4).

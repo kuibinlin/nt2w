@@ -8,7 +8,7 @@
 
 ## Outcome
 
-An operator stops and starts N2Watch, or restarts PostgreSQL or Redis alone while the rest runs, and finds everything as it was: users stay signed in, and their subscriptions, settings, transcripts and summaries are still there. Jobs that were waiting, or running when the stack stopped, finish without anyone touching them.
+An operator stops and starts NT2W, or restarts PostgreSQL or Redis alone while the rest runs, and finds everything as it was: users stay signed in, and their subscriptions, settings, transcripts and summaries are still there. Jobs that were waiting, or running when the stack stopped, finish without anyone touching them.
 
 ## Why this is mostly proof
 

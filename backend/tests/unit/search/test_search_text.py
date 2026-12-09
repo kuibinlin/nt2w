@@ -2,7 +2,7 @@
 
 import pytest
 
-from n2watch.search.service import (
+from nt2w.search.service import (
     MAX_QUERY_CHARACTERS,
     EmptySearch,
     SearchTooLong,

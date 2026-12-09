@@ -23,7 +23,7 @@ def test_c3_importing_the_pipeline_loads_no_web_database_queue_or_model_library(
     framework loaded. chunk_transcripts imports every other module of the package."""
     program = (
         "import sys\n"
-        "import n2watch.transcription.chunk_transcripts\n"
+        "import nt2w.transcription.chunk_transcripts\n"
         f"print(','.join(name for name in {OUTSIDE_LIBRARIES!r} if name in sys.modules))\n"
     )
 

@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from n2watch.download.conversion import SAMPLE_RATE_HZ, convert_for_recognition
-from n2watch.download.failures import DownloadFailed, FailureReason
+from nt2w.download.conversion import SAMPLE_RATE_HZ, convert_for_recognition
+from nt2w.download.failures import DownloadFailed, FailureReason
 from tests.unit.download.conftest import needs_ffmpeg, write_tone
 
 

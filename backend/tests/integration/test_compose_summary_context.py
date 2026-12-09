@@ -41,9 +41,9 @@ def resolved_services(environment: dict[str, str]) -> dict[str, Any]:
 
 
 def test_ollama_serves_the_context_the_worker_sizes_its_prompts_for() -> None:
-    services = resolved_services({"N2WATCH_SUMMARY_CONTEXT_TOKENS": "16384"})
+    services = resolved_services({"NT2W_SUMMARY_CONTEXT_TOKENS": "16384"})
 
-    assert services["worker"]["environment"]["N2WATCH_SUMMARY_CONTEXT_TOKENS"] == "16384"
+    assert services["worker"]["environment"]["NT2W_SUMMARY_CONTEXT_TOKENS"] == "16384"
     assert services["ollama"]["environment"]["OLLAMA_CONTEXT_LENGTH"] == "16384"
 
 

@@ -6,21 +6,21 @@ import { ConfigError, readServerConfig } from "./config";
 describe("readServerConfig", () => {
   it("names the variable when the API address is missing", () => {
     expect(() => readServerConfig({})).toThrow(ConfigError);
-    expect(() => readServerConfig({})).toThrow(/N2WATCH_API_INTERNAL_URL/);
+    expect(() => readServerConfig({})).toThrow(/NT2W_API_INTERNAL_URL/);
   });
 
   it.each(["not an address", "ftp://api:8000", "api:8000"])(
     "rejects %s",
     (value) => {
-      expect(() =>
-        readServerConfig({ N2WATCH_API_INTERNAL_URL: value }),
-      ).toThrow(/N2WATCH_API_INTERNAL_URL/);
+      expect(() => readServerConfig({ NT2W_API_INTERNAL_URL: value })).toThrow(
+        /NT2W_API_INTERNAL_URL/,
+      );
     },
   );
 
   it("accepts an http address", () => {
     const config = readServerConfig({
-      N2WATCH_API_INTERNAL_URL: "http://api:8000",
+      NT2W_API_INTERNAL_URL: "http://api:8000",
     });
 
     expect(config.apiInternalUrl.href).toBe("http://api:8000/");

@@ -132,7 +132,7 @@ export function PreferencesForm({ preferences }: { preferences: Preferences }) {
   const isDefault =
     preferences.timezone_is_default && timezone === preferences.timezone;
   const zone = `${timezone} (${utcOffset(timezone, new Date())})`;
-  const timezoneHint = `${isDefault ? `N2Watch's default, ${zone}, until you choose yours.` : `${zone}.`} Your first syncs, check times, the dates you search and the dates on every page follow it.`;
+  const timezoneHint = `${isDefault ? `NT2W's default, ${zone}, until you choose yours.` : `${zone}.`} Your first syncs, check times, the dates you search and the dates on every page follow it.`;
   const leadInHint = `How much earlier than a moment playback starts, so that you hear what led up to it.${example}`;
 
   async function submit(values: PreferencesValues) {

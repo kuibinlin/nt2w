@@ -14,7 +14,7 @@ target=frontend/src/shared/api/schema.ts
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-(cd backend && uv run --locked --quiet python -m n2watch.openapi) > "$work/openapi.json"
+(cd backend && uv run --locked --quiet python -m nt2w.openapi) > "$work/openapi.json"
 
 node="pnpm"
 if command -v fnm >/dev/null; then node="fnm exec --using=.node-version pnpm"; fi

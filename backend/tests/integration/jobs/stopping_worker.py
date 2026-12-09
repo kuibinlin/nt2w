@@ -14,13 +14,13 @@ import threading
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from n2watch.core.database import create_database_engine
-from n2watch.core.settings import JobSettings
-from n2watch.jobs.broker import create_broker
-from n2watch.jobs.lifecycle import stop_on_signals
-from n2watch.jobs.service import Lease
-from n2watch.jobs.tables import JobStage
-from n2watch.jobs.worker import SaveResult, StageWorker, work_until_stopped
+from nt2w.core.database import create_database_engine
+from nt2w.core.settings import JobSettings
+from nt2w.jobs.broker import create_broker
+from nt2w.jobs.lifecycle import stop_on_signals
+from nt2w.jobs.service import Lease
+from nt2w.jobs.tables import JobStage
+from nt2w.jobs.worker import SaveResult, StageWorker, work_until_stopped
 
 
 async def block_a_thread_until_stopped(lease: Lease) -> SaveResult | None:

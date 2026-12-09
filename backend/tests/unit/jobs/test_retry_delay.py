@@ -2,7 +2,7 @@
 
 import pytest
 
-from n2watch.jobs.service import retry_delay_seconds
+from nt2w.jobs.service import retry_delay_seconds
 
 
 @pytest.mark.parametrize(

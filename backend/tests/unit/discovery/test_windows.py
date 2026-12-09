@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from n2watch.discovery.windows import (
+from nt2w.discovery.windows import (
     Publication,
     SyncWindow,
     dates_window,

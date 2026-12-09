@@ -1,6 +1,6 @@
 #!/bin/sh
 # The transcription worker run natively, outside Docker (WI-023, spec §19.10).
-# On a Mac it uses the GPU (mps, which N2WATCH_TRANSCRIPTION_DEVICE=auto takes
+# On a Mac it uses the GPU (mps, which NT2W_TRANSCRIPTION_DEVICE=auto takes
 # there), which a container cannot reach. The rest of the stack runs in Docker,
 # with PostgreSQL and Redis open to this machine only: COMPOSE_FILE in .env
 # names compose.native-transcription.yaml (.env.example).
@@ -29,8 +29,8 @@ STOP_WAIT_SECONDS=30
 # Long enough to rebuild the asr/ environment's copy of the backend and load it.
 START_WAIT_SECONDS=120
 # Another .env and another folder only for the tests of this script.
-env_file=${N2WATCH_ENV_FILE:-.env}
-state_dir=${N2WATCH_NATIVE_STATE_DIR:-.local}
+env_file=${NT2W_ENV_FILE:-.env}
+state_dir=${NT2W_NATIVE_STATE_DIR:-.local}
 pid_file=$state_dir/transcription-worker.pid
 log_file=$state_dir/transcription-worker.log
 
@@ -48,7 +48,7 @@ env_value() {
 # has ended, and one that has ended but not been collected yet no longer shows
 # its command.
 is_worker() {
-  ps -p "$1" -o command= 2>/dev/null | grep -q 'n2watch.worker_main transcription'
+  ps -p "$1" -o command= 2>/dev/null | grep -q 'nt2w.worker_main transcription'
 }
 
 # The process ID of the worker started by this script, in the background or in
@@ -105,19 +105,19 @@ if [ -n "$(docker compose --profile asr ps --status running --quiet transcriptio
 fi
 
 # The two passwords become part of URLs: make install writes letters and digits.
-for name in N2WATCH_POSTGRES_PASSWORD N2WATCH_REDIS_PASSWORD; do
+for name in NT2W_POSTGRES_PASSWORD NT2W_REDIS_PASSWORD; do
   case "$(env_value "$name")" in
     '' | *[!A-Za-z0-9]*) fail "$name in $env_file must be letters and digits only (make install writes one)." ;;
   esac
 done
-export N2WATCH_DATABASE_URL="postgresql+psycopg://n2watch:$(env_value N2WATCH_POSTGRES_PASSWORD)@127.0.0.1:$POSTGRES_PORT/n2watch"
-export N2WATCH_REDIS_URL="redis://:$(env_value N2WATCH_REDIS_PASSWORD)@127.0.0.1:$REDIS_PORT/0"
-export N2WATCH_LOG_FORMAT="${N2WATCH_LOG_FORMAT:-console}"
+export NT2W_DATABASE_URL="postgresql+psycopg://nt2w:$(env_value NT2W_POSTGRES_PASSWORD)@127.0.0.1:$POSTGRES_PORT/nt2w"
+export NT2W_REDIS_URL="redis://:$(env_value NT2W_REDIS_PASSWORD)@127.0.0.1:$REDIS_PORT/0"
+export NT2W_LOG_FORMAT="${NT2W_LOG_FORMAT:-console}"
 
 # Only what compose.yaml gives the container's worker, so that this process,
 # which handles downloaded media, never holds the notification key (ADR-0013).
 # A value already set in the shell wins.
-for name in $(grep -oE '^N2WATCH_(TRANSCRIPTION|DOWNLOAD|JOB)_[A-Z0-9_]+|^N2WATCH_LOG_LEVEL' "$env_file" | sort -u); do
+for name in $(grep -oE '^NT2W_(TRANSCRIPTION|DOWNLOAD|JOB)_[A-Z0-9_]+|^NT2W_LOG_LEVEL' "$env_file" | sort -u); do
   if [ -z "$(printenv "$name" || true)" ]; then
     export "$name=$(env_value "$name")"
   fi
@@ -125,8 +125,8 @@ done
 
 # The worker. The asr/ environment installs its own copy of the backend;
 # rebuilding it each time runs the code as it is now, not as at the last install.
-set -- uv run --locked --project asr --reinstall-package n2watch \
-  python -m n2watch.worker_main transcription
+set -- uv run --locked --project asr --reinstall-package nt2w \
+  python -m nt2w.worker_main transcription
 
 mkdir -p "$state_dir"
 if [ "$mode" = foreground ]; then

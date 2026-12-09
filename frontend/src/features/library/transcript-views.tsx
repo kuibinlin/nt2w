@@ -119,7 +119,7 @@ function TranscriptStates({
     return (
       <ErrorState
         title="The transcript could not be loaded"
-        description="Try again; if it keeps failing, N2Watch may be restarting."
+        description="Try again; if it keeps failing, NT2W may be restarting."
         action={
           <Button variant="outline" onClick={() => void transcript.refetch()}>
             Try again
