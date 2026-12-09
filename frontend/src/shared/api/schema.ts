@@ -1270,6 +1270,8 @@ export interface components {
       video_count: number;
       /** Youtube Channel Id */
       youtube_channel_id: string;
+      /** Youtube Url */
+      youtube_url: string;
     };
     /** UnreferencedChannelList */
     UnreferencedChannelList: {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ExternalLinkIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import {
@@ -141,8 +142,8 @@ function ChannelRow({
         <div className="min-w-0">
           {channel.name === null ? (
             <>
-              <p className="font-mono text-sm font-medium [overflow-wrap:anywhere]">
-                {channel.youtube_channel_id}
+              <p className="text-sm font-medium">
+                <ChannelOnYouTube channel={channel} />
               </p>
               <p className="text-sm text-muted-foreground">
                 Name not known yet
@@ -154,8 +155,8 @@ function ChannelRow({
               <p lang="" className="font-medium [overflow-wrap:anywhere]">
                 {channel.name}
               </p>
-              <p className="font-mono text-sm [overflow-wrap:anywhere] text-muted-foreground">
-                {channel.youtube_channel_id}
+              <p className="text-sm">
+                <ChannelOnYouTube channel={channel} />
               </p>
             </>
           )}
@@ -211,6 +212,25 @@ function ChannelRow({
         </AlertDialogContent>
       </AlertDialog>
     </li>
+  );
+}
+
+/** The channel's YouTube ID, linked to its page there, to check which channel it is before purging. */
+function ChannelOnYouTube({ channel }: { channel: UnreferencedChannel }) {
+  return (
+    <a
+      href={channel.youtube_url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="font-mono [overflow-wrap:anywhere] text-primary underline-offset-4 hover:underline"
+    >
+      {channel.youtube_channel_id}{" "}
+      <ExternalLinkIcon
+        aria-hidden="true"
+        className="inline size-3.5 align-[-0.125em]"
+      />
+      <span className="sr-only">(opens YouTube in a new tab)</span>
+    </a>
   );
 }
 

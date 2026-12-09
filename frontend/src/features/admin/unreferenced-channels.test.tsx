@@ -22,9 +22,11 @@ function channel(
   name: string | null,
   changes: Partial<UnreferencedChannel> = {},
 ): UnreferencedChannel {
+  const youtubeChannelId = `UC${id.padEnd(22, "x")}`;
   return {
     id,
-    youtube_channel_id: `UC${id.padEnd(22, "x")}`,
+    youtube_channel_id: youtubeChannelId,
+    youtube_url: `https://www.youtube.com/channel/${youtubeChannelId}`,
     name,
     video_count: 12,
     last_followed_at: "2026-12-08T09:00:00Z",
@@ -148,6 +150,22 @@ describe("WI-029 C12: channels no one follows", () => {
         "12 videos · not known when it was last followed",
       ),
     ).toBeDefined();
+  });
+
+  it("links each channel's YouTube ID to its page on YouTube, in a new tab (UX-089)", async () => {
+    serve([channel("a", "Old Channel"), channel("b", null)]);
+    renderSection();
+
+    for (const id of ["a", "b"]) {
+      const youtubeChannelId = `UC${id.padEnd(22, "x")}`;
+      const link = await screen.findByRole("link", {
+        name: `${youtubeChannelId} (opens YouTube in a new tab)`,
+      });
+      expect(link.getAttribute("href")).toBe(
+        `https://www.youtube.com/channel/${youtubeChannelId}`,
+      );
+      expect(link.getAttribute("target")).toBe("_blank");
+    }
   });
 
   it("asks once, naming what is lost, and keeps the channel when told to", async () => {

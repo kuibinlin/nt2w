@@ -9,6 +9,7 @@ from pydantic import BaseModel
 class UnreferencedChannel(BaseModel):
     id: uuid.UUID
     youtube_channel_id: str
+    youtube_url: str
     name: str | None
     """As YouTube gave it; null if it was never read."""
     video_count: int
