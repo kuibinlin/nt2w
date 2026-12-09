@@ -6,7 +6,8 @@ it. Each stage has its own stream and its own limit on the jobs it runs at
 once, so a worker never receives a job of a stage it does not run. For each
 message the worker claims the job in PostgreSQL, does the work while a
 heartbeat keeps the lease, and commits the outcome, with the work's result,
-only while the lease is still its own. Taskiq acknowledges the message after
+only while the lease is still its own; a save PostgreSQL refuses for a moment,
+during a restart, is tried again for as long as the lease may hold. Taskiq acknowledges the message after
 that commit, so a worker that dies before it leaves the message pending. A
 message for a job that is finished, running elsewhere or not yet due is
 acknowledged and dropped: the job's row, not the message, says when it must
@@ -18,6 +19,7 @@ would take longer than Docker waits.
 """
 
 import asyncio
+import random
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager, suppress
@@ -48,6 +50,7 @@ from nt2w.jobs.service import (
     postpone_job,
     release_job,
     resend_job,
+    retry_delay_seconds,
 )
 
 SaveResult = Callable[[AsyncSession], Awaitable[None]]
@@ -70,11 +73,12 @@ own when it is cancelled and checks it as it goes (the transcription stage does)
 # has a setting of its own (spec §17.3): the pipeline stages that use a model do.
 MAX_CONCURRENT_JOBS = 10
 
-# Saving a result is tried again this many times in all when PostgreSQL ends the
-# transaction for a passing reason (a deadlock, a lost connection), so that a
-# finished transcription is not thrown away and done again (spec §17.3).
-SAVE_ATTEMPTS = 3
-SAVE_RETRY_DELAY_SECONDS = 0.5
+# When PostgreSQL ends a worker's transaction for a passing reason (a restart,
+# a lost connection, a deadlock), the transaction is tried again after a wait
+# that doubles from about a second up to about eight, with jitter. Saving a
+# result is tried for as long as the lease may hold (`_complete_while_lease_may_hold`).
+DATABASE_RETRY_BASE_SECONDS = 1
+DATABASE_RETRY_MAX_SECONDS = 8
 
 # Wait before reconnecting after Redis went away, so a long outage is not a busy loop.
 RECONNECT_DELAY_SECONDS = 1
@@ -163,24 +167,45 @@ async def run_job(
         return
     log = log.bind(attempt=lease.attempt)
 
-    stop = stop or asyncio.Event()
-    working = asyncio.create_task(work(lease))
+    # The heartbeat keeps the lease until the outcome is saved, not only while
+    # the work runs: saving may wait for PostgreSQL to come back.
     beating = asyncio.create_task(_keep_lease(sessions, settings, lease))
+    try:
+        await _work_and_save_outcome(
+            sessions, settings, lease, work, stop or asyncio.Event(), beating, log
+        )
+    finally:
+        beating.cancel()
+        await asyncio.gather(beating, return_exceptions=True)
+
+
+async def _work_and_save_outcome(
+    sessions: async_sessionmaker[AsyncSession],
+    settings: JobSettings,
+    lease: Lease,
+    work: Work,
+    stop: asyncio.Event,
+    beating: asyncio.Task[None],
+    log: structlog.stdlib.BoundLogger,
+) -> None:
+    """Do the claimed job's work until it ends, the lease is lost or the worker stops; save what follows."""
+    working = asyncio.create_task(work(lease))
     stopping = asyncio.create_task(stop.wait())
     try:
         await asyncio.wait({working, beating, stopping}, return_when=asyncio.FIRST_COMPLETED)
     finally:
         # The heartbeat ends only when the lease is lost, and then the work must
         # stop too; when the worker is stopping, the work stops as well.
-        for task in (working, beating, stopping):
+        for task in (working, stopping):
             task.cancel()
-        await asyncio.gather(working, beating, stopping, return_exceptions=True)
+        await asyncio.gather(working, stopping, return_exceptions=True)
 
     if working.cancelled():
         if stop.is_set():
             await _give_back(sessions, lease, log)
             return
-        heartbeat_error = None if beating.cancelled() else beating.exception()
+        heartbeat_ended = beating.done() and not beating.cancelled()
+        heartbeat_error = beating.exception() if heartbeat_ended else None
         if heartbeat_error is not None:
             log.error(
                 "heartbeat crashed; work stopped, lease left to expire", exc_info=heartbeat_error
@@ -197,7 +222,7 @@ async def run_job(
         await _fail(sessions, settings, lease, error, log)
         return
     try:
-        await _complete_retrying_passing_errors(sessions, lease, working.result(), log)
+        await _complete_while_lease_may_hold(sessions, settings, lease, working.result(), log)
     except LeaseLost:
         log.warning("job lost to another worker before its outcome was saved; outcome discarded")
         return
@@ -208,28 +233,60 @@ async def run_job(
     log.info("job succeeded")
 
 
-async def _complete_retrying_passing_errors(
+async def _complete_while_lease_may_hold(
     sessions: async_sessionmaker[AsyncSession],
+    settings: JobSettings,
     lease: Lease,
     save: SaveResult | None,
     log: structlog.stdlib.BoundLogger,
 ) -> None:
-    """Complete the job, trying the transaction again if PostgreSQL ended it for a passing reason.
+    """Complete the job, trying again while PostgreSQL is away or ends the transaction for a passing reason.
 
-    The result is still in memory, so trying again costs one transaction; the
-    fencing check runs again each time.
+    The result is still in memory, and throwing it away means doing the work
+    (a download and transcription, say) again (spec §17.3). So the save is
+    tried until one lease term has passed since the work ended: the heartbeat
+    keeps the lease meanwhile whenever PostgreSQL answers, and without a beat
+    the lease has expired by then. Each try checks the lease again, so once
+    another worker has taken the job, the try raises `LeaseLost` and saves nothing.
+
+    Raises:
+        OperationalError: still failing after a lease term; the job will run again.
+        LeaseLost: another worker has taken the job.
     """
-    for attempt in range(1, SAVE_ATTEMPTS + 1):
+    clock = asyncio.get_running_loop()
+    give_up_at = clock.time() + settings.job_lease_seconds
+    failures = 0
+    while True:
         try:
             await _complete(sessions, lease, save)
             return
-        except OperationalError as error:  # a deadlock, a serialisation failure, a lost connection
-            if attempt == SAVE_ATTEMPTS:
+        except OperationalError as error:  # a restart, a lost connection, a deadlock
+            failures += 1
+            seconds_left = give_up_at - clock.time()
+            if seconds_left <= 0:
+                log.error(
+                    "saving the outcome failed for a whole lease term; giving up, "
+                    "and the job's work will run again",
+                    error_type=type(error.orig).__name__,
+                    failures=failures,
+                )
                 raise
             log.warning(
-                "saving the outcome failed; trying again", error_type=type(error.orig).__name__
+                "saving the outcome failed; trying again",
+                error_type=type(error.orig).__name__,
+                failures=failures,
             )
-            await asyncio.sleep(SAVE_RETRY_DELAY_SECONDS)
+            await asyncio.sleep(min(_database_retry_delay_seconds(failures), seconds_left))
+
+
+def _database_retry_delay_seconds(failures: int) -> float:
+    """The wait before trying a transaction again after `failures` failed tries."""
+    return retry_delay_seconds(
+        failures,
+        base_seconds=DATABASE_RETRY_BASE_SECONDS,
+        max_seconds=DATABASE_RETRY_MAX_SECONDS,
+        jitter=random.random(),
+    )
 
 
 async def _complete(

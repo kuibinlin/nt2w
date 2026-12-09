@@ -198,6 +198,30 @@ async def test_wi017_a_save_ended_by_a_deadlock_is_tried_again_without_redoing_t
     assert (len(works), len(saves)) == (1, 2)
 
 
+async def test_a_save_that_keeps_failing_is_given_up_after_one_lease_term(
+    sessions: Sessions, job_settings: JobSettings
+) -> None:
+    """Saving is tried while the lease may hold, never forever (WI-025 follow-up)."""
+    # A lease of three seconds, shorter than an operator may set, keeps the test short.
+    short_lease = job_settings.model_copy(update={"job_lease_seconds": 3})
+    saves: list[int] = []
+
+    async def save(session: AsyncSession) -> None:
+        saves.append(1)
+        raise OperationalError("UPDATE videos ...", {}, DeadlockDetected("deadlock detected"))
+
+    async def work(lease: Lease) -> SaveResult:
+        return save
+
+    job_id = await enqueue_noop_job(sessions)
+    await asyncio.wait_for(run_job(sessions, short_lease, job_id, work), timeout=10)
+
+    job = await load_job(sessions, job_id)
+    assert (job.status, job.attempts) == (JobStatus.RETRY_WAIT, 1)
+    assert job.last_error is not None and job.last_error.startswith("OperationalError")
+    assert len(saves) > 1
+
+
 async def test_wi014_c3_a_worker_that_lost_its_job_saves_nothing(
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
