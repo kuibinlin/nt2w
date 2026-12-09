@@ -571,6 +571,112 @@ for (const colourScheme of ["light", "dark"] as const) {
   );
 }
 
+// The Admin jobs page when things go wrong (UX-082 to UX-087): the scheduler
+// not ticking, an administrator with no destination, a queue that waits, and
+// failed jobs with their videos, one in a channel the administrator does not
+// follow. Made up here; the browser tests read the real API.
+const troubledJobs = {
+  queues: [
+    {
+      stage: "discovery",
+      waiting: 0,
+      waiting_to_retry: 0,
+      running: 0,
+      oldest_due_seconds: null,
+    },
+    {
+      stage: "process_video",
+      waiting: 12,
+      waiting_to_retry: 2,
+      running: 1,
+      oldest_due_seconds: 5 * 3600 + 120,
+    },
+    {
+      stage: "summarise_video",
+      waiting: 3,
+      waiting_to_retry: 0,
+      running: 0,
+      oldest_due_seconds: 40,
+    },
+    {
+      stage: "delivery",
+      waiting: 0,
+      waiting_to_retry: 0,
+      running: 0,
+      oldest_due_seconds: null,
+    },
+  ],
+  outcomes: [
+    { stage: "discovery", succeeded: 48, failed: 0, retried: 1 },
+    { stage: "process_video", succeeded: 9, failed: 2, retried: 3 },
+    { stage: "summarise_video", succeeded: 9, failed: 0, retried: 0 },
+    { stage: "delivery", succeeded: 27, failed: 0, retried: 0 },
+  ],
+  window_hours: 24,
+  scheduler: {
+    last_beat_at: new Date(Date.now() - 42 * 60_000).toISOString(),
+    age_seconds: 42 * 60,
+    is_stale: true,
+    stale_after_minutes: 10,
+  },
+  alerts: [],
+  failed_jobs: [
+    {
+      id: "6f1c8a5e-1d0b-4b8e-9d55-0a2f3c4d5e6f",
+      stage: "process_video",
+      error_class: "DownloadFailed",
+      attempts: 5,
+      finished_at: new Date(Date.now() - 3_600_000).toISOString(),
+      video: {
+        youtube_video_id: "queued00000",
+        title:
+          "Live from the Singapore FinTech Festival: panel on regional payments",
+        youtube_url: "https://www.youtube.com/watch?v=queued00000",
+        can_open: true,
+      },
+    },
+    {
+      id: "0b7d2c9e-4a3f-4e21-8c6d-9f0e1a2b3c4d",
+      stage: "process_video",
+      error_class: "AlignmentMismatch",
+      attempts: 3,
+      finished_at: new Date(Date.now() - 7_200_000).toISOString(),
+      video: {
+        youtube_video_id: "elsewhere01",
+        title: "港口自动化：东南亚的码头正在发生什么",
+        youtube_url: "https://www.youtube.com/watch?v=elsewhere01",
+        can_open: false,
+      },
+    },
+  ],
+  alert_destinations: 0,
+};
+
+for (const colourScheme of ["light", "dark"] as const) {
+  test(
+    `admin jobs in trouble in ${colourScheme}`,
+    { tag: "@screenshot" },
+    async ({ page }, testInfo) => {
+      const prefix = `admin-jobs-trouble-${testInfo.project.name}-${colourScheme}`;
+      await page.emulateMedia({ colorScheme: colourScheme });
+      await page.route("**/api/admin/jobs", (route) =>
+        route.fulfill({ json: troubledJobs }),
+      );
+      await page.goto("/admin/jobs");
+      await page.getByRole("heading", { name: "Queue" }).waitFor();
+      await capture(page, `${prefix}-top`);
+
+      await page
+        .getByRole("heading", { name: "Last 24 hours" })
+        .evaluate((element) => element.scrollIntoView());
+      await capture(page, `${prefix}-middle`);
+
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await capture(page, `${prefix}-end`);
+    },
+  );
+}
+
 // The Feed, Videos and Video details pages (WI-018), with made-up videos in
 // every state, a long title and Chinese text; the browser tests use the real API.
 function sampleVideo(
