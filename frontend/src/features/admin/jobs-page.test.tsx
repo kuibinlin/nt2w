@@ -206,6 +206,21 @@ describe("the Admin jobs page", () => {
     ).toBeTruthy();
   });
 
+  it("UX-082: does not call an empty alert list all clear while the scheduler, which runs the checks, is not ticking", async () => {
+    fetchMock.mockResolvedValue(
+      json(200, { ...QUIET, scheduler: { ...BUSY.scheduler } }),
+    );
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Queue" });
+    const alerts = section("Open alerts");
+    expect(within(alerts).queryByText(/^None\./)).toBeNull();
+    expect(alerts.textContent).toContain(
+      "NT2W’s checks run inside the scheduler, which is not ticking: until it ticks again, this list cannot be trusted, and new alerts may be neither raised nor sent.",
+    );
+    expect(screen.queryByText(/an alert is raised after/)).toBeNull();
+  });
+
   it("shows open alerts first, a stale scheduler, the queue, the day's outcomes and failures by error class", async () => {
     fetchMock.mockResolvedValue(json(200, BUSY));
     renderPage();
@@ -227,9 +242,15 @@ describe("the Admin jobs page", () => {
       "Not tried on administrators’ destinations yet.",
     );
 
+    expect(alerts.textContent).toContain("this list cannot be trusted");
+
     const scheduler = section("Scheduler");
     expect(within(scheduler).getByText("Not ticking")).toBeTruthy();
-    expect(within(scheduler).getByText(/after 10 minutes/)).toBeTruthy();
+    expect(
+      within(scheduler).getByText(
+        /the checks that raise alerts may have stopped with them/,
+      ),
+    ).toBeTruthy();
 
     const transcription = within(section("Queue")).getByRole("row", {
       name: /^Download and transcription/,

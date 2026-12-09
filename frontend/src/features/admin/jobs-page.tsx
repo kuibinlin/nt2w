@@ -64,7 +64,10 @@ export function JobsPage() {
           tried again every 30 seconds.
         </p>
       )}
-      <OpenAlerts alerts={jobs.alerts} />
+      <OpenAlerts
+        alerts={jobs.alerts}
+        checksMayHaveStopped={jobs.scheduler.is_stale}
+      />
       <Scheduler scheduler={jobs.scheduler} />
       <Queues queues={jobs.queues} />
       <Outcomes outcomes={jobs.outcomes} windowHours={jobs.window_hours} />
@@ -88,7 +91,17 @@ export function NotPermitted() {
   );
 }
 
-function OpenAlerts({ alerts }: { alerts: JobsOverview["alerts"] }) {
+/**
+ * The checks that raise alerts run in the scheduler's process (ADR-0021), so
+ * while the scheduler is not ticking an empty list is no sign that all is well.
+ */
+function OpenAlerts({
+  alerts,
+  checksMayHaveStopped,
+}: {
+  alerts: JobsOverview["alerts"];
+  checksMayHaveStopped: boolean;
+}) {
   const timeZone = useTimeZone();
   return (
     <section aria-labelledby="alerts-heading">
@@ -98,13 +111,26 @@ function OpenAlerts({ alerts }: { alerts: JobsOverview["alerts"] }) {
           <span className="text-muted-foreground"> ({alerts.length})</span>
         )}
       </h2>
-      {alerts.length === 0 ? (
-        <p className="mt-2 text-sm text-muted-foreground">
-          None. NT2W regularly checks disk space, the scheduler, waiting jobs,
-          repeated failures and backups, and sends each new alert to the
-          destinations of every administrator.
+      {checksMayHaveStopped ? (
+        <p className="mt-2 flex gap-2 text-sm font-medium text-destructive">
+          <TriangleAlertIcon
+            aria-hidden="true"
+            className="mt-0.5 size-4 shrink-0"
+          />
+          NT2W’s checks run inside the scheduler, which is not ticking: until it
+          ticks again, this list cannot be trusted, and new alerts may be
+          neither raised nor sent.
         </p>
       ) : (
+        alerts.length === 0 && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            None. The scheduler regularly checks disk space, waiting jobs,
+            repeated failures and backups, and sends each new alert to the
+            destinations of every administrator.
+          </p>
+        )
+      )}
+      {alerts.length > 0 && (
         <ul className="mt-3 space-y-3">
           {alerts.map((alert) => (
             <li
@@ -158,8 +184,8 @@ function Scheduler({ scheduler }: { scheduler: JobsOverview["scheduler"] }) {
       </p>
       {scheduler.is_stale && (
         <p className="mt-1 text-sm text-muted-foreground">
-          Scheduled checks are not starting. Its log says why; an alert is
-          raised after {scheduler.stale_after_minutes} minutes.
+          Scheduled channel checks are not starting, and the checks that raise
+          alerts may have stopped with them. Its log says why.
         </p>
       )}
     </section>
