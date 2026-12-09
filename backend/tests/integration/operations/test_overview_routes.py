@@ -8,8 +8,9 @@ import pytest
 from fastapi.testclient import TestClient
 from prometheus_client.parser import text_string_to_metric_families
 from pydantic import SecretStr
-from sqlalchemy import func, insert
+from sqlalchemy import func, insert, update
 
+from nt2w.accounts.tables import User, UserStatus
 from nt2w.core.settings import Settings
 from nt2w.jobs.tables import JobStage, JobStatus
 from nt2w.main import create_app
@@ -102,6 +103,38 @@ def test_c2_an_ordinary_user_is_not_permitted(two_users: TwoUsers, path: str) ->
 
     assert response.status_code == 403
     assert response.json()["code"] == "not_permitted"
+
+
+# The metrics route checks the session by hand rather than through `Depends`,
+# so the account's state is tested on both routes.
+@pytest.mark.parametrize("path", ["/admin/jobs", "/metrics"])
+async def test_c2_a_suspended_administrators_session_is_refused(
+    sessions: Sessions, administrator: SignedInUser, path: str
+) -> None:
+    async with sessions.begin() as session:
+        await session.execute(
+            update(User).where(User.id == administrator.id).values(status=UserStatus.SUSPENDED)
+        )
+
+    response = administrator.get(path)
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "not_authenticated"
+
+
+@pytest.mark.parametrize("path", ["/admin/jobs", "/metrics"])
+async def test_c2_an_administrator_who_must_change_their_password_is_refused(
+    sessions: Sessions, administrator: SignedInUser, path: str
+) -> None:
+    async with sessions.begin() as session:
+        await session.execute(
+            update(User).where(User.id == administrator.id).values(must_change_password=True)
+        )
+
+    response = administrator.get(path)
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "password_change_required"
 
 
 async def test_c1_an_administrator_sees_queues_outcomes_heartbeat_failures_and_open_alerts(
