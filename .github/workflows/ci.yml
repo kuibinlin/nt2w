@@ -30,6 +30,15 @@ jobs:
       - name: Install pnpm (the version in frontend/package.json)
         run: npm install --global "$(jq -r .packageManager frontend/package.json)"
 
+      # The conversion and transcription tests run the real FFmpeg; in CI the
+      # conversion tests fail without it instead of being skipped. The runner's
+      # own package, as the asr image installs Debian's (backend/Dockerfile).
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+          ffmpeg -version | head -n 1
+
       - name: Install
         run: make install
 
