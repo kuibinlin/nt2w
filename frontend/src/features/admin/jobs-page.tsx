@@ -203,7 +203,7 @@ function Scheduler({ scheduler }: { scheduler: JobsOverview["scheduler"] }) {
 /** A command an operator types on the host, to be read and copied as it is. */
 function Command({ children }: { children: string }) {
   return (
-    <code className="rounded-sm bg-muted px-1 font-mono [overflow-wrap:anywhere] text-foreground">
+    <code className="font-mono [overflow-wrap:anywhere] text-foreground">
       {children}
     </code>
   );
@@ -354,16 +354,27 @@ function FailedJobs({
         </p>
       ) : (
         <>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Each failed for good after its retries. Its full message is in the
-            log of the worker that ran it, next to its job ID:{" "}
-            <Command>docker compose logs transcription-worker</Command> for
-            download and transcription (
-            <Command>make transcription-log</Command> when that worker runs
-            outside Docker), <Command>docker compose logs worker</Command> for
-            the other stages.
-          </p>
-          <ul className="mt-3 divide-y border-y">
+          <div className="mt-1 text-sm text-muted-foreground">
+            <p>
+              Each failed for good after its retries. Its full message is in the
+              log of the worker that ran it, next to its job ID:
+            </p>
+            <ul className="mt-1 list-disc space-y-1 pl-5">
+              <li>
+                download and transcription:{" "}
+                <Command>docker compose logs transcription-worker</Command>, or{" "}
+                <Command>make transcription-log</Command> when that worker runs
+                outside Docker;
+              </li>
+              <li>
+                the other stages: <Command>docker compose logs worker</Command>.
+              </li>
+            </ul>
+          </div>
+          <ul
+            aria-labelledby="failed-heading"
+            className="mt-3 divide-y border-y"
+          >
             {failedJobs.map((job) => (
               <li key={job.id} className="space-y-1 py-3 text-sm">
                 <p className="font-medium">

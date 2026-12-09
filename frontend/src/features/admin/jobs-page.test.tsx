@@ -121,6 +121,12 @@ function section(name: string) {
   return screen.getByRole("region", { name });
 }
 
+function failedJobItems() {
+  return within(
+    screen.getByRole("list", { name: "Latest failed jobs" }),
+  ).getAllByRole("listitem");
+}
+
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -245,9 +251,7 @@ describe("the Admin jobs page", () => {
     renderPage();
 
     await screen.findByRole("heading", { name: "Queue" });
-    const [followed, unfollowed, discovery] = within(
-      section("Latest failed jobs"),
-    ).getAllByRole("listitem");
+    const [followed, unfollowed, discovery] = failedJobItems();
 
     const page = within(followed!).getByRole("link", {
       name: "港口自动化 Ports and cranes",
@@ -359,9 +363,7 @@ describe("the Admin jobs page", () => {
         .map((cell) => cell.textContent),
     ).toEqual(["12", "2", "3"]);
 
-    const [failed] = within(section("Latest failed jobs")).getAllByRole(
-      "listitem",
-    );
+    const [failed] = failedJobItems();
     expect(failed?.textContent).toContain(
       "Summary: SummaryModelUnavailableBecauseTheServerHasNoSuchModelLoaded",
     );
@@ -370,12 +372,19 @@ describe("the Admin jobs page", () => {
     expect(scheduler.textContent).toContain(
       "Its log says why: docker compose logs scheduler.",
     );
-    expect(section("Latest failed jobs").textContent).toContain(
-      "Its full message is in the log of the worker that ran it, next to its job ID: " +
-        "docker compose logs transcription-worker for download and transcription " +
-        "(make transcription-log when that worker runs outside Docker), " +
-        "docker compose logs worker for the other stages.",
+    const failedJobs = section("Latest failed jobs");
+    expect(failedJobs.textContent).toContain(
+      "Its full message is in the log of the worker that ran it, next to its job ID:",
     );
+    const [logs] = within(failedJobs).getAllByRole("list");
+    expect(
+      within(logs!)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "download and transcription: docker compose logs transcription-worker, or make transcription-log when that worker runs outside Docker;",
+      "the other stages: docker compose logs worker.",
+    ]);
     expect(failed?.textContent).toContain(
       "Job 6f1c8a5e-1d0b-4b8e-9d55-0a2f3c4d5e6f",
     );
