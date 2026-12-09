@@ -32,7 +32,7 @@ A new operator follows `docs/operations/setup.md` from a clean host to a running
 | Criterion | Statement | Test level | What the test does |
 |---|---|---|---|
 | C1 | The setup guide covers the operator's path from a clean host, and every `make` target and `NT2W_` setting it names exists | unit; manual reading | `test_release_documents.py` reads the guide: each `make <target>` is a target of the `Makefile`, each `scripts/…` exists, each `NT2W_…` is in `.env.example`; the guide was read against the scope list |
-| C2 | The version manifest is generated from the files that pin each version (interpreters, tools, image references with digests, model settings, direct packages, lockfile hashes), the committed file is current, and the CPU architecture is recorded per host | unit | `scripts/version-manifest.sh --check` passes on the committed file and fails, naming the fix, on a stale one; the host record was written and read |
+| C2 | The version manifest is generated from the files that pin each version (interpreters, tools, image references with digests, model settings, direct packages, lockfile hashes), the committed file is current, and the CPU architecture and GPU runtime are recorded per host | unit | `scripts/version-manifest.sh --check` passes on the committed file and fails, naming the fix, on a stale one; the host record was written and read |
 | C3 | The third-party notices list every package of the three lockfiles with the licence its installed metadata declares, the stack's images and the model weights; packages for other platforms are listed as such | manual (regenerated at release) | Run on this machine with both Python environments and `node_modules` installed; the package counts compared with the lockfiles |
 | C4 | The licence review names each item that needs attention for distribution under AGPL-3.0 (Redis, FFmpeg's build, yt-dlp and its GPL dependency, psycopg, sharp's libvips, the weights, the summary model, Grafana), says what was verified and how, and says that it is not legal advice | manual | Facts checked in this session: FFmpeg's configuration in a container of the pinned base; the SBOMs of `make sbom`; the Hugging Face and Ollama registries' licence metadata |
 | C5 | `README.md` says what NT2W is, its licence, and where to start | manual | Read |
@@ -70,3 +70,17 @@ A new operator follows `docs/operations/setup.md` from a clean host to a running
 ## Evidence
 
 ## Follow-ups
+
+- **Owner's decisions before a public release** (`docs/release/licence-review.md`):
+  - confirm ADR-0022 (AGPL-3.0-only), and decide on a contributor licence agreement before outside contributions;
+  - whether NT2W will ever publish images: if so, each image's copyleft components (Debian's GPL packages, FFmpeg's GPL build, sharp's LGPL libvips, psycopg's LGPL) need their licence texts and a source offer;
+  - the review of YouTube's terms and content rights that spec §12 and §16 ask for: not a licence question, and not done.
+- **Pin the model revisions** (spec §18.4): a tested commit of `Qwen/Qwen3-ASR-0.6B-hf`, `-1.7B-hf` and `Qwen/Qwen3-ForcedAligner-0.6B-hf` in the dependency baseline, through `/dependency`. Today each operator chooses one. The newest commits on 2026-12-10 were `7f1569a4…`, `bcd2b5b7…` and `c07281df…` (Hugging Face API); not tested here.
+- **A link to the source in the interface** (AGPL §13): the footer or an About text pointing to the repository, so that a modified instance's users see the offer. A UI change, so a fix with a screenshot.
+- **sharp in the frontend image**: NT2W does not use `next/image`, yet the image carries sharp and its LGPL libvips. Leaving it out of the standalone output would remove a binary and a licence question.
+- **An install path for operators without development tools**: `make install` installs uv's and pnpm's development environments; an operator needs only Docker, `.env` and the Makefile's Compose commands.
+- **`CLAUDE.md`**: the Commands section can list `make version-manifest` and `make third-party-notices` (the coordinator edits it). The `/dependency` skill could say "regenerate the manifest after a lockfile or image change" (`.claude/` is the owner's).
+- **Specification** (`/spec-change`, not made here): §18.5 can point to `docs/release/version-manifest.md`, `THIRD_PARTY_NOTICES.md` and `docs/release/licence-review.md`; §16's licence bullet can say the review is written and what stays open.
+- The SBOMs name each image by its saved file (`/inputs/backend.tar`, WI-028's follow-up); the review read them by image name.
+- FFmpeg's Debian package is not pinned to a version: Debian drops superseded versions from its mirror, so a pin would break builds. The version is read again at each release.
+- taskiq-dependencies declares no licence; its licence file begins "MIT License". Confirm by reading it once, or ask upstream to declare it.
