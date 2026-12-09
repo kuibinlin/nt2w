@@ -29,10 +29,11 @@ const signInSchema = z.object({
 
 type SignIn = z.infer<typeof signInSchema>;
 
-// The API's own wording for these is written for people (WI-006).
+// The API's own wording for these is written for people (WI-006, WI-029).
 const explainedCodes = new Set<ProblemCode>([
   "invalid_credentials",
   "account_not_active",
+  "too_many_requests",
 ]);
 
 async function signInFailure(response: Response): Promise<string> {

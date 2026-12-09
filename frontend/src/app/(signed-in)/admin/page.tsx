@@ -8,6 +8,7 @@ import { signInPathFor } from "@/features/accounts/sign-in-path";
 import { AccountList } from "@/features/admin/account-list";
 import { fetchAccounts } from "@/features/admin/accounts";
 import { CreateAccountForm } from "@/features/admin/create-account-form";
+import { UnreferencedChannels } from "@/features/admin/unreferenced-channels";
 import { WaitingAccounts } from "@/features/admin/waiting-accounts";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
@@ -16,7 +17,8 @@ export const metadata: Metadata = { title: "Admin" };
 
 /**
  * Accounts: those waiting for approval first, then everyone else, then a form
- * to create one (design brief T8). The API decides who may see it.
+ * to create one (design brief T8); last, the channels no one follows, to purge
+ * (WI-029). The API decides who may see it.
  */
 export default async function AdminPage() {
   const [accounts, user] = await Promise.all([
@@ -83,6 +85,10 @@ export default async function AdminPage() {
           It can sign in at once, with a temporary password you pass on.
         </p>
         <CreateAccountForm />
+      </section>
+
+      <section aria-labelledby="unreferenced-heading" className="mt-10">
+        <UnreferencedChannels />
       </section>
     </>
   );
