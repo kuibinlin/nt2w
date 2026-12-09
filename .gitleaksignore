@@ -1,0 +1,11 @@
+# Findings in old commits that are not secrets and cannot be marked in place,
+# because history is not rewritten. One fingerprint per line, in the form
+# commit:file:rule:line (gitleaks prints it when run with --verbose). For a
+# line in the present files, end the line with a "gitleaks:allow" comment
+# instead.
+
+# The alphabet that temporary passwords are drawn from, not a password.
+465c1e3d64feffaeb39e34204a1266125478c202:backend/src/n2watch/accounts/administration.py:generic-api-key:32
+
+# Base64 of "do-not-print-me", a test value for a notification key of the wrong length.
+410452fff0a2acdd74b46dcf472e073fd488ce6d:backend/tests/unit/test_settings.py:generic-api-key:141

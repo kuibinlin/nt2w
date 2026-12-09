@@ -1,0 +1,17 @@
+# Secret scanning (the pre-commit hook and CI): gitleaks' own rules, plus what
+# this repository's made-up fixtures look like, so that they are not reported.
+#
+# A fixture is allowed by its form, never by its file or its line: a real
+# secret pasted into a test is still reported.
+
+[extend]
+useDefault = true
+
+# Slack webhook fixtures use the made-up workspace T0EXAMPLE1 and app
+# B0EXAMPLE2 (A0EXAMPLE2 for a workflow). Write new fixtures the same way.
+# The pattern is matched against the address that was found. It leaves the
+# host out, because some fixtures alter the host on purpose.
+[[allowlists]]
+description = "Made-up Slack webhook addresses in tests"
+targetRules = ["slack-webhook-url"]
+regexes = ['''/(?:services|workflows)/T0EXAMPLE1/[AB]0EXAMPLE2/''']

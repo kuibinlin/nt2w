@@ -29,7 +29,7 @@ from nt2w.accounts.tables import AuditAction, User, UserRole, UserStatus
 
 # Lower-case letters and digits without look-alikes (no i, l, o, 0 or 1), easy
 # to read out and to type on a phone: 20 of them hold about 99 bits.
-TEMPORARY_PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+TEMPORARY_PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # not a secret: gitleaks:allow
 TEMPORARY_PASSWORD_LENGTH = 20
 
 
