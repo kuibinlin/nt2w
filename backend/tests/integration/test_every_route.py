@@ -8,7 +8,8 @@ classify a new route, add one line:
 
 - `access` is who may use it: `PUBLIC` (anyone, signed in or not), `SIGNED_IN`
   (any signed-in account, even one that must still change its password),
-  `USER` (a signed-in account with its own password; most routes) or `ADMIN`.
+  `USER` (a signed-in account with its own password; most routes), `ADMIN`,
+  or `ADMIN_OR_TOKEN` (an administrator, or the operator's bearer token).
 - `names` is what the route's ID names, when it takes one outside the
   administration routes: a path parameter, or a query or body field named
   `channel` or ending in `_id`. C1 fails until it is said. An ID under another
@@ -47,7 +48,12 @@ from nt2w.accounts.tables import UserRole
 from nt2w.core.settings import Settings
 from nt2w.main import create_app
 from tests.integration.accounts_support import run_sql
-from tests.integration.conftest import FakePlatforms, SignedInUser, sign_in_new_user
+from tests.integration.conftest import (
+    FakeChannelResolver,
+    FakePlatforms,
+    SignedInUser,
+    sign_in_new_user,
+)
 from tests.integration.library_support import (
     FIRSTS,
     FIRSTS_CHANNEL,
@@ -63,9 +69,12 @@ class Access(Enum):
     SIGNED_IN = auto()
     USER = auto()
     ADMIN = auto()
+    ADMIN_OR_TOKEN = auto()
+    """An administrator's session, or `Authorization: Bearer <NT2W_METRICS_TOKEN>` when it is set (WI-026)."""
 
 
 PUBLIC, SIGNED_IN, USER, ADMIN = Access.PUBLIC, Access.SIGNED_IN, Access.USER, Access.ADMIN
+ADMIN_OR_TOKEN = Access.ADMIN_OR_TOKEN
 
 
 class Names(Enum):
@@ -152,6 +161,9 @@ ROUTES: dict[tuple[str, str], Route] = {
     ("POST", "/admin/accounts/{account_id}/reactivate"): Route(ADMIN),
     ("PUT", "/admin/accounts/{account_id}/role"): Route(ADMIN, body={"role": "admin"}),
     ("POST", "/admin/accounts/{account_id}/reset-password"): Route(ADMIN),
+    ("GET", "/admin/jobs"): Route(ADMIN),
+    # Operations: Prometheus scrapes with the operator's token.
+    ("GET", "/metrics"): Route(ADMIN_OR_TOKEN),
 }
 
 STATE_CHANGING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -206,7 +218,7 @@ def unnamed(table: dict[tuple[str, str], Route], app: FastAPI) -> list[tuple[str
         (method, path)
         for (method, path), route in table.items()
         if (method, path) in registered_routes(app)
-        and route.access != ADMIN
+        and route.access not in (ADMIN, ADMIN_OR_TOKEN)
         and bool(naming_parameters(app, method, path)) != (route.names is not None)
     )
 
@@ -331,7 +343,7 @@ def test_c2_without_a_live_session_every_route_but_the_public_ones_asks_to_sign_
     api_client: TestClient, ended_sessions: dict[str, str | None]
 ) -> None:
     for kind, token in ended_sessions.items():
-        for method, path in routes_for(SIGNED_IN, USER, ADMIN):
+        for method, path in routes_for(SIGNED_IN, USER, ADMIN, ADMIN_OR_TOKEN):
             response = send(api_client, method, path, SOME_ID, token)
 
             assert response.status_code == HTTPStatus.UNAUTHORIZED, (kind, method, path)
@@ -353,7 +365,7 @@ def test_c3_a_regular_user_is_refused_every_administration_route_even_aimed_at_t
 ) -> None:
     user = sign_in_new_user(api_settings, api_client, "regular")
 
-    for method, path in routes_for(ADMIN):
+    for method, path in routes_for(ADMIN, ADMIN_OR_TOKEN):
         response = send(api_client, method, path, str(user.id), user.session_token)
 
         assert response.status_code == HTTPStatus.FORBIDDEN, (method, path)
@@ -373,7 +385,7 @@ def test_c3_an_account_that_must_change_its_password_reaches_only_the_routes_to_
         api_settings, api_client, "temporary", role=UserRole.ADMIN, must_change_password=True
     )
 
-    for method, path in routes_for(USER, ADMIN):
+    for method, path in routes_for(USER, ADMIN, ADMIN_OR_TOKEN):
         response = send(api_client, method, path, SOME_ID, user.session_token)
 
         assert response.status_code == HTTPStatus.FORBIDDEN, (method, path)
@@ -382,6 +394,40 @@ def test_c3_an_account_that_must_change_its_password_reaches_only_the_routes_to_
         response = send(api_client, method, path, SOME_ID, user.session_token)
 
         assert problem_code(response) not in ACCESS_REFUSALS, (method, path, response.text)
+
+
+def test_c3_a_token_route_answers_the_configured_token_only(
+    api_settings: Settings,
+    api_client: TestClient,
+    channel_resolver: FakeChannelResolver,
+    fake_platforms: FakePlatforms,
+) -> None:
+    """A token is checked on its own: a wrong one is refused, and none is accepted while unset."""
+    token = "example-metrics-token-0123456789abcdef"  # made up; gitleaks allows this form
+    with_token = create_app(
+        api_settings.model_copy(update={"metrics_token": SecretStr(token)}),
+        channel_resolver=channel_resolver,
+        notification_transport=fake_platforms.transport,
+    )
+    refused = [f"Bearer {token}x", f"Bearer {token[:-1]}", token, "Bearer ", f"Basic {token}"]
+
+    with TestClient(with_token) as client:
+        for method, path in routes_for(ADMIN_OR_TOKEN):
+            right = send(
+                client, method, path, SOME_ID, headers={"authorization": f"Bearer {token}"}
+            )
+            assert right.status_code == HTTPStatus.OK, (method, path)
+            for header in refused:
+                response = send(client, method, path, SOME_ID, headers={"authorization": header})
+
+                assert response.status_code == HTTPStatus.UNAUTHORIZED, (method, path, header)
+                assert problem_code(response) == "not_authenticated", (method, path, header)
+    for method, path in routes_for(ADMIN_OR_TOKEN):
+        unset = send(
+            api_client, method, path, SOME_ID, headers={"authorization": f"Bearer {token}"}
+        )
+
+        assert unset.status_code == HTTPStatus.UNAUTHORIZED, (method, path)
 
 
 # C4: nothing changes at another site's request.
