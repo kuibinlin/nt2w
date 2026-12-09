@@ -118,6 +118,11 @@ class ProcessingJob(Base):
             "lease_expires_at",
             postgresql_where=text("status = 'running'"),
         ),
+        # A video's jobs of one stage, such as the newest `process_video` job
+        # each video in a list shows its state by (WI-030). Not partial: a
+        # prepared statement's stage is a parameter, which cannot prove a
+        # partial index's condition.
+        Index("ix_processing_jobs_video_id_stage", "video_id", "stage"),
     )
 
 

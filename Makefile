@@ -17,7 +17,7 @@ FRONTEND := cd frontend && $(FNM) pnpm --silent
 export DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE ?= /var/run/docker.sock
 
-.PHONY: help install check format format-check lint types test api-types up down transcription-worker-native transcription-log summary-model-log create-admin db-reset stack-test criteria
+.PHONY: help install check format format-check lint types test api-types up down transcription-worker-native transcription-log summary-model-log create-admin db-reset stack-test load-test criteria
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-13s %s\n", $$1, $$2}'
@@ -109,6 +109,9 @@ db-reset: ## Delete the local database and job queue, keeping the models, and st
 
 stack-test: ## End to end: a clean copy of the committed tree, installed, started and checked
 	scripts/stack-test.sh
+
+load-test: ## Synthetic library of 100 accounts and 5,000 subscriptions in a throwaway stack: latency, isolation and queue lag (minutes; not in check or CI)
+	scripts/load-test.sh
 
 criteria: ## List acceptance criteria that no test names
 	scripts/untested-criteria.sh

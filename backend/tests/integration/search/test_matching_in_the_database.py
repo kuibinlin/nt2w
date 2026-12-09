@@ -183,6 +183,26 @@ async def test_c5_a_title_or_summary_match_is_video_level_with_no_invented_time(
         assert video.transcript.occurrence_count == 0
 
 
+@pytest.mark.parametrize("typed", ["zq", "Q", "政"], ids=["two", "one", "one-han"])
+async def test_wi030_a_search_too_short_for_the_indexes_finds_transcripts_titles_and_summaries(
+    library: Library, typed: str
+) -> None:
+    """WI-030 C8: under three characters the texts are scanned, not indexed; they match alike."""
+    channel = await library.add_channel()
+    await library.add_video(channel, title="by transcript", transcript=["a zq 政 b"])
+    await library.add_video(channel, title="zq 政 in the title", transcript=["Nothing."])
+    await library.add_video(channel, title="by summary", transcript=["Rain."], summary="zq 政")
+    await library.add_video(channel, title="no transcript yet, zq 政")
+    await library.add_video(channel, title="nowhere", transcript=["Rain."], summary="Sun.")
+
+    assert await found_titles(library, typed) == {
+        "by transcript",
+        "zq 政 in the title",
+        "by summary",
+        "no transcript yet, zq 政",
+    }
+
+
 async def test_unicode_is_compared_in_nfc(library: Library) -> None:
     """OD-19: an accent typed as one character matches the same accent stored as two, and back."""
     channel = await library.add_channel()

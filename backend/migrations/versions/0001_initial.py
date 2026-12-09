@@ -266,6 +266,9 @@ def upgrade() -> None:
         unique=True,
         postgresql_where=sa.text("stage = 'process_video' AND status <> 'failed'"),
     )
+    # A video's jobs of one stage: the lists read each video's newest
+    # `process_video` job (WI-030). Not partial, so that a prepared statement can use it.
+    op.create_index("ix_processing_jobs_video_id_stage", "processing_jobs", ["video_id", "stage"])
     op.create_table(
         "transcript_segments",
         sa.Column("id", sa.BigInteger(), sa.Identity(), primary_key=True),
@@ -584,6 +587,7 @@ def downgrade() -> None:
     op.drop_table("audit_events")
     op.drop_table("summaries")
     op.drop_table("transcript_segments")
+    op.drop_index("ix_processing_jobs_video_id_stage", "processing_jobs")
     op.drop_index("uq_processing_jobs_process_video_not_failed", "processing_jobs")
     op.drop_column("processing_jobs", "video_id")
     op.drop_table("videos")

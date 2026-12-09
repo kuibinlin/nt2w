@@ -42,6 +42,16 @@ def test_ac18_each_user_finds_only_the_videos_of_channels_they_follow(
     assert found(second, q="新加坡") == []
 
 
+def test_ac18_a_search_too_short_for_the_indexes_also_finds_only_the_users_videos(
+    two_user_library: TwoUserLibrary,
+) -> None:
+    """AC-18 for the scan of WI-030: `新加` is two characters, so no trigram index is read."""
+    first, second = two_user_library.first, two_user_library.second
+
+    assert found(first, q="新加") == [FIRSTS.youtube_video_id]
+    assert found(second, q="新加") == []
+
+
 @pytest.mark.parametrize(
     "hidden",
     [SECONDS.youtube_video_id, UNFOLLOWED.youtube_video_id],
