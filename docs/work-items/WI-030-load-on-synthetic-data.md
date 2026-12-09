@@ -1,6 +1,6 @@
 # WI-030: An operator can load a throwaway NT2W with 100 accounts and 5,000 subscriptions of synthetic data and read how it holds up
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M6 (slice 5, the load part)
 - **Requirements:** spec §12 (performance: paginated search and feeds), FR-02 (isolation under load), FR-12 and FR-13 (search), §17.3 (queue)
 - **Spec sections:** §12, §17.6, §17.8 (the load-test gate), §17.9 (capacity model), §18.5
@@ -24,14 +24,14 @@
 
 - **SLOs and the benchmark on the deployment host** (OD-01, OD-24's open part, ADR-0020): roadmap M6 slice 5's other half.
 - ASR real-time factor, summary throughput and discovery against YouTube: they need real models and real channels (M3 slice 7's benchmark, OD-01).
-- Per-client rate limits (WI-029). When they land, the load test's single client address will meet the search limit; see Follow-ups.
+- Rate limits themselves (WI-029). The load stack raises the per-account search limit to its highest, since its clients search without pause; the results say so.
 - A load-testing tool (Locust, k6): Python with the backend's own httpx2 and psycopg is enough for closed-loop clients and adds no dependency.
 
 ## Criteria and test plan
 
 | Criterion | Statement | Test level | What the test does |
 |---|---|---|---|
-| C1 | The harness seeds 100 active accounts and 5,000 subscriptions (about 5% paused) over 1,500 channels, with 30,000 videos, their transcripts, summaries and job history, into the throwaway stack only; nothing reaches YouTube or another outside service | manual (recorded) | `make load-test` prints the counts read back from the database; no scheduler runs, no job but the burst's no-op jobs is queued, and the run fails if any other job appears |
+| C1 | The harness seeds 100 active accounts and 5,000 subscriptions (about 5% paused) over 1,500 channels, with 30,000 videos, their transcripts, summaries and job history, into the throwaway stack only; nothing reaches YouTube or another outside service | manual (recorded) | `make load-test` prints the counts read back from the database; no scheduler runs; the run fails if a worker claimed any job but the burst's no-op jobs |
 | C2 | Search latency p50, p95 and p99 is measured at 10, 50 and 100 concurrent clients for queries of 1, 2, 3, 5, 8, 14 and 57 characters, English and Chinese | manual (recorded) | The run's search table |
 | C3 | Feed and videos-list latency p50, p95 and p99 is measured at the same concurrency, first page and later pages | manual (recorded) | The run's list table |
 | C4 | Isolation holds under load: every video in every feed, list and search answer belongs to a channel its user follows with an enabled subscription; another user's video is 404 and its channel's marker word finds nothing; the user's own channel's marker finds its videos. One violation fails the run | manual (recorded), plus the existing AC-18 and access-rule tests | Checked on every answer during the run, not a sample |
@@ -40,15 +40,18 @@
 | C7 | The numbers are recorded with the machine, Docker's resources, the date and the conditions, labelled as a development machine and not SLOs | manual | `docs/operations/load-test-results.md` |
 | C8 | A fault the load exposes is fixed with a test that fails without the fix | unit or integration | Named in Evidence, one per fault |
 
-Failure cases: wrong user (C4, under concurrency) · a fault the harness itself would hide (it fails on any status other than the expected one, and on any job it did not queue).
+Failure cases: wrong user (C4, under concurrency) · a fault the harness itself would hide: an answer other than the one expected is counted and printed per operation and status; a hidden video shown, a marker found or missed, or a job claimed that was not the burst's, fails the run.
 
 ## Approach
 
 - **Where the harness runs.** In a container of the backend's own image, on the throwaway stack's network, like the browser test's Playwright. It reaches PostgreSQL directly to seed and to time the queue, and the frontend at `http://frontend:3000` to measure what a browser would meet, proxy included. Nothing new is installed, on the host or in an image: the image already has psycopg, httpx2 and the `nt2w` code the seed reuses (`join_texts`, the password hasher). The harness's files are mounted read-only.
 - **Which services.** PostgreSQL, Redis, the migration, the API, the frontend, the dispatcher and one general worker: the default stack without the scheduler, whose checks would queue discovery jobs that ask YouTube about made-up channels.
 - **The library.** 1,500 channels; each user follows 15 channels that give every channel at least one follower and 35 more drawn with weights falling with popularity, so popular channels are shared by many users: 5,000 subscriptions, about 5% of them paused. Each channel has 20 videos over the last 40 days (§17.9's 0.5 uploads a day). 90% have a transcript and a summary, 5% a transcript only, 5% are waiting for their job. A transcript is 150 segments (about 15,000 characters, a 20-minute video), English or Mandarin, from WI-020's vocabulary, so that the two measurements' corpora are alike. Job history as 40 days of the queue would leave: a `process_video` and `summarise_video` job per video, three discovery checks a day per channel, and a delivery per follower of each summarised video, each with its outbox event. Rare phrases are planted as in WI-020; each channel's titles hold a marker word (`chan0042`) that the isolation probes search for.
-- **Clients.** Closed loop, no pause between requests, one signed-in account per client (clients beyond 100 reuse accounts). Each client picks search, feed or videos list in turn; a fixed duration per concurrency level. This is a stress far above 100 people reading, which is the point: the numbers say where the instance's limits are, not what a user will meet.
-- **Queue lag.** After the HTTP phases, so that the two do not mix. One transaction writes 5,000 no-op jobs with their outbox events, as `enqueue_job` does; the lag of each is `finished_at − created_at`, both from PostgreSQL's clock.
+- **Clients.** Closed loop, no pause between requests, one signed-in account per client. Each client cycles through search, feed, videos list (up to three pages), search and an isolation probe, and opens the first result's transcript after a search; a fixed duration per concurrency level. This is a stress far above 100 people reading, which is the point: the numbers say where the instance's limits are, not what a user will meet.
+- **Queue lag.** After the HTTP phases, so that the two do not mix. One transaction writes 5,000 no-op jobs with their outbox events, as `enqueue_job` does; the lag of each is `finished_at − created_at`, both from PostgreSQL's clock, split at the event's `published_at` into the dispatcher's part and the worker's.
+- **Rate limits.** WI-029 (merged during this item) limits searches to 60 a minute per account. The load stack sets `NT2W_SEARCH_ACCOUNT_LIMIT` to its highest, 10,000: the test measures what the instance serves, and closed-loop clients would otherwise mostly measure `429`. Sign-in has no per-client limit without a trusted proxy, so one address signing in 100 accounts is not refused.
+- **Errors are measurements, violations are failures.** An answer other than the one expected (a search past its time limit, a `500`) is counted per operation and status and printed with its level; the run goes on. Anything the access rule forbids, or a job other than the burst's claimed by a worker (which could have asked YouTube for something), fails the run.
+- **Fixes the load found** (Evidence): an index on `processing_jobs (video_id, stage)`, not partial, because a prepared statement's stage is a parameter that cannot prove a partial index's condition; and searches shorter than three characters, which no trigram index can serve, matched within the user's own videos (reached through their channels) rather than across the library and filtered afterwards. Three characters and more keep WI-020's trigram plan, which its C8 test holds.
 
 ## Steps
 
@@ -61,21 +64,60 @@ Failure cases: wrong user (C4, under concurrency) · a fault the harness itself 
 
 ## Progress
 
-2026-12-10: work item written.
+2026-12-10 (2026-12-09 UTC): all steps done. The first run served 7.8 requests a second at 10 clients: the lists read the whole job history for each video, and short searches scanned the whole library. Both fixed with tests (Evidence). `part-two` merged in (WI-026 to WI-029), the search limit raised in the load stack, and the guard against claimed jobs corrected: the seed had put the newest discovery checks at the run's own start, so they looked claimed during it. The final run passed every check; its numbers are in `docs/operations/load-test-results.md`. In review.
 
 ## Done checklist
 
-- [ ] Every criterion has a passing test (or a dated manual check), recorded in `docs/traceability.md` for gate checks
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] A second user cannot see or change what was added
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] Dependencies added are pinned and recorded; nothing unlisted was added without asking
-- [ ] No secret, credential or transcript text in logs, fixtures or commits
-- [ ] A schema change is in the migration and builds from empty (`0001_initial`, ADR-0004)
-- [ ] Specification, ADRs, open decisions and code agree
+- [x] Every criterion has a passing test (or a dated manual check), recorded in `docs/traceability.md` for gate checks
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] A second user cannot see or change what was added: the search change keeps the access rule in the query; AC-18 is tested for a short search too, and 200,019 videos under load were checked
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [x] Dependencies added are pinned and recorded; nothing unlisted was added without asking: none added
+- [x] No secret, credential or transcript text in logs, fixtures or commits: the load stack's passwords are random per run and reach the harness through the environment, not its command line
+- [x] A schema change is in the migration and builds from empty (`0001_initial`, ADR-0004)
+- [x] Specification, ADRs, open decisions and code agree: no SLO is set (ADR-0020)
 - [ ] Independent review done; findings handled
-- [ ] What was not verified is stated
+- [x] What was not verified is stated
 
 ## Evidence
 
+### The load test
+
+`make load-test` on 2026-12-09, 16:51 to 17:02 UTC, at `310e2b5`: exit 0, "Every check passed." The full tables, the machine (Apple M4 Max, 16 cores, 64 GiB; Rancher Desktop's VM with 12 CPUs and 47 GiB) and the conditions are in `docs/operations/load-test-results.md`. In short, on this machine with the default container limits:
+
+- **C1:** 100 accounts, 5,000 subscriptions (246 paused) over 1,500 channels, 30,000 videos (28,511 transcribed, 27,010 summarised), 4,276,650 segments, 323,822 jobs; 1,921 MB; seeded and analysed in 308 s. No job but the burst's was claimed.
+- **C2, C3:** 103.3 requests a second at 10 clients, 90.8 at 50, 92.7 at 100, with PostgreSQL at its 2-CPU limit throughout. At 10 clients, p95: feed 110 ms, videos 107 ms, rare searches of 5 to 57 characters 101 to 104 ms, one-character searches 541 to 563 ms, common words of three or five characters 1,912 to 2,131 ms. At 100 clients, p95 1.7 to 2.2 s for lists and transcripts, 2.7 to 3.8 s for searches. No error at any level.
+- **C4:** 200,019 videos in answers checked, 1,623 probes, 0 violations.
+- **C5:** 5,000 no-op jobs: written to succeeded p50 27.6 s, p95 52.6 s, p99 54.8 s, longest 54.9 s; published to succeeded p50 103 ms, p95 190 ms. The dispatcher's 100 events a pass is the ceiling.
+- **C6:** nothing of `nt2w-load-test` was left after the final run (`docker compose ls -a`, `docker volume ls`, `docker network ls`) nor after the first (`docker compose ps`, `docker volume ls`), which had failed in its last phase. `make check`, the stack test and CI do not name it.
+- **C7:** `docs/operations/load-test-results.md`, headed as one development machine and not SLOs.
+- **Contention:** sampled every 10 seconds during the final run, the only containers in Docker were the stack and the load generator. The run before it, on the same code but for the seed's history ending at the run's start, served 103.5, 92.1 and 90.4 requests a second.
+
+### C8: faults found and fixed
+
+1. **The feed and the videos list read the whole job history for each video on the page.** `EXPLAIN (ANALYZE, BUFFERS)` on the seeded database: a sequential scan of `processing_jobs` (323,821 rows removed by its filter) once per row, 21 times: 336 ms for the feed's query, 314 ms for the videos list's, about 157,000 buffers each. With `ix_processing_jobs_video_id_stage`: 3.3 ms and 4.0 ms. Test: `backend/tests/integration/test_library_query_plans.py` (feed and videos; seen failing without the index).
+2. **Searches of one or two characters matched every video's text and kept the user's afterwards.** On the seeded database, idle, two runs each: `a` 1,273 and 1,227 ms, `的` 1,234 and 1,249 ms, `zq` 1,277 and 1,354 ms, `政府` 1,459 and 1,432 ms; reaching the user's 940 videos through their channels first: 54 and 40 ms, 41 and 37 ms, 17 and 16 ms, 18 and 17 ms. Tests: `backend/tests/integration/search/test_query_plans.py::test_wi030_a_search_too_short_for_the_indexes_scans_only_the_users_videos` (the transcript is compared only on videos reached by `ix_videos_channel_id`; seen failing without the fix); `test_matching_in_the_database.py::test_wi030_a_search_too_short_for_the_indexes_finds_transcripts_titles_and_summaries` (one and two characters, English and Han); `test_search_access.py::test_ac18_a_search_too_short_for_the_indexes_also_finds_only_the_users_videos`.
+
+At 10 clients, first run against final: 7.8 against 103.3 requests a second; feed p50 1,902 against 52 ms; `a` p50 4,812 against 182 ms.
+
+### Checks
+
+`make check` at `310e2b5` (after the last code change, with `part-two` merged), 2026-12-09: exit 0. `289 files already formatted`; `All checks passed!`; `Contracts: 1 kept, 0 broken.`; `Success: no issues found in 289 source files`; `1621 passed in 209.36s`; frontend `Tests  239 passed (239)`; API types up to date.
+
+### Not verified
+
+- Any deployment host, and any container limits but the defaults: the numbers describe this machine only.
+- Real data: the text is synthetic, segments carry no word tokens (`[]`), and every video is 20 minutes long.
+- Pages in a browser: the load goes through the frontend's proxy to the API, not through rendered pages.
+- The scheduler, discovery, transcription, summaries and deliveries under load: none runs in the load stack.
+- Behind a reverse proxy, with the per-client sign-in limit on.
+
 ## Follow-ups
+
+- **SLOs and the benchmark on the deployment host** (OD-01, OD-24's open part, ADR-0020): run `make load-test` there, with the container limits the host will have, and set SLOs from it. Roadmap M6 slice 5 stays open for this.
+- **Common words of three characters or more** (`the`, `which`): the trigram index finds most of the library and each candidate is then checked: about 180 ms on an idle database once cached, p95 about 2 s at 10 clients. Matching within the user's own videos, as short searches now do, took 13 to 35 ms for one and two characters; it was not measured for these words. Choosing per search (for example by the size of the user's own library) would help; WI-020's C8 keeps the trigram plan for three characters and more, so this is the owner's decision.
+- **The dispatcher publishes at most 100 events a second** (one batch per one-second pass): a burst of 5,000 jobs waits up to 52 s to be published. No stage needs more today; publishing until a batch comes back short would remove the ceiling if one ever does (ADR-0005's area, with a reliability review).
+- **Finished jobs are kept for ever.** At this load the queue adds about 8,400 jobs and outbox events a day (three checks of 1,500 channels, 750 videos with their transcription, summary and deliveries): about 3 million a year. Nothing scans them now that the lists use the index, but the tables and dumps grow. A retention for finished jobs belongs with OD-23.
+- **PostgreSQL's limit of 2 CPUs and 1 GiB** is what limits throughput on this machine. Its size on the deployment host comes from the benchmark there.
+- **The lists load each video's full transcript** (`select(Video)`), about 15,000 characters a row, which the response does not use. Not measured as a cost here; deferring the column is cheap if a measurement shows it matters.
+- No specification edit is needed: §17.6 already asks for bounded scans of very short queries and for candidates to be found by the user's subscriptions first.
