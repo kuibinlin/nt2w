@@ -11,6 +11,7 @@ const pages = [
   { name: "home", path: "/" },
   { name: "not-found", path: "/no-such-page" },
   { name: "change-password", path: "/change-password" },
+  { name: "admin-jobs", path: "/admin/jobs" },
 ];
 
 // Made-up channels in each state the Channels page shows, with a long name and a Chinese one.

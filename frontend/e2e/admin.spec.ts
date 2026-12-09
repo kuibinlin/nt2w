@@ -183,3 +183,24 @@ test("an action the API refuses says why, after asking once (C9)", async ({
     "This is the last active administrator. Make another account an administrator first.",
   );
 });
+
+test("an administrator goes from Accounts to Jobs and sees alerts, the scheduler and the queue (WI-026 C3)", async ({
+  page,
+}) => {
+  await page.goto("/admin");
+  const sections = page.getByRole("navigation", { name: "Admin" });
+  await expect(
+    sections.getByRole("link", { name: "Accounts" }),
+  ).toHaveAttribute("aria-current", "page");
+
+  await sections.getByRole("link", { name: "Jobs" }).click();
+
+  await expect(page).toHaveURL(/\/admin\/jobs$/);
+  for (const name of [/^Open alerts/, "Scheduler", "Queue", "Last 24 hours"]) {
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+  }
+  await expect(
+    page.getByRole("row", { name: /^Download and transcription/ }),
+  ).toBeVisible();
+  await checkWithAxe(page);
+});
