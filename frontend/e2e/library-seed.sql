@@ -82,4 +82,29 @@ INSERT INTO processing_jobs (id, job_key, stage, status, video_id, attempts, fen
 VALUES (gen_random_uuid(), 'process_video:00000000-0000-4000-8000-0000000000a3', 'process_video', 'queued',
         '00000000-0000-4000-8000-0000000000a3', 0, 0);
 
+-- One channel no one follows for each browser-test project to purge from the
+-- Admin page (WI-029), each with a video, a transcript and a summary.
+INSERT INTO channels (id, youtube_channel_id, name, last_followed_at)
+SELECT gen_random_uuid(), format('UCe2epurge%s', lpad(n::text, 14, '0')),
+       format('Old Channel (%s)', project), now() - interval '40 days'
+FROM unnest(ARRAY['phone', 'desktop', 'desktop with scroll bars']) WITH ORDINALITY AS p(project, n);
+INSERT INTO videos (
+  id, youtube_video_id, channel_id, title, youtube_url, published_at,
+  publication_date, publication_precision, duration_seconds, language,
+  transcript_status, transcript_truncated, full_transcript, asr_model, aligner_model
+)
+SELECT gen_random_uuid(), format('e2ePurge%s', right(youtube_channel_id, 3)), id,
+       'A video of a channel no one follows', format('https://www.youtube.com/watch?v=e2ePurge%s', right(youtube_channel_id, 3)),
+       now() - interval '60 days', (now() - interval '60 days')::date, 'exact', 600, 'en',
+       'complete', false, 'A sentence to purge.', 'example-asr', 'example-aligner'
+FROM channels WHERE youtube_channel_id LIKE 'UCe2epurge%';
+INSERT INTO transcript_segments (video_id, segment_index, start_ms, end_ms, text, tokens)
+SELECT videos.id, 0, 1000, 4000, 'A sentence to purge.', '[]'
+FROM videos JOIN channels ON channels.id = videos.channel_id
+WHERE channels.youtube_channel_id LIKE 'UCe2epurge%';
+INSERT INTO summaries (id, video_id, language, configuration_key, summary_text)
+SELECT gen_random_uuid(), videos.id, 'en', 'example', 'A summary to purge.'
+FROM videos JOIN channels ON channels.id = videos.channel_id
+WHERE channels.youtube_channel_id LIKE 'UCe2epurge%';
+
 COMMIT;

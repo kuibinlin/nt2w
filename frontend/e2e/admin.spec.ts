@@ -183,3 +183,37 @@ test("an action the API refuses says why, after asking once (C9)", async ({
     "This is the last active administrator. Make another account an administrator first.",
   );
 });
+
+test("an administrator purges a channel no one follows, after one question naming what is lost (WI-029 C12)", async ({
+  page,
+}, testInfo) => {
+  // Each project has its own channel to purge, in library-seed.sql.
+  const name = `Old Channel (${testInfo.project.name})`;
+  await page.goto("/admin");
+  const section = page.getByRole("region", {
+    name: "Channels no one follows",
+  });
+  await expect(
+    section.getByText("A Channel Nobody Here Follows", { exact: true }),
+  ).toBeVisible();
+
+  await section
+    .getByRole("button", { name: `Purge ${name}`, exact: true })
+    .click();
+  const dialog = page.getByRole("alertdialog", { name: `Purge ${name}?` });
+  await expect(dialog).toContainText(
+    "Its 1 video, every transcript and summary, and its sync history are deleted for everyone.",
+  );
+  await finishAnimations(page);
+  await checkWithAxe(page);
+  await dialog.getByRole("button", { name: "Purge channel" }).click();
+
+  await expect(section.getByRole("status")).toHaveText(
+    `Purged ${name} and its 1 video.`,
+  );
+  await expect(section.getByText(name, { exact: true })).toBeHidden();
+  await expect(
+    section.getByRole("heading", { name: "Channels no one follows" }),
+  ).toBeFocused();
+  await checkWithAxe(page);
+});

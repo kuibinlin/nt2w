@@ -190,9 +190,9 @@ function ChannelRow({
           <AlertDialogHeader>
             <AlertDialogTitle>Purge {label}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Its {videos}, with their transcripts and summaries, and its sync
-              history are deleted for everyone. This cannot be undone. If
-              someone follows the channel again later, its videos are found and
+              Its {videos}, every transcript and summary, and its sync history
+              are deleted for everyone. This cannot be undone. If someone
+              follows the channel again later, its videos are found and
               processed from the start.
             </AlertDialogDescription>
           </AlertDialogHeader>

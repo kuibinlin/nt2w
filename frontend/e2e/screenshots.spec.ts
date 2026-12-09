@@ -541,6 +541,36 @@ for (const colourScheme of ["light", "dark"] as const) {
   );
 }
 
+// The channels no one follows, at the end of Admin, and the question a purge
+// asks (WI-029). Nothing is purged: the channels are kept.
+for (const colourScheme of ["light", "dark"] as const) {
+  test(
+    `channels no one follows in ${colourScheme}`,
+    { tag: "@screenshot" },
+    async ({ page }, testInfo) => {
+      const prefix = `admin-unreferenced-${testInfo.project.name}-${colourScheme}`;
+      await page.emulateMedia({ colorScheme: colourScheme });
+      await page.goto("/admin");
+      const section = page.getByRole("region", {
+        name: "Channels no one follows",
+      });
+      await section.getByRole("button").first().waitFor();
+      await section.evaluate((element) => element.scrollIntoView());
+      await capture(page, `${prefix}-list`);
+
+      await section
+        .getByRole("button", {
+          name: "Purge A Channel Nobody Here Follows",
+          exact: true,
+        })
+        .click();
+      await expect(page.getByRole("alertdialog")).toBeVisible();
+      await capture(page, `${prefix}-confirm`);
+      await page.getByRole("button", { name: "Keep channel" }).click();
+    },
+  );
+}
+
 // The Feed, Videos and Video details pages (WI-018), with made-up videos in
 // every state, a long title and Chinese text; the browser tests use the real API.
 function sampleVideo(

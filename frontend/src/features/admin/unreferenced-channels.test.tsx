@@ -158,7 +158,7 @@ describe("WI-029 C12: channels no one follows", () => {
     expect(within(dialog).getByText("Purge Old Channel?")).toBeDefined();
     expect(
       within(dialog).getByText(
-        /Its 12 videos, with their transcripts and summaries, and its sync history are deleted for everyone/,
+        /Its 12 videos, every transcript and summary, and its sync history are deleted for everyone/,
       ),
     ).toBeDefined();
 
