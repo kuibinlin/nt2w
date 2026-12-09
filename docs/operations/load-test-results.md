@@ -21,7 +21,7 @@ How the test works, and why it is built this way: `docs/work-items/WI-030-load-o
 |---|---|---|---|---|---|---|---|---|---|
 | 100 | 5,000 | 246 | 1,500 | 30,000 | 28,511 | 27,010 | 4,276,650 | 323,822 | 1,921 MB |
 
-Seeded with `COPY` and analysed in 308 s. Each account follows 50 channels; every channel has at least one follower and popular ones many. 20 videos per channel over 40 days, half English and half Mandarin, 150 segments (about 15,000 characters) per transcript. The jobs are 40 days of history: discovery three times a day per channel, a transcription and a summary job per video, a delivery per follower.
+Seeded with `COPY` in 308 s, then analysed (`VACUUM ANALYZE`, not timed in this run). Each account follows 50 channels; every channel has at least one follower and popular ones many. 20 videos per channel over 40 days, half English and half Mandarin, 150 segments (about 15,000 characters) per transcript. The jobs are 40 days of history: discovery three times a day per channel, a transcription and a summary job per video, a delivery per follower.
 
 ## Requests
 

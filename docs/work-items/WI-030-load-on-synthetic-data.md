@@ -85,7 +85,7 @@ Failure cases: wrong user (C4, under concurrency) · a fault the harness itself 
 
 `make load-test` on 2026-12-09, 16:51 to 17:02 UTC, at `310e2b5`: exit 0, "Every check passed." The full tables, the machine (Apple M4 Max, 16 cores, 64 GiB; Rancher Desktop's VM with 12 CPUs and 47 GiB) and the conditions are in `docs/operations/load-test-results.md`. In short, on this machine with the default container limits:
 
-- **C1:** 100 accounts, 5,000 subscriptions (246 paused) over 1,500 channels, 30,000 videos (28,511 transcribed, 27,010 summarised), 4,276,650 segments, 323,822 jobs; 1,921 MB; seeded and analysed in 308 s. No job but the burst's was claimed.
+- **C1:** 100 accounts, 5,000 subscriptions (246 paused) over 1,500 channels, 30,000 videos (28,511 transcribed, 27,010 summarised), 4,276,650 segments, 323,822 jobs; 1,921 MB; seeded in 308 s, then analysed (the harness printed "Seeded and analysed in 308 s" but timed the seed only, since corrected). No job but the burst's was claimed.
 - **C2, C3:** 103.3 requests a second at 10 clients, 90.8 at 50, 92.7 at 100, with PostgreSQL at its 2-CPU limit throughout. At 10 clients, p95: feed 110 ms, videos 107 ms, rare searches of 5 to 57 characters 101 to 104 ms, one-character searches 541 to 563 ms, common words of three or five characters 1,912 to 2,131 ms. At 100 clients, p95 1.7 to 2.2 s for lists and transcripts, 2.7 to 3.8 s for searches. No error at any level.
 - **C4:** 200,019 videos in answers checked, 1,623 probes, 0 violations.
 - **C5:** 5,000 no-op jobs: written to succeeded p50 27.6 s, p95 52.6 s, p99 54.8 s, longest 54.9 s; published to succeeded p50 103 ms, p95 190 ms. The dispatcher's 100 events a pass is the ceiling.

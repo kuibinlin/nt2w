@@ -13,12 +13,13 @@ http://frontend:3000, the ingress a browser uses.
    signed in as its own account, looping without pause over search, the
    feed, the videos list and a transcript, with isolation probes in between.
    Every answer is checked against the access rule: any video from a channel
-   the account does not follow with an enabled subscription, any unexpected
-   status, fails the run.
-4. Writes a burst of no-op jobs, as `enqueue_job` writes them, and times each
+   the account does not follow with an enabled subscription fails the run.
+   An unexpected status (a search past its time limit, say) is counted and
+   reported with the level, as a measurement.
+4. Checks that no job was claimed, so that nothing could have asked YouTube
+   for anything.
+5. Writes a burst of no-op jobs, as `enqueue_job` writes them, and times each
    from the write to `succeeded`.
-5. Checks that no job other than the burst's was claimed, so that nothing
-   could have asked YouTube for anything.
 
 It prints the numbers as Markdown tables and exits non-zero if a check failed.
 """
@@ -227,10 +228,10 @@ def seed(connection: psycopg.Connection[Any], settings: Settings) -> tuple[Libra
     password_hash = asyncio.run(PasswordHasher(settings).hash(PASSWORD))
     seeded_at = datetime.now(UTC)
     library = seed_library(connection, password_hash, seeded_at)
-    seconds = time.monotonic() - started
     connection.autocommit = True
     # A database in use has been analysed; a freshly loaded one not yet.
     connection.execute("VACUUM ANALYZE")
+    seconds = time.monotonic() - started
     counts = connection.execute(
         """
         SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM subscriptions),
