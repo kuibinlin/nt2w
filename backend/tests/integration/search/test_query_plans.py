@@ -63,8 +63,8 @@ async def test_wi030_a_search_too_short_for_the_indexes_scans_only_the_users_vid
 ) -> None:
     """WI-030 C8: the texts compared are those of videos reached through the user's channels.
 
-    Scanning every video and keeping the user's afterwards took 1.3 s on
-    30,000 videos; reaching the user's videos first, 13 to 35 ms.
+    Not every video's text, with the user's kept afterwards: that scan grows
+    with the whole library (the timings are in WI-030's Evidence).
     """
     channel = await library.add_channel()
     await library.add_video(channel, title="zq", transcript=["zq"], summary="zq")

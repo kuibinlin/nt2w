@@ -160,7 +160,9 @@ async def find_videos(
             pattern = _contains(compared_query)
             videos = (
                 await session.execute(
-                    _matching_videos(user_id, search, user_timezone, compared_query, limit, after)
+                    _matching_videos(
+                        user_id, search, user_timezone, compared_query, pattern, limit, after
+                    )
                 )
             ).all()
             segments = await _segments(
@@ -220,12 +222,12 @@ def _matching_videos(
     search: Search,
     user_timezone: ZoneInfo,
     compared_query: str,
+    pattern: str,
     limit: int,
     after: ListPosition | None,
 ) -> Select[*tuple[Any, ...]]:
     # The transcript and the summary are compared in their stored normalised
     # form, so that a candidate's long text is not normalised again for every search.
-    pattern = _contains(compared_query)
     transcript_matches = Video.searchable_transcript.like(pattern, escape=LIKE_ESCAPE)
     title_matches = searchable(Video.title).like(pattern, escape=LIKE_ESCAPE)
     summary_matches = Summary.searchable_text.like(pattern, escape=LIKE_ESCAPE)
@@ -242,9 +244,7 @@ def _matching_videos(
     else:
         # No index can find so short a search, so the texts are scanned: only
         # those of the videos the user may see, which PostgreSQL reaches first
-        # through their channels (spec §17.6's bounded scan). Scanning the
-        # whole library and keeping the user's videos afterwards took 1.3 s on
-        # 30,000 videos, against 13 to 35 ms this way (WI-030).
+        # through their channels (spec §17.6's bounded scan), never the whole library.
         is_match = or_(
             transcript_matches,
             title_matches,
