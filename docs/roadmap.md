@@ -93,7 +93,7 @@ Exit gate: AC-19, AC-20, AC-22, AC-24, AC-32; the webhook SSRF gate check.
 
 | # | Slice | Delivers | Blocked by | Status |
 |---|---|---|---|---|
-| 1 | Restart and recovery | Everything persists across restarts; interrupted jobs resume (AC-21) | | Not started |
+| 1 | Restart and recovery | Everything persists across restarts; interrupted jobs resume (AC-21) | | Drafted (WI-025) |
 | 2 | Operations | The **Admin jobs page** (jobs and failures), metrics endpoint, alerts, log rotation (spec §17.8) | | Not started |
 | 3 | Backup and restore | Automated dumps, key backup, a rehearsed restore, migration rollback notes | | Not started |
 | 4 | Security pass | Full IDOR, CSRF, SSRF and role tests; dependency and image scans; SBOM | | Not started |
