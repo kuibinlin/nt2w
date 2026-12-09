@@ -91,10 +91,10 @@ def test_c1_saving_replaces_both_and_every_answer_shows_them(two_users: TwoUsers
 
 
 @pytest.mark.parametrize("alias", ["US/Eastern", "Asia/Calcutta", "Singapore"])
-def test_c2_an_old_alias_is_refused_even_though_it_loads_today(
-    two_users: TwoUsers, alias: str
-) -> None:
-    ZoneInfo(alias)  # it loads here, but a newer tz database may drop it
+def test_c2_an_old_alias_is_refused(two_users: TwoUsers, alias: str) -> None:
+    # Refused whether this machine's tz database still ships the alias (macOS)
+    # or has dropped it (Debian 13, Ubuntu 24.04); tests/unit/test_timezones.py
+    # shows that an alias which loads is not offered.
     response = save(two_users.first, timezone=alias, lead_in_seconds=3)
 
     assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
@@ -113,6 +113,7 @@ def test_c2_an_old_alias_is_refused_even_though_it_loads_today(
         ({"timezone": "../../../etc/passwd"}, "body.timezone"),
         ({"timezone": "/usr/share/zoneinfo/UTC"}, "body.timezone"),
         ({"timezone": "posixrules"}, "body.timezone"),
+        ({"timezone": "Etc/UTC"}, "body.timezone"),  # it loads everywhere, but is not a place
         ({"timezone": "A" * 65}, "body.timezone"),
         ({"timezone": None}, "body.timezone"),
         ({"lead_in_seconds": -1}, "body.lead_in_seconds"),
