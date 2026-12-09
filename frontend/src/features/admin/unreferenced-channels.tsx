@@ -229,7 +229,7 @@ function keptOrGone(error: Error, label: string): string | null {
 function purgeFailure(error: Error): string {
   if (!(error instanceof ApiError)) return UNREACHABLE;
   const reference = error.problem.request_id
-    ? ` If it keeps failing, give an administrator the reference ${error.problem.request_id}.`
+    ? ` If it keeps failing, look for the reference ${error.problem.request_id} in the API's log (docker compose logs api).`
     : "";
   return `Purging this channel did not work. Nothing was deleted. Try again.${reference}`;
 }

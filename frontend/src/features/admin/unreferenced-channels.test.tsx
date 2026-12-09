@@ -230,7 +230,8 @@ describe("WI-029 C12: channels no one follows", () => {
     );
 
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Purging this channel did not work. Nothing was deleted. Try again. If it keeps failing, give an administrator the reference req-1.",
+      // UX-088: the reader is the administrator, so say where the reference leads.
+      "Purging this channel did not work. Nothing was deleted. Try again. If it keeps failing, look for the reference req-1 in the API's log (docker compose logs api).",
     );
     expect(screen.getByText("Old Channel")).toBeDefined();
   });
