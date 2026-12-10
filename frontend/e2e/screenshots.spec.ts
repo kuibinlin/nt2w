@@ -1052,7 +1052,7 @@ const sampleResults = [
     transcript_ready: false,
   }),
   sampleResult("summaryonly", 50, {
-    title: [run("Members-only stream: behind the scenes")],
+    title: [run("A night shift at a container terminal")],
     summary_excerpt: [
       run("…the hosts tour a terminal where "),
       run("automated cranes", true),
