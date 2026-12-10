@@ -18,6 +18,12 @@ import { Button } from "@/shared/ui/button";
 const PLACES_SHOWN_FIRST = 3;
 
 /**
+ * Where the browser's history entry for these results lists the videos whose
+ * places were all shown, so that back from a video shows them again (UX-064).
+ */
+const SHOWN_IN_FULL = "nt2wPlacesShownInFull";
+
+/**
  * One video that matches (FR-13): channel and date, the title, where it
  * matched, then each place in the transcript with its time, which opens
  * YouTube a moment before it (design brief T2). Text from the video is shown
@@ -31,7 +37,9 @@ export function SearchResult({
   now: Date;
 }) {
   const timeZone = useTimeZone();
-  const [showingAll, setShowingAll] = useState(false);
+  const [showingAll, setShowingAll] = useState(() =>
+    videosShownInFull().includes(video.youtube_video_id),
+  );
   const places = showingAll
     ? video.places
     : video.places.slice(0, PLACES_SHOWN_FIRST);
@@ -81,7 +89,13 @@ export function SearchResult({
           </ol>
         )}
         {hidden > 0 && (
-          <Button variant="outline" onClick={() => setShowingAll(true)}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setShowingAll(true);
+              rememberShownInFull(video.youtube_video_id);
+            }}
+          >
             {/* With more_places the count above is larger than the places listed: say how many will show. */}
             {video.more_places
               ? `Show the first ${video.places.length} places in this video`
@@ -179,4 +193,26 @@ function whereItMatched(video: SearchVideo): string {
   }
   if (video.title_matches) found.push("In the title");
   return found.join(" · ");
+}
+
+/** The videos this history entry's results showed every place of. */
+function videosShownInFull(): string[] {
+  const state: unknown = window.history.state;
+  if (typeof state !== "object" || state === null) return [];
+  const shown = (state as Record<string, unknown>)[SHOWN_IN_FULL];
+  return Array.isArray(shown)
+    ? shown.filter((id): id is string => typeof id === "string")
+    : [];
+}
+
+/** Note in this history entry that the video's places are all shown. Next.js keeps its own fields of the entry. */
+function rememberShownInFull(videoId: string) {
+  const state: unknown = window.history.state;
+  window.history.replaceState(
+    {
+      ...(typeof state === "object" ? state : {}),
+      [SHOWN_IN_FULL]: [...videosShownInFull(), videoId],
+    },
+    "",
+  );
 }

@@ -156,8 +156,13 @@ export function PreferencesForm({ preferences }: { preferences: Preferences }) {
       if (error instanceof ApiError && error.status === 422) {
         const zoneProblem = fieldError(error.problem, "timezone");
         const leadInProblem = fieldError(error.problem, "lead_in_seconds");
-        if (zoneProblem) setError("timezone", { message: zoneProblem });
-        if (leadInProblem) setError("leadIn", { message: leadInProblem });
+        if (leadInProblem) {
+          setError("leadIn", { message: leadInProblem }, { shouldFocus: true });
+        }
+        // Set last, so that the first field refused is the one with the cursor.
+        if (zoneProblem) {
+          setError("timezone", { message: zoneProblem }, { shouldFocus: true });
+        }
         if (zoneProblem || leadInProblem) return;
       }
       setFailure(failureMessage(error));

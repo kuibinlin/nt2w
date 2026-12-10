@@ -281,6 +281,7 @@ describe("following a channel", () => {
     );
     expect(field.getAttribute("aria-invalid")).toBe("true");
     expect(field.getAttribute("aria-describedby")).toContain("channel-error");
+    expect(document.activeElement).toBe(field);
   });
 
   it("WI-029 C12: says so when following one more channel would pass the limit", async () => {

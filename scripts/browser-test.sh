@@ -3,6 +3,9 @@
 #
 #   scripts/browser-test.sh               the browser tests in frontend/e2e/, axe included
 #   scripts/browser-test.sh screenshots   screenshots into frontend/screenshots/
+#   scripts/browser-test.sh tests e2e/search.spec.ts
+#                                         only the tests named; anything after the
+#                                         first argument goes to Playwright
 #
 # Starts a stack of its own from the working tree (its own compose project,
 # volumes and network, throwaway database and Redis passwords), makes a
@@ -20,8 +23,9 @@ playwright_image=mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72
 case "${1:-tests}" in
   tests) selection=--grep-invert=@screenshot ;;
   screenshots) selection=--grep=@screenshot ;;
-  *) echo "usage: $0 [screenshots]" >&2 && exit 2 ;;
+  *) echo "usage: $0 [tests | screenshots] [Playwright arguments]" >&2 && exit 2 ;;
 esac
+[ $# -gt 0 ] && shift
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -79,4 +83,4 @@ docker run --rm --init --ipc=host --network "${COMPOSE_PROJECT_NAME}_default" \
   --env NT2W_BROWSER_TEST_USERNAME --env NT2W_BROWSER_TEST_PASSWORD \
   --volume "$root/frontend:/frontend" --workdir /frontend \
   "$playwright_image" \
-  node node_modules/@playwright/test/cli.js test "$selection"
+  node node_modules/@playwright/test/cli.js test "$selection" "$@"

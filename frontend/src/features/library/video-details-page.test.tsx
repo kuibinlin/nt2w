@@ -383,6 +383,24 @@ describe("a video still being processed, or failed (T4)", () => {
       }),
     ).toBeTruthy();
   });
+  it("WI-032 C5: a summary that failed for good says so, not that it is being written, and the transcript still reads", async () => {
+    serve(
+      json(200, details({ processing_state: "summary_failed", summary: null })),
+    );
+    renderPage();
+
+    const summaryPanel = await screen.findByRole("tabpanel");
+    expect(summaryPanel.textContent).toContain("Summary could not be written");
+    expect(summaryPanel.textContent).not.toContain("Writing the summary");
+    fireEvent.mouseDown(
+      screen.getByRole("tab", { name: "Timestamped transcript" }),
+    );
+    expect(
+      await screen.findByRole("link", {
+        name: "Play from 02:34 (opens in a new tab)",
+      }),
+    ).toBeTruthy();
+  });
 });
 
 describe("a video that cannot be shown", () => {

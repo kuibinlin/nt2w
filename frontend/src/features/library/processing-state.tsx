@@ -3,6 +3,7 @@ import {
   ClockIcon,
   MicOffIcon,
   PenLineIcon,
+  PenOffIcon,
   TriangleAlertIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -38,6 +39,13 @@ const wording: Record<Exclude<ProcessingState, "ready">, StateWording> = {
     label: "Writing the summary",
     explanation:
       "The transcript is ready to read. The summary will appear here when it is written.",
+  },
+  // Grey, not red like a failed video: the transcript is there to read (UX-091).
+  summary_failed: {
+    icon: PenOffIcon,
+    label: "Summary could not be written",
+    explanation:
+      "The transcript is ready to read in the other two tabs, but the summary could not be written. An administrator can see what went wrong.",
   },
   // Done, not failed: the audio held no words (music, silence).
   no_speech: {

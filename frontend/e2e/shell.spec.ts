@@ -234,7 +234,19 @@ test("C7: the skip link moves the keyboard past the navigation to the content", 
   ).toBeFocused();
 });
 
-test("C8: nothing scrolls sideways at 320 px", async ({ page }, testInfo) => {
+/** How far the page scrolls sideways, once what it loads has arrived. */
+async function sidewaysOverflow(page: Page) {
+  await page.waitForLoadState("networkidle");
+  return page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
+}
+
+test("C8, WI-032 C1: no signed-in page scrolls sideways at 320 px", async ({
+  page,
+}, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "narrowest phone");
   await page.setViewportSize({ width: 320, height: 640 });
 
@@ -245,17 +257,46 @@ test("C8: nothing scrolls sideways at 320 px", async ({ page }, testInfo) => {
     "/notifications",
     "/settings",
     "/search",
+    "/search?q=Point",
+    "/search?q=" + encodeURIComponent("新加坡"),
     "/videos",
+    "/videos/e2eEnglish1",
+    "/videos/e2eEnglish1?tab=transcript",
     "/videos/e2eEnglish1?tab=timestamps",
+    "/videos/e2eChinese1?tab=timestamps",
+    "/videos/e2eQueued01",
+    "/admin",
+    "/admin/jobs",
+    "/admin/channels",
+    "/change-password",
+    "/no-such-page",
   ]) {
     await page.goto(path);
-    const overflow = await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth,
-    );
-    expect(overflow, path).toBe(0);
+    await expect(page.getByRole("main")).toBeVisible();
+    expect(await sidewaysOverflow(page), path).toBe(0);
   }
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Account" }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  expect(await sidewaysOverflow(page), "the open account menu").toBe(0);
+});
+
+test.describe("signed out", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("WI-032 C1: no signed-out page scrolls sideways at 320 px", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "phone", "narrowest phone");
+    await page.setViewportSize({ width: 320, height: 640 });
+
+    for (const path of ["/login", "/register"]) {
+      await page.goto(path);
+      await expect(page.getByRole("main")).toBeVisible();
+      expect(await sidewaysOverflow(page), path).toBe(0);
+    }
+  });
 });
 
 test("C9: animations are switched off when reduced motion is asked for", async ({

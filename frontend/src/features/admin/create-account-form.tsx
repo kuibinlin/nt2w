@@ -66,8 +66,13 @@ export function CreateAccountForm() {
     if (!outcome.ok) {
       const usernameError = fieldError(outcome.problem, "username");
       const emailError = fieldError(outcome.problem, "email");
-      if (usernameError) setError("username", { message: usernameError });
-      if (emailError) setError("email", { message: emailError });
+      if (emailError) {
+        setError("email", { message: emailError }, { shouldFocus: true });
+      }
+      // Set last, so that the first field refused is the one with the cursor.
+      if (usernameError) {
+        setError("username", { message: usernameError }, { shouldFocus: true });
+      }
       if (!usernameError && !emailError) setFailure(outcome.message);
       return;
     }

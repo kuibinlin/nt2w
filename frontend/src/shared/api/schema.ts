@@ -972,6 +972,7 @@ export interface components {
       | "queued"
       | "transcribing"
       | "summarising"
+      | "summary_failed"
       | "ready"
       | "no_speech"
       | "failed";

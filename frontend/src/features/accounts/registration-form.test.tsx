@@ -81,6 +81,23 @@ describe("RegistrationForm", () => {
     );
   });
 
+  it("WI-032 C2: puts the cursor on the field the API refused, so that its error is read out", async () => {
+    fetchMock.mockResolvedValue(
+      problem(422, {
+        code: "validation_failed",
+        errors: [
+          { field: "body.username", message: "This username is taken." },
+        ],
+      }),
+    );
+    render(<RegistrationForm />);
+
+    fillIn("dave");
+
+    expect(await screen.findByText("This username is taken.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText("Username"));
+  });
+
   it("WI-029 C12: shows the API's calm message after too many requests from one network", async () => {
     const detail =
       "Too many requests for an account from your network just now. Try again in 45 minutes.";

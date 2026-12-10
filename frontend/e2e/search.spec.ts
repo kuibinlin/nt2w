@@ -90,6 +90,35 @@ test("C3: many places in one video are counted, shown three at a time, then poin
   ).toHaveAttribute("href", "/videos/e2eEnglish1?tab=timestamps");
 });
 
+test("WI-032 C6 (UX-064): back from a video returns the places that were shown, at the same place on the page", async ({
+  page,
+}) => {
+  await page.goto("/search?q=automated+cranes");
+  const result = results(page).filter({ hasText: ENGLISH });
+  await result
+    .getByRole("button", { name: "Show the first 20 places in this video" })
+    .click();
+  const places = result.getByRole("link", { name: /^Play from/ });
+  await expect(places).toHaveCount(20);
+  // Read down to the end of the places, and follow the link found there.
+  const transcript = result.getByRole("link", {
+    name: "Read the timestamped transcript",
+  });
+  await transcript.scrollIntoViewIfNeeded();
+  const scrolledTo = await page.evaluate(() => window.scrollY);
+  expect(scrolledTo).toBeGreaterThan(0);
+  await transcript.click();
+  await expect(page).toHaveURL("/videos/e2eEnglish1?tab=timestamps");
+
+  await page.goBack();
+
+  await expect(page).toHaveURL("/search?q=automated+cranes");
+  await expect(places).toHaveCount(20);
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeCloseTo(scrolledTo, -1);
+});
+
 test("C4: text that looks like markup is shown as text, and nothing in it runs", async ({
   page,
 }) => {

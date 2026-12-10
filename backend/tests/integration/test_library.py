@@ -209,6 +209,28 @@ def test_c4_the_processing_state_follows_the_transcript_the_job_and_the_summary(
     run_sql(api_settings, "DELETE FROM summaries")
     assert state(SHARED) == "summarising"
 
+    # WI-032 C5: a summary that failed for good is said so, not "summarising" forever.
+    shared_video = f"(SELECT id FROM videos WHERE youtube_video_id = '{SHARED.youtube_video_id}')"
+    run_sql(
+        api_settings,
+        "INSERT INTO processing_jobs "
+        "(id, job_key, stage, status, video_id, attempts, fencing_token, created_at) "
+        f"SELECT gen_random_uuid(), 'summary-of-shared', 'summarise_video', 'failed', {shared_video}, "
+        "3, 0, now()",
+    )
+    assert state(SHARED) == "summary_failed"
+    listed = {item["youtube_video_id"]: item for item in ok(first.get("/feed"))["items"]}
+    assert listed[SHARED.youtube_video_id]["processing_state"] == "summary_failed"
+    # Queued again after the failure (rediscovery does so, within a bound): summarising again.
+    run_sql(
+        api_settings,
+        "INSERT INTO processing_jobs "
+        "(id, job_key, stage, status, video_id, attempts, fencing_token, created_at) "
+        f"SELECT gen_random_uuid(), 'summary-of-shared', 'summarise_video', 'queued', {shared_video}, "
+        "0, 0, now() + interval '1 second'",
+    )
+    assert state(SHARED) == "summarising"
+
 
 def test_wi017_a_video_with_no_speech_is_shown_as_such_and_only_to_its_followers(
     two_user_library: TwoUserLibrary, api_settings: Settings

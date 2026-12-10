@@ -287,6 +287,7 @@ describe("the Settings page", () => {
     ).toBeTruthy();
     expect(zoneSelect().getAttribute("aria-invalid")).toBe("true");
     expect(zoneSelect().value).toBe("Asia/Shanghai");
+    expect(document.activeElement).toBe(zoneSelect());
   });
 
   it("says when saving did not work, keeping what was chosen", async () => {

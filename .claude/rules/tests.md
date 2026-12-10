@@ -18,5 +18,6 @@ Spec: section 13 (acceptance criteria) and section 17.8. Strategy: `docs/process
 - **Test the failure, not only the success.** Wrong user, missing permission, duplicate request, crash in the middle, malformed input, text that looks like a wildcard or an instruction.
 - **Do not weaken a test to make it pass.** If a test is wrong, say why and change it deliberately; if the code is wrong, fix the code. Never delete, skip or loosen an assertion silently.
 - **No sleeps and no real clocks.** Inject the clock; wait on conditions.
+- **A browser check measures the loaded page.** Before measuring (overflow, focus, layout), wait for a visible element of the page's content: after a client-side navigation the network can be idle before the page has asked for anything, so `networkidle` alone passes an empty page.
 - **Fixtures hold no secrets and no real personal data.** Sample transcripts are synthetic or from content the project may use. A made-up credential follows a form that `.gitleaks.toml` allows, so that the secret scan does not report it.
 - **Tests are deterministic and independent:** any order, any subset, in parallel.
