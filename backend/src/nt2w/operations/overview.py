@@ -237,7 +237,7 @@ async def _failed_jobs(session: AsyncSession, reader_id: uuid.UUID) -> list[Fail
         youtube_video_id, title, youtube_url, can_open = row[5:]
         assert finished_at is not None  # a job that failed for good always has its finish time
         video = (
-            None  # no video: a discovery job, or a video purged since
+            None  # a discovery job, which is about a channel
             if youtube_video_id is None
             else FailedJobVideo(youtube_video_id, title, youtube_url, can_open)
         )

@@ -92,7 +92,7 @@ async def notify_administrators(
 async def administrator_destination_count(session: AsyncSession, user_id: uuid.UUID) -> int:
     """How many of this user's destinations `notify_administrators` sends to.
 
-    None unless the user is an active administrator; the Admin jobs page says
+    Zero unless the user is an active administrator; the Admin jobs page says
     so to an administrator who would receive no alert.
     """
     count = await session.scalar(
