@@ -1,6 +1,6 @@
 # WI-031: An operator can install NT2W from its documents, and a release says what it is made of and under which licences
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M6 (roadmap M6, slice 7)
 - **Requirements:** §12 (security: TLS and access controls beyond localhost; operations: documented processes), §16 (licence and dependency audit before public release), §18.5 (version manifest, SBOMs, third-party notices, licence review)
 - **Spec sections:** §12, §16, §18, §18.4, §18.5
@@ -56,18 +56,62 @@ A new operator follows `docs/operations/setup.md` from a clean host to a running
 
 ## Progress
 
+2026-12-10: all steps done; in review. Choices made along the way, under the owner's delegation:
+
+- **The notices live at the root** as `THIRD_PARTY_NOTICES.md`, where people look for them; the review and the manifest in `docs/release/`.
+- **The manifest's test runs in `make test`** (a unit test, like the API types' check in `make check`). The cost: a change to a lockfile, an image, an interpreter or a model setting fails the check until `make version-manifest` is run and committed; the message says so.
+- **The notices are not checked in CI**: they need `asr/.venv`, which CI does not install. They are regenerated at release (`docs/release/licence-review.md`, "At each release").
+- **Licences of images and weights are read from `docs/dependency-baseline.md`**, so that each is typed in one place. The baseline's FFmpeg and Qwen rows were updated with what was checked here.
+- **The asr environment was installed in this worktree** (`cd asr && uv sync --locked`, inside the project, from uv's cache) to read its packages' metadata.
+- `CLAUDE.md` was not edited, at the coordinator's request: the new targets are `make version-manifest` and `make third-party-notices`.
+
+Surprises: the frontend image carries sharp's prebuilt libvips (LGPL-3.0-or-later), which NT2W does not use; Debian's FFmpeg is the GPL build; `pnpm-lock.yaml` holds two documents, the first locking pnpm itself.
+
 ## Done checklist
 
-- [ ] Every criterion has a passing test (or a dated manual check)
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] Dependencies added are pinned and recorded; nothing unlisted was added without asking
-- [ ] No secret, credential or transcript text in logs, fixtures or commits
-- [ ] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done; findings handled
-- [ ] What was not verified is stated
+- [x] Every criterion has a passing test (or a dated manual check): C1 and C2 by unit tests; C3, C4 and C5 by the dated checks under Evidence
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`): change review, finding by finding below
+- [x] Dependencies added are pinned and recorded; nothing unlisted was added without asking: none added
+- [x] No secret, credential or transcript text in logs, fixtures or commits: no `.env` was read; the generated files hold versions, hashes and licences only
+- [x] Specification, ADRs, open decisions and code agree: no disagreement found; the spec's pointers to the new documents are a Follow-up
+- [x] Independent review done; findings handled (change reviewer)
+- [x] What was not verified is stated (below, and in `docs/release/licence-review.md`)
 
 ## Evidence
+
+All on 2026-12-10, on the developer's Mac (arm64, Docker 29.9.2).
+
+- `make install`: passed; created this worktree's `.env` (not read).
+- `cd asr && uv sync --locked`: installed from uv's cache.
+- `make version-manifest`: wrote the manifest and `.local/version-manifest-host.md` (arm64, Darwin, Docker Engine and Compose versions, runtimes `runc`, GPU "Apple M4 Max", the nt2w images' IDs). `scripts/version-manifest.sh --check`: exit 0 on the committed file.
+- `pytest tests/unit/test_release_documents.py`: 4 passed. Faults: a manifest with one extra line fails the check with "run make version-manifest" (the test's own case); with ``make nope``, `NT2W_NOT_A_SETTING` and `docs/missing.md` appended to the guide, both C1 tests failed naming `nope` and `NT2W_NOT_A_SETTING`; the guide was restored.
+- C3, `make third-party-notices`: 61 backend runtime and 32 development packages (`backend/uv.lock`: 94 less the project); 28 added by the transcription image (`asr/uv.lock`: 91 less two projects, 61 shared); frontend 150 runtime, 512 development and 115 for other platforms or pnpm itself (`pnpm-lock.yaml`: 777 keys). Six Python packages pinned for other platforms only (Windows, PyPy, Emscripten) are listed without a licence.
+- C4, outside facts:
+  - FFmpeg: in a throwaway container of `python:3.15.2-slim-trixie@sha256:08a4c22c…`, `apt-get install --no-install-recommends ffmpeg` gave `7:7.1.6-0+deb13u1`; `ffmpeg -version` shows `--enable-gpl` and no `--enable-nonfree`; `ffmpeg -L` prints the GPL version 2 or later.
+  - `make sbom`: passed; four CycloneDX files. Debian packages: backend 88, frontend 80, postgres 148, redis 78 (Debian 13.8). The frontend image holds 17 npm packages, among them `@img/sharp-libvips-linux-arm64` 1.3.5 (LGPL-3.0-or-later), and not caniuse-lite.
+  - Hugging Face API, `cardData.license`: `apache-2.0` for `Qwen/Qwen3-ASR-0.6B-hf`, `-1.7B-hf`, `Qwen3-ForcedAligner-0.6B-hf` (and the non-`-hf` repositories); none gated.
+  - Ollama registry, `qwen3:4b-instruct`: its licence layer is the Apache License 2.0.
+- Change review (change-reviewer): ready after small fixes. Handled in 3fdc03f:
+  1. BSD `sed` read `[ \t]` as a backslash and `t`: now `[[:blank:]]`. Today's output was not affected.
+  2. The guide suggested `-1.7B-hf` as a model setting, which the setting refuses: corrected.
+  3. Spec §18.5 asks for the GPU runtime: the host record now has Docker's runtimes and the GPU.
+  4. "About 3.5 GB" for the models now cites its source (`scripts/transcription-worker-native.sh`).
+  5. The stale-manifest test no longer depends on Next.js's version.
+  6. "Every service restarts" corrected to every long-running one (`migrate` does not).
+  7. pnpm's pin in `frontend/Dockerfile` is in the manifest too.
+  8. The guide says that `make version-manifest` also rewrites the tracked manifest, unchanged unless a pinned file changed.
+  Both scripts now set `LC_ALL=C`, so that sorting cannot differ between macOS and CI.
+- `git merge part-two` (WI-029's ADR-0024, spec and CLAUDE.md updates): no conflict; the manifest still current; the guide names ADR-0024.
+- `make check` after the last change but this note (after the merge and the review fixes): exit 0; format, lint, import boundaries, the `asr/` lock check, mypy and tsc passed; backend 1625 passed, frontend 239 passed; the API types current. (Before the review fixes it had also passed, with the same counts.)
+
+**Not verified:**
+
+- The setup guide was not followed end to end on a clean host, and no reverse proxy, Prometheus scrape or outside health check was run: the Caddy and Prometheus snippets follow those tools' documented configuration. Reading `/api/metrics` with the bearer token through the frontend's proxy was not tried; the API side is WI-026's test.
+- The compose file the guide suggests for watching another disk (`compose.disk.yaml`) was not run.
+- The transcription image was not built; its licences rest on the FFmpeg container check and `asr/.venv` on macOS.
+- `make stack-test` was not run (not asked; another agent owns it).
+- Everything ran on arm64 only.
 
 ## Follow-ups
 

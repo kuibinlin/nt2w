@@ -36,7 +36,7 @@ Set these before anyone else uses the instance:
 |---|---|
 | `NT2W_SESSION_COOKIE_SECURE=true` | `make install` writes `false`, for plain HTTP on this machine. Over HTTPS it must be `true`, or the session cookie could be sent unencrypted |
 | `NT2W_PUBLIC_URL` | The address at which users reach NT2W, such as `https://nt2w.example.org`. Notification messages then link to the video's page here, and alerts to the Admin jobs page. Without it, messages link to YouTube only |
-| `NT2W_TRUSTED_PROXY_HOPS=1` | Behind one reverse proxy (section 6). With `0`, the default, every request seems to come from the frontend: sign-in and registration are then not limited per client, and the API warns at every start |
+| `NT2W_TRUSTED_PROXY_HOPS=1` | Behind one reverse proxy (section 6). With `0`, the default, every request seems to come from the frontend: sign-in and registration are then not limited per client, and the API warns at every start (ADR-0024) |
 | `NT2W_DEFAULT_TIMEZONE` | The time zone of every user who has not chosen their own (`Asia/Singapore` by default) |
 
 Look at these, and keep the defaults if they suit:
