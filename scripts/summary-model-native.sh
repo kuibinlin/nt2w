@@ -1,6 +1,6 @@
 #!/bin/sh
-# The summary model's server, Ollama, run natively on a Mac, outside Docker
-# (WI-024), so that it uses the Mac's GPU, which a container cannot reach.
+# The summary model's server, Ollama, run natively on a Mac, outside Docker, so
+# that it uses the Mac's GPU, which a container cannot reach.
 # COMPOSE_FILE in .env names compose.native-summary-model.yaml, which points
 # the worker at it (.env.example).
 #

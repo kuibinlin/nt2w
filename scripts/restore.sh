@@ -1,5 +1,5 @@
 #!/bin/sh
-# Replaces the stack's database with a backup (WI-027; docs/operations/backup-and-restore.md).
+# Replaces the stack's database with a backup (docs/operations/backup-and-restore.md).
 #
 #   scripts/restore.sh FILE      (make restore BACKUP=FILE)
 #
@@ -8,7 +8,7 @@
 # stopped and nt2w-restore, in the backup service's image, restores the dump;
 # if it cannot, the database is left as it was. Redis's volume is then
 # deleted: Redis holds no truth, and the dispatcher sends every queued job again
-# from PostgreSQL. Last the stack starts, and its migrate job brings the
+# from PostgreSQL. Finally the stack starts, and its migrate job brings the
 # restored schema up to the code's.
 set -eu
 

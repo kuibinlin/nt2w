@@ -1,5 +1,5 @@
 # Points the worker at the summary model's server run natively on a Mac,
-# outside Docker, where it can use the GPU (WI-024):
+# outside Docker, where it can use the GPU:
 #
 #   COMPOSE_FILE=compose.yaml:compose.native-summary-model.yaml
 #                         in .env, so that make up and make down use this file

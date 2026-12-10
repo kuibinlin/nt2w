@@ -1,4 +1,4 @@
-# The backup service (WI-027, ADR-0023): pg_dump and pg_restore from the very
+# The backup service (ADR-0023): pg_dump and pg_restore from the very
 # image the database runs, so that the client tools always match the server.
 # Keep this FROM equal to the postgres image in compose.yaml;
 # backend/tests/integration/backups/test_backup_compose.py fails when they differ.

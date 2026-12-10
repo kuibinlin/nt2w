@@ -1,5 +1,5 @@
 #!/bin/sh
-# Replaces NT2W's database with a backup (WI-027, ADR-0023).
+# Replaces NT2W's database with a backup (ADR-0023).
 #
 #   nt2w-restore FILE   a dump nt2w-backup made
 #   nt2w-restore        the same, read from standard input

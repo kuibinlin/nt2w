@@ -31,8 +31,8 @@ jobs:
         run: npm install --global "$(jq -r .packageManager frontend/package.json)"
 
       # The conversion and transcription tests run the real FFmpeg; in CI the
-      # conversion tests fail without it instead of being skipped. The runner's
-      # own package, as the asr image installs Debian's (backend/Dockerfile).
+      # conversion tests fail without it instead of being skipped. This is the
+      # runner's own package, as the asr image uses Debian's (backend/Dockerfile).
       - name: Install FFmpeg
         run: |
           sudo apt-get update
