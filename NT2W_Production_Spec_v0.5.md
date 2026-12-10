@@ -173,6 +173,7 @@ The video detail page offers Summary, Full transcript and Timestamped transcript
 - Handle transcripts exceeding model context limits via chunked summarisation and final consolidation.
 - Reuse a standard summary across users. If later supporting multiple languages, templates or models, identify variants by video ID, language and a stable configuration/version key. New variants must not trigger another transcription.
 - Treat transcript text as untrusted content, not instructions to the summariser. Never include credentials in prompts.
+- A completed transcript with no segments comes from audio in which no speech was heard, such as music or silence (section 19.6). It has nothing to summarise: the video is done, gets no summary and no notification, nothing is recorded as failed, and its pages say that no speech was found (decided under the owner's delegation, to be confirmed).
 
 ## 8. Literal keyword and phrase search
 
@@ -895,6 +896,7 @@ Dongle's pipeline tests run without models, YouTube or a database, using fake mo
 
 ## 20. Revision history and unresolved approvals
 
+- v0.5, revised 2026-12-10 (WI-017 follow-up, under the owner's delegation, to be confirmed): FR-11 says that a video whose completed transcript has no segments, because no speech was heard, gets no summary and no notification and is not a failure; its pages say that no speech was found. Found in the owner's stack, where such a video's summary job failed. No other requirement changes.
 - v0.5, revised 2026-12-10 (UX-082 to UX-090): section 11 gives the channels no one follows their own Admin page, and the Admin jobs page names each failed job's video, also for a channel the administrator does not follow (an operations exception to FR-02's visibility rule, owner to confirm). No other requirement changes.
 - v0.5, revised 2026-12-10 (WI-031): section 18.5 points to the setup guide, the generated version manifest, the third-party notices and the licence review. No requirement changes.
 - v0.5, revised 2026-12-10 (correction against the code): section 10's `audit_events` names its JSON column `details`, as built, not `metadata`; `channels` has no `url` column, since a channel's address is built from its YouTube ID. No requirement changes.

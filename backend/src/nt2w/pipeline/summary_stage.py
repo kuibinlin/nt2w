@@ -8,6 +8,10 @@ heartbeat keeps beating, and a lost lease cancels the request.
 
 The video's notification deliveries are queued in that same transaction, so
 a stored summary never lacks them (spec §17.3, FR-15).
+
+A video with no speech has nothing to summarise. The transcription stage
+queues no summary job for it; one queued all the same finishes with nothing
+stored and nothing announced.
 """
 
 import uuid
@@ -45,6 +49,9 @@ def summary_work(sessions: async_sessionmaker[AsyncSession], chat_model: ChatMod
     async def summarise_job(lease: Lease) -> SaveResult | None:
         async with sessions() as session:
             transcript = await _completed_transcript(session, lease)
+            if transcript is None:
+                # No speech: nothing to summarise or announce, and nothing went wrong.
+                return None
             if await find_summary(session, chat_model, transcript) is not None:
                 return partial(next_after_summary, video_id=transcript.video_id)
 
@@ -76,8 +83,8 @@ async def next_after_summary(session: AsyncSession, video_id: uuid.UUID) -> None
     await enqueue_deliveries(session, video_id)
 
 
-async def _completed_transcript(session: AsyncSession, lease: Lease) -> CompletedTranscript:
-    """What the summary needs of the job's video.
+async def _completed_transcript(session: AsyncSession, lease: Lease) -> CompletedTranscript | None:
+    """What the summary needs of the job's video, or None if its transcript has no speech.
 
     Raises:
         PermanentJobError: the job names no video, or its video has no complete transcript.
@@ -89,6 +96,11 @@ async def _completed_transcript(session: AsyncSession, lease: Lease) -> Complete
     transcript = await read_transcript(session, video_id)
     if video is None or transcript is None:
         raise PermanentJobError(f"video {video_id} has no complete transcript to summarise")
+    if not transcript.segments:
+        logger.info(
+            "the video has no speech, so there is nothing to summarise", video_id=str(video_id)
+        )
+        return None
     if transcript.language is None:
         raise PermanentJobError(f"video {video_id}'s transcript has no language to summarise in")
     return CompletedTranscript(

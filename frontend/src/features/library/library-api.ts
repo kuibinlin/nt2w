@@ -54,7 +54,7 @@ export function fetchTranscript(videoId: string) {
   );
 }
 
-/** Whether the video's transcript is stored, so that it can be read. */
+/** Whether the video's transcript is stored and has speech in it, so that it can be read. */
 export function hasTranscript(state: ProcessingState) {
   return state === "summarising" || state === "ready";
 }

@@ -64,9 +64,11 @@ export function VideoDetailsPage({ videoId }: { videoId: string }) {
     queryFn: () => fetchVideo(videoId),
     refetchInterval: (query) => {
       const state = query.state.data?.processing_state;
-      return state === undefined || state === "ready" || state === "failed"
-        ? false
-        : PROCESSING_REFRESH_MS;
+      return state === "queued" ||
+        state === "transcribing" ||
+        state === "summarising"
+        ? PROCESSING_REFRESH_MS
+        : false;
     },
   });
   const transcriptReady =

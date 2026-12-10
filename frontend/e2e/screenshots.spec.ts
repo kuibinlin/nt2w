@@ -753,6 +753,11 @@ const sampleVideos = [
     processing_state: "failed",
     summary: null,
   }),
+  sampleVideo("nospeech", "Lo-fi beats to study to", 60, {
+    language: null,
+    processing_state: "no_speech",
+    summary: null,
+  }),
 ];
 
 const sampleTranscript = {
@@ -892,6 +897,10 @@ for (const colourScheme of ["light", "dark"] as const) {
         .getByText("Could not be processed")
         .waitFor();
       await capture(page, `${prefix}-failed`);
+
+      await page.goto("/videos/nospeech000");
+      await page.getByRole("tabpanel").getByText("No speech found").waitFor();
+      await capture(page, `${prefix}-no-speech`);
 
       await page.goto("/videos/chinese0000");
       await page.getByRole("region", { name: "Summary" }).waitFor();

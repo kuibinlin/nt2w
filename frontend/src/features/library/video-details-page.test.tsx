@@ -347,6 +347,24 @@ describe("a video still being processed, or failed (T4)", () => {
     expect(panel.textContent).not.toMatch(/try it again/);
   });
 
+  it("no speech: says calmly in every tab that there is nothing to read, and asks for no transcript", async () => {
+    serve(json(200, details({ processing_state: "no_speech", summary: null })));
+    renderPage();
+
+    const explanation =
+      "No speech was found in this video, so it has no transcript or summary.";
+    const summaryPanel = await screen.findByRole("tabpanel");
+    expect(summaryPanel.textContent).toContain(explanation);
+    expect(summaryPanel.textContent).not.toMatch(/wrong|failed|queue/i);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Full transcript" }));
+    expect(screen.getByRole("tabpanel").textContent).toContain(explanation);
+    fireEvent.mouseDown(
+      screen.getByRole("tab", { name: "Timestamped transcript" }),
+    );
+    expect(screen.getByRole("tabpanel").textContent).toContain(explanation);
+    expect(transcriptRequests()).toHaveLength(0);
+  });
+
   it("summarising: says the summary is being written, and shows the transcript already", async () => {
     serve(
       json(200, details({ processing_state: "summarising", summary: null })),

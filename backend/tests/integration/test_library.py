@@ -16,12 +16,14 @@ from tests.integration.library_support import (
     FIRSTS,
     FIRSTS_CHANNEL,
     FIRSTS_FAILED,
+    MISSING_VIDEO,
     SHARED,
     SHARED_CHANNEL,
     SHARED_PROCESSING,
     SeededVideo,
     TwoUserLibrary,
     add_videos,
+    assert_answered_as_missing,
 )
 from tests.integration.test_library_access import listed
 
@@ -206,6 +208,30 @@ def test_c4_the_processing_state_follows_the_transcript_the_job_and_the_summary(
     assert state(SHARED) == "ready"
     run_sql(api_settings, "DELETE FROM summaries")
     assert state(SHARED) == "summarising"
+
+
+def test_wi017_a_video_with_no_speech_is_shown_as_such_and_only_to_its_followers(
+    two_user_library: TwoUserLibrary, api_settings: Settings
+) -> None:
+    """Not failed and not still summarising: it is done, with nothing to read (WI-017 follow-up)."""
+    music = SeededVideo("musicOnly00", FIRSTS_CHANNEL, "no_speech", "en")
+    add_videos(api_settings, [(music, datetime.now(UTC) - timedelta(minutes=30))])
+    first = two_user_library.first
+
+    details = ok(first.get(f"/videos/{music.youtube_video_id}"))
+    assert (details["processing_state"], details["summary"]) == ("no_speech", None)
+    [listed_first] = ok(first.get("/feed"))["items"][:1]
+    assert listed_first["youtube_video_id"] == music.youtube_video_id
+    assert listed_first["processing_state"] == "no_speech"
+    transcript = ok(first.get(f"/videos/{music.youtube_video_id}/transcript"))
+    assert (transcript["paragraphs"], transcript["segments"]) == ([], [])
+
+    # The second user does not follow its channel (AC-18).
+    second = two_user_library.second
+    assert music.youtube_video_id not in listed(second, "/feed")
+    assert_answered_as_missing(
+        second, f"/videos/{music.youtube_video_id}", f"/videos/{MISSING_VIDEO}"
+    )
 
 
 def test_c4_the_newest_summary_is_the_one_shown(
