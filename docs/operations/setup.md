@@ -42,7 +42,7 @@ Set these before anyone else uses the instance:
 Look at these, and keep the defaults if they suit:
 
 - `NT2W_SELF_REGISTRATION`: whether people may ask for an account on the Login page; an administrator approves each request.
-- The quotas and per-client limits: `NT2W_CHANNELS_PER_USER`, and the sign-in, registration and search limits (ADR-0020).
+- The quotas and per-client limits: `NT2W_CHANNELS_PER_USER`, `NT2W_FOLLOWS_PER_HOUR`, and the sign-in, registration and search limits (ADR-0020).
 - `NT2W_SCHEDULE_DEFAULT_TIMES`, `NT2W_SYNC_MAX_DAYS`, `NT2W_DISCOVERY_INCLUDE_SHORTS`: when channels are checked, and what is fetched.
 - `NT2W_NOTIFY_INITIAL_SYNC` and `NT2W_NOTIFY_HISTORICAL`: which newly found videos are notified.
 - `NT2W_PORT`: the port on 127.0.0.1 where the frontend listens (3000).

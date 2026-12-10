@@ -138,6 +138,9 @@ class Settings(BaseSettings):
     channels_per_user: int = Field(default=200, ge=1, le=10_000)
     """The most channels one user may follow, paused ones included; four times the most the specification expects (§17.9)."""
 
+    follows_per_hour: int = Field(default=20, ge=1, le=1000)
+    """Channels one user may start to follow in an hour, each of which starts a sync that asks YouTube about it."""
+
     redis_url: SecretStr | None = None
     """Where the job processes carry job messages and the API counts requests per client, such as redis://:password@redis:6379/0.
 

@@ -105,6 +105,7 @@ def test_c7_two_follows_at_once_for_the_last_place_make_one(
                     channel,
                     timezone,
                     channel_limit=1,
+                    follows_per_hour=10,
                 )
 
         try:

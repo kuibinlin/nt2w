@@ -959,6 +959,7 @@ export interface components {
       | "too_many_syncs"
       | "channel_followed"
       | "channel_limit_reached"
+      | "too_many_follows"
       | "too_many_requests"
       | "bad_request"
       | "validation_failed"

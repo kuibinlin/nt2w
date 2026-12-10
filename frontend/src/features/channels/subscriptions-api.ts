@@ -39,6 +39,7 @@ const explainedCodes = new Set<ProblemCode>([
   "youtube_unavailable",
   "already_subscribed",
   "channel_limit_reached",
+  "too_many_follows",
 ]);
 
 /** What to tell the person when following, pausing or removing did not work. */
