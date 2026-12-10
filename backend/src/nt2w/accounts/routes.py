@@ -22,16 +22,21 @@ from nt2w.accounts.sessions import (
 )
 from nt2w.accounts.tables import UserRole, UserStatus
 from nt2w.accounts.timezones import user_timezone
+from nt2w.core.client_limits import LimitedRequest, limited_per_client
 from nt2w.core.dependencies import AppSettings, DatabaseSession
 from nt2w.core.problems import FieldError, ProblemCode, ProblemError
 
 router = APIRouter(tags=["accounts"])
 
-# Every request for an account counts against one limit (OD-24 sets per-client limits).
+# Every request for an account counts against one limit, as well as its client's own (WI-029).
 EVERY_REGISTRATION = "every registration"
 
 
-@router.post("/auth/login", status_code=HTTPStatus.NO_CONTENT)
+@router.post(
+    "/auth/login",
+    status_code=HTTPStatus.NO_CONTENT,
+    dependencies=[limited_per_client(LimitedRequest.SIGN_IN)],
+)
 async def login(
     credentials: SignInRequest,
     response: Response,
@@ -135,7 +140,11 @@ async def registration(settings: AppSettings) -> Registration:
     return Registration(open=settings.self_registration)
 
 
-@router.post("/auth/register", status_code=HTTPStatus.NO_CONTENT)
+@router.post(
+    "/auth/register",
+    status_code=HTTPStatus.NO_CONTENT,
+    dependencies=[limited_per_client(LimitedRequest.REGISTRATION)],
+)
 async def register(
     details: RegistrationRequest,
     session: DatabaseSession,

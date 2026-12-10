@@ -472,6 +472,45 @@ async def test_c1_a_video_with_a_complete_transcript_is_not_downloaded_and_its_s
     assert len(await summary_jobs(sessions, video_id)) == 1
 
 
+async def test_wi017_a_video_with_no_speech_is_transcribed_and_gets_no_summary_job(
+    sessions: Sessions, settings: JobSettings, wav: Path
+) -> None:
+    """Music or silence: the recogniser hears no words in any chunk (spec §19.6), and nothing fails."""
+    video_id = await add_video(sessions)
+    job_id = await enqueue_transcription(sessions, video_id)
+    models = FakeSpeechModels([said("", language=None)] * 3)
+    work, _ = work_for(sessions, settings, models, given_file(wav))
+
+    await run_job(sessions, settings, job_id, work)
+
+    job = await load_job(sessions, job_id)
+    assert (job.status, job.attempts, job.last_error) == (JobStatus.SUCCEEDED, 1, None)
+    async with sessions() as session:
+        transcript = await read_transcript(session, video_id)
+    assert transcript is not None
+    assert (transcript.segments, transcript.language) == ((), None)
+    # There is nothing to summarise, so no summary job follows.
+    assert await summary_jobs(sessions, video_id) == []
+
+
+async def test_wi017_a_repeated_job_for_a_video_with_no_speech_queues_no_summary_job(
+    sessions: Sessions, settings: JobSettings
+) -> None:
+    video_id = await add_video(sessions)
+    async with sessions.begin() as session:
+        await store_transcript(
+            session, video_id, Transcript(None, (), False, "test-asr-model", "test-aligner-model")
+        )
+    job_id = await enqueue_transcription(sessions, video_id)
+    work, loader = work_for(sessions, settings, three_sentences(), must_not_download)
+
+    await run_job(sessions, settings, job_id, work)
+
+    assert (await load_job(sessions, job_id)).status == JobStatus.SUCCEEDED
+    assert loader.loads == 0
+    assert await summary_jobs(sessions, video_id) == []
+
+
 @pytest.mark.parametrize(
     ("reason", "status", "attempts"),
     [

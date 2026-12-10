@@ -1,0 +1,19 @@
+# NT2W
+
+NT2W is a self-hosted, multi-user YouTube monitor. Each user follows channels; NT2W finds their new videos, transcribes them on your own machine, summarises them with a local model, and tells the user on Telegram, Google Chat or Slack when a summary is ready. Every transcript can be searched by its literal text, and each match opens the video at that moment. Channels, videos, transcripts and summaries are shared and processed once; each user's subscriptions, schedules and destinations are their own.
+
+It runs with Docker Compose: a Next.js frontend, a FastAPI backend with its workers and scheduler, PostgreSQL and Redis, with Qwen3-ASR for transcription and Ollama for summaries. English and Mandarin videos are supported.
+
+## Running it
+
+[`docs/operations/setup.md`](docs/operations/setup.md) takes an operator from a clean host to a running instance: install, settings, transcription and summaries, the first administrator, HTTPS behind a reverse proxy, monitoring, backups and upgrades. Backups and restores: [`docs/operations/backup-and-restore.md`](docs/operations/backup-and-restore.md).
+
+## Working on it
+
+[`CLAUDE.md`](CLAUDE.md) is the entry point for development: the commands, where each decision is recorded, and how work flows. The product's requirements are in [`NT2W_Production_Spec_v0.5.md`](NT2W_Production_Spec_v0.5.md), the order of work in [`docs/roadmap.md`](docs/roadmap.md).
+
+## Licence
+
+NT2W is licensed under the GNU Affero General Public License, version 3 only ([`LICENSE`](LICENSE), ADR-0022). If you run a modified NT2W for others over a network, you must offer them its source.
+
+It depends on third-party components under their own licences: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) lists them, [`docs/release/licence-review.md`](docs/release/licence-review.md) notes what needs attention when distributing, and [`docs/release/version-manifest.md`](docs/release/version-manifest.md) records the exact versions. Downloading from YouTube is subject to YouTube's terms and to the rights in each video; respecting them is the operator's responsibility.

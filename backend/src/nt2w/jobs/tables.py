@@ -78,6 +78,9 @@ class ProcessingJob(Base):
     postponed_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """When the job was first postponed: how long it may wait is counted from here (ADR-0013)."""
     last_error: Mapped[str | None] = mapped_column(Text)
+    """Why the last attempt failed or waits, for logs and the job's own record; may quote outside text."""
+    last_error_class: Mapped[str | None] = mapped_column(Text)
+    """The kind of that failure, such as `DownloadFailed` or `LeaseExpired`: what administrators are shown (WI-026)."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
@@ -99,12 +102,27 @@ class ProcessingJob(Base):
             unique=True,
             postgresql_where=text("stage = 'process_video' AND status <> 'failed'"),
         ),
+        # The Admin jobs page and the metrics count active jobs by stage and
+        # find the oldest due one (WI-026).
+        Index(
+            "ix_processing_jobs_active_stage_available_at",
+            "stage",
+            "available_at",
+            postgresql_where=ACTIVE_JOB_CONDITION,
+        ),
+        # ... and count the jobs that finished recently.
+        Index("ix_processing_jobs_finished_at", "finished_at"),
         # The dispatcher looks for running jobs whose lease has expired.
         Index(
             "ix_processing_jobs_running_lease_expires_at",
             "lease_expires_at",
             postgresql_where=text("status = 'running'"),
         ),
+        # A video's jobs of one stage, such as the newest `process_video` job
+        # each video in a list shows its state by (WI-030). Not partial: a
+        # prepared statement's stage is a parameter, which cannot prove a
+        # partial index's condition.
+        Index("ix_processing_jobs_video_id_stage", "video_id", "stage"),
     )
 
 

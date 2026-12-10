@@ -14,17 +14,19 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from nt2w.jobs.tables import JobStage, JobStatus, ProcessingJob
 from nt2w.pipeline.rediscovery import MAX_FAILED_SUMMARY_JOBS, queue_what_is_missing
 from nt2w.pipeline.transcription_stage import queue_summary
-from nt2w.videos.transcripts import store_transcript
+from nt2w.videos.transcripts import Transcript, store_transcript
 from tests.integration.conftest import add_discovered_video
-from tests.integration.pipeline.test_summary_stage import RAIN
+from tests.integration.pipeline.test_summary_stage import NO_SPEECH, RAIN
 
 Sessions = async_sessionmaker[AsyncSession]
 
 
-async def transcribed_video(sessions: Sessions, failed_summary_jobs: int = 0) -> uuid.UUID:
+async def transcribed_video(
+    sessions: Sessions, failed_summary_jobs: int = 0, transcript: Transcript = RAIN
+) -> uuid.UUID:
     async with sessions.begin() as session:
         video_id = await add_discovered_video(await session.connection(), "CCCCCCCCCCC")
-        await store_transcript(session, video_id, RAIN)
+        await store_transcript(session, video_id, transcript)
         for _ in range(failed_summary_jobs):
             await session.execute(
                 insert(ProcessingJob).values(
@@ -80,5 +82,11 @@ async def test_a_summary_job_already_waiting_is_not_queued_twice(sessions: Sessi
 async def test_a_video_without_a_transcript_gets_no_summary_job(sessions: Sessions) -> None:
     async with sessions.begin() as session:
         video_id = await add_discovered_video(await session.connection(), "DDDDDDDDDDD")
+
+    assert await found_again(sessions, video_id) == []
+
+
+async def test_wi017_a_video_with_no_speech_gets_no_summary_job(sessions: Sessions) -> None:
+    video_id = await transcribed_video(sessions, transcript=NO_SPEECH)
 
     assert await found_again(sessions, video_id) == []

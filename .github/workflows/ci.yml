@@ -65,5 +65,11 @@ jobs:
       - name: Containers build, migrate from empty and serve health end to end
         run: make stack-test
 
+      # After the stack test, so that the image builds reuse its layers. Fails on
+      # a HIGH or CRITICAL vulnerability with a fix, or any CRITICAL one, that
+      # no unexpired exception in .trivyignore.yaml covers (spec 18.5, WI-028).
+      - name: Known vulnerabilities in the lockfiles and images (Trivy)
+        run: make scan
+
       - name: Acceptance criteria without a test (report only)
         run: make criteria

@@ -17,7 +17,7 @@ FRONTEND := cd frontend && $(FNM) pnpm --silent
 export DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE ?= /var/run/docker.sock
 
-.PHONY: help install check format format-check lint types test api-types up down transcription-worker-native transcription-log summary-model-log create-admin db-reset stack-test criteria
+.PHONY: help install check format format-check lint types test api-types up down transcription-worker-native transcription-log summary-model-log create-admin db-reset stack-test load-test criteria
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-13s %s\n", $$1, $$2}'
@@ -110,8 +110,27 @@ db-reset: ## Delete the local database and job queue, keeping the models, and st
 stack-test: ## End to end: a clean copy of the committed tree, installed, started and checked
 	scripts/stack-test.sh
 
+load-test: ## Synthetic library of 100 accounts and 5,000 subscriptions in a throwaway stack: latency, isolation and queue lag (minutes; not in check or CI)
+	scripts/load-test.sh
+
 criteria: ## List acceptance criteria that no test names
 	scripts/untested-criteria.sh
+
+.PHONY: scan sbom
+
+scan: ## Known vulnerabilities with a fix in the lockfiles and images, with Trivy (Docker); exceptions in .trivyignore.yaml
+	scripts/scan.sh scan
+
+sbom: ## A CycloneDX bill of materials for each image, into .local/sbom/ (Docker)
+	scripts/scan.sh sbom
+
+.PHONY: version-manifest third-party-notices
+
+version-manifest: ## Write docs/release/version-manifest.md from the pins, and this host's record into .local/
+	scripts/version-manifest.sh
+
+third-party-notices: ## Write THIRD_PARTY_NOTICES.md from the lockfiles and installed packages (needs asr/.venv: cd asr && uv sync --locked)
+	scripts/third-party-notices.sh
 
 .PHONY: browser-test screenshots
 
@@ -120,3 +139,20 @@ browser-test: ## Pages in a browser at phone and desktop widths, with the axe ac
 
 screenshots: ## Screenshots at phone and desktop widths, light and dark, into frontend/screenshots/ (Docker)
 	scripts/browser-test.sh screenshots
+
+.PHONY: backup restore backup-key restore-key
+
+backup: ## Back up the database now, into the backup folder (docs/operations/backup-and-restore.md)
+	docker compose run --rm backup nt2w-backup once
+
+restore: ## Replace the database with a backup, empty Redis and start again: make restore BACKUP=file
+	@test -n "$(BACKUP)" || { echo "Usage: make restore BACKUP=file (a dump here, or a name in the backup folder)"; exit 1; }
+	scripts/restore.sh "$(BACKUP)"
+
+backup-key: ## Write the notification key, encrypted, to a file kept apart from the backups: make backup-key KEY_BACKUP=file
+	@test -n "$(KEY_BACKUP)" || { echo "Usage: make backup-key KEY_BACKUP=file"; exit 1; }
+	scripts/notification-key.sh backup "$(KEY_BACKUP)"
+
+restore-key: ## Put the notification key from a key backup into .env: make restore-key KEY_BACKUP=file
+	@test -n "$(KEY_BACKUP)" || { echo "Usage: make restore-key KEY_BACKUP=file"; exit 1; }
+	scripts/notification-key.sh restore "$(KEY_BACKUP)"

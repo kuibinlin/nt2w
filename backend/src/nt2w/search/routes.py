@@ -4,10 +4,11 @@ from datetime import date
 from http import HTTPStatus
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query, Request
 
 from nt2w.accounts.sessions import CurrentUser
 from nt2w.accounts.timezones import user_timezone
+from nt2w.core.client_limits import LimitedRequest, refuse_past_limit
 from nt2w.core.dependencies import AppSettings, DatabaseSession
 from nt2w.core.pagination import (
     InvalidCursor,
@@ -33,7 +34,12 @@ LATEST_DATE = date(9000, 1, 1)
 YOUTUBE_CHANNEL_ID = r"^[A-Za-z0-9_-]{1,64}$"
 
 
-@router.get("/search")
+async def _count_search(request: Request, user: CurrentUser, settings: AppSettings) -> None:
+    """Count searches per account, once signed in, so that no one else's requests use them up (ADR-0020)."""
+    await refuse_past_limit(request, settings, LimitedRequest.SEARCH, f"account:{user.id}")
+
+
+@router.get("/search", dependencies=[Depends(_count_search)])
 async def search(
     user: CurrentUser,
     session: DatabaseSession,

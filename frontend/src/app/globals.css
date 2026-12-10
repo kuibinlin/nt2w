@@ -161,6 +161,16 @@
     }
   }
 
+  /* An open dialog's overlay (black at 50%) covers the window but not the
+     gutter kept above, which shows the root's background: dim it to match.
+     Only from the width that keeps a gutter; there the navigation fills the
+     window's height, so no bare root shows below the page. */
+  html:has([data-slot$="-overlay"][data-state="open"]) {
+    @variant md {
+      background-color: color-mix(in srgb, var(--background) 50%, black);
+    }
+  }
+
   body {
     @apply bg-background text-foreground;
     /* Keep content clear of a notch when the phone is on its side. */

@@ -109,10 +109,12 @@ class AuditAction(StrEnum):
     ROLE_CHANGED = "role_changed"
     PASSWORD_RESET = "password_reset"
     PASSWORD_CHANGED = "password_changed"
+    CHANNEL_PURGED = "channel_purged"
+    """An unreferenced channel and its content were deleted (ADR-0019); the target is the channel."""
 
 
 class AuditEvent(Base):
-    """Who did what to which account, and when (spec section 17.2).
+    """Who did what to which account or channel, and when (spec section 17.2).
 
     `details` holds only what was changed, such as a role or a status: never a
     password, a hash or a token. The specification calls it metadata, a name
@@ -127,6 +129,9 @@ class AuditEvent(Base):
         _stored_as_values(AuditAction, "audit_action", length=32)
     )
     target_id: Mapped[uuid.UUID]
-    """The account acted on, for every action so far."""
+    """The account acted on; for `channel_purged`, the channel, whose row is gone.
+
+    No foreign key, so that the event outlives what it names.
+    """
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     details: Mapped[dict[str, str]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))

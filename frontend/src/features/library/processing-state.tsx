@@ -1,6 +1,7 @@
 import {
   AudioLinesIcon,
   ClockIcon,
+  MicOffIcon,
   PenLineIcon,
   TriangleAlertIcon,
   type LucideIcon,
@@ -38,11 +39,18 @@ const wording: Record<Exclude<ProcessingState, "ready">, StateWording> = {
     explanation:
       "The transcript is ready to read. The summary will appear here when it is written.",
   },
+  // Done, not failed: the audio held no words (music, silence).
+  no_speech: {
+    icon: MicOffIcon,
+    label: "No speech found",
+    explanation:
+      "No speech was found in this video, so it has no transcript or summary. You can still watch it on YouTube.",
+  },
   failed: {
     icon: TriangleAlertIcon,
     label: "Could not be processed",
     explanation:
-      "Something went wrong while downloading or transcribing this video, so it has no transcript or summary. You can still watch it on YouTube. An administrator can see what went wrong and try it again.",
+      "Something went wrong while downloading or transcribing this video, so it has no transcript or summary. You can still watch it on YouTube. An administrator can see what went wrong.",
   },
 };
 

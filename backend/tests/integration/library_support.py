@@ -62,7 +62,7 @@ CHINESE_SEGMENTS = (
 class SeededVideo:
     youtube_video_id: str
     channel: str
-    state: str  # "ready", "queued" or "failed"
+    state: str  # "ready", "queued", "failed" or "no_speech"
     language: str
 
 
@@ -176,7 +176,10 @@ async def add_video(
     video: SeededVideo,
     published: datetime | date,
 ) -> uuid.UUID:
-    """A video in its state: ready (transcript and summary), queued or failed (a job, no transcript).
+    """A video in its state: ready (transcript and summary), queued or failed (a job, no transcript), or no_speech.
+
+    A no_speech video has a complete transcript with no segment, as audio with
+    no speech in it gives (spec §19.6), and no summary.
 
     It was published at `published`, or on that date when no time is known (ADR-0011).
     """
@@ -202,6 +205,11 @@ async def add_video(
         await add_transcript(session, video_id, video.language)
         await add_summary(
             session, video_id, video.language, f"Summary of {video.youtube_video_id}."
+        )
+        await add_job(session, video_id, JobStatus.SUCCEEDED)
+    elif video.state == "no_speech":
+        await store_transcript(
+            session, video_id, Transcript(None, (), False, "test-asr", "test-aligner")
         )
         await add_job(session, video_id, JobStatus.SUCCEEDED)
     else:

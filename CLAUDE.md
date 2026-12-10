@@ -2,7 +2,7 @@
 
 Self-hosted, multi-user YouTube monitoring: users follow channels, get automatic summaries, search transcripts by literal text and jump to the matching moment in the video.
 
-**State of the repository:** milestones M1 to M5 are built (WI-001 to WI-024): accounts and administration, channels and subscriptions, discovery, scheduled and manual sync, download, transcription, summaries, the library, literal search, settings and notifications. Release readiness (M6) is ahead; `docs/roadmap.md` has the status of each slice. `backend/` (FastAPI, SQLAlchemy, Alembic, Taskiq workers), `asr/` (the transcription environment), `frontend/` (Next.js), PostgreSQL and Redis run with `docker compose`. Layout: ADR-0003.
+**State of the repository:** milestones M1 to M5 are built (WI-001 to WI-024): accounts and administration, channels and subscriptions, discovery, scheduled and manual sync, download, transcription, summaries, the library, literal search, settings and notifications. Release readiness (M6) is under way: restart and recovery, operations, backup and restore, the security pass, retention and limits, the load test on synthetic data and the release documents are built and in review (WI-025 to WI-031); `docs/roadmap.md` has the status of each slice. `backend/` (FastAPI, SQLAlchemy, Alembic, Taskiq workers), `asr/` (the transcription environment), `frontend/` (Next.js), PostgreSQL and Redis run with `docker compose`. Layout: ADR-0003.
 
 ## Where the truth is
 
@@ -111,6 +111,10 @@ Prerequisites: uv, fnm (with `fnm env --use-on-cd`), pnpm, Docker with `docker c
 - **Migrations:** one revision until a deployment's data must be kept (ADR-0004): edit `backend/migrations/versions/0001_initial.py`, then `make db-reset` (deletes the local database).
 - **API types:** after changing a route or schema, `make api-types` regenerates `frontend/src/shared/api/schema.ts` from the OpenAPI schema; `make check` fails while it is out of date.
 - **Reports:** `make criteria` lists acceptance criteria that no test names.
+- **Backups** (`docs/operations/backup-and-restore.md`): `make backup` takes a dump now; `make restore BACKUP=<file>` replaces the database with one and empties Redis; `make backup-key KEY_BACKUP=<file>` and `make restore-key KEY_BACKUP=<file>` write and read the notification key, encrypted with a passphrase, kept apart from the dumps.
+- **Scans** (Docker): `make scan` checks the lockfiles and images for known vulnerabilities with a fix, with Trivy (exceptions in `.trivyignore.yaml`); `make sbom` writes a CycloneDX bill of materials for each image to `.local/sbom/`.
+- **Load test** (Docker, not in CI): `make load-test` seeds 100 accounts and 5,000 subscriptions of made-up data into a throwaway stack and measures latency, isolation and queue lag; results in `docs/operations/load-test-results.md`.
+- **Release documents** (`docs/release/`, `docs/operations/setup.md`): `make version-manifest` rewrites `docs/release/version-manifest.md` after a lockfile, image or interpreter changes (`make check` fails until it is current); `make third-party-notices` rewrites `THIRD_PARTY_NOTICES.md` at each release (needs `cd asr && uv sync --locked`).
 - **Browser tests and screenshots** (Docker; Playwright runs in its pinned image, nothing is installed on the host): `make browser-test` starts a throwaway stack of its own (compose project `nt2w-browser-test`, port 3902) with a made-up administrator, signs in, and checks the pages at 375 px and 1440 px, including axe at WCAG 2.2 AA; `make screenshots` writes both widths, light and dark, to `frontend/screenshots/` (not committed). New UI pieces: `cd frontend && pnpm exec shadcn add <component>` (writes to `src/shared/ui`).
 
 ## Skills and agents

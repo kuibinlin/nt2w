@@ -395,6 +395,29 @@ describe("Search page", () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it("WI-029 C12: after too many searches by this account, shows the API's calm message and offers to try again", async () => {
+    serve(() =>
+      json(
+        429,
+        {
+          status: 429,
+          code: "too_many_requests",
+          detail: "Too many searches just now. Try again in 20 seconds.",
+        },
+        "application/problem+json",
+      ),
+    );
+    window.history.replaceState(null, "", "/search?q=sing");
+    renderPage();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Wait a moment before searching again");
+    expect(alert.textContent).toContain("Try again in 20 seconds.");
+    expect(
+      within(alert).getByRole("button", { name: "Try again" }),
+    ).toBeTruthy();
+  });
+
   it("offers to try again when the search failed for a reason of NT2W's own", async () => {
     serve(() => json(500, { status: 500, code: "internal_error" }));
     window.history.replaceState(null, "", "/search?q=sing");

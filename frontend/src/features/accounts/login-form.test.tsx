@@ -158,6 +158,23 @@ describe("LoginForm", () => {
     );
   });
 
+  it("WI-029 C12: shows the API's calm message after too many sign-ins from one network", async () => {
+    const detail =
+      "Too many sign-in attempts from your network just now. Try again in 4 minutes.";
+    fetchMock.mockResolvedValue(
+      problem(
+        429,
+        { code: "too_many_requests", detail },
+        { "retry-after": "212" },
+      ),
+    );
+    render(<LoginForm next="/" />);
+
+    fillIn("owner", "correct horse battery staple");
+
+    expect((await screen.findByRole("alert")).textContent).toBe(detail);
+  });
+
   it("gives a reference to quote when the server fails", async () => {
     fetchMock.mockResolvedValue(
       problem(500, {

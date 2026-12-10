@@ -41,6 +41,9 @@ MAX_CHECK_TIMES = 24
 # The public address goes into every notification; a longer one is a mistake.
 MAX_PUBLIC_URL_LENGTH = 200
 
+# A token shorter than this could be guessed; `openssl rand -hex 32` gives 64.
+MIN_METRICS_TOKEN_LENGTH = 32
+
 # A model revision is pinned to a git commit on Hugging Face, never a branch or tag.
 COMMIT_ID_PATTERN = r"^[0-9a-f]{40}$"
 
@@ -131,6 +134,42 @@ class Settings(BaseSettings):
     manual_syncs_per_hour: int = Field(default=10, ge=1, le=1000)
     """Checks one user may ask for by hand in an hour."""
 
+    # Quotas and per-client request limits (ADR-0020, WI-029).
+    channels_per_user: int = Field(default=200, ge=1, le=10_000)
+    """The most channels one user may follow, paused ones included; four times the most the specification expects (§17.9)."""
+
+    redis_url: SecretStr | None = None
+    """For example redis://:password@redis:6379/0. The API counts per-client requests there; the job processes carry job messages.
+
+    Required by the API (`main.create_app_from_environment`) and the job
+    processes. An application built without it, as tests not about the limits
+    build theirs, applies no per-client limit.
+    """
+
+    trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
+    """How many reverse proxies in front of NT2W append the client's address to X-Forwarded-For (core/client_address.py).
+
+    0, the default, trusts no header. Every request then comes from the
+    frontend and clients cannot be told apart, so the per-client limits on
+    sign-in and registration are off. Behind one reverse proxy (Caddy, nginx,
+    Traefik) set 1.
+    """
+
+    sign_in_client_limit: int = Field(default=30, ge=1, le=10_000)
+    """Sign-in attempts one client may make within the window, whatever the usernames (§17.2)."""
+
+    sign_in_client_window_minutes: int = Field(default=15, ge=1, le=1440)
+
+    registration_client_limit: int = Field(default=5, ge=1, le=1000)
+    """Requests for an account one client may send within the window."""
+
+    registration_client_window_minutes: int = Field(default=60, ge=1, le=1440)
+
+    search_account_limit: int = Field(default=60, ge=1, le=10_000)
+    """Searches, pages of results included, one signed-in account may run within the window."""
+
+    search_account_window_minutes: int = Field(default=1, ge=1, le=1440)
+
     # Notification destinations (FR-15, spec §17.7, WI-016).
     notification_key: SecretStr | None = None
     """Encrypts destinations' tokens and webhook URLs in the database. Without it none can be saved or used.
@@ -156,6 +195,75 @@ class Settings(BaseSettings):
     The bound on searches too short for the trigram indexes (spec §17.6).
     """
 
+    public_url: HttpUrl | None = None
+    """The address at which users reach this NT2W, such as https://nt2w.example.org.
+
+    When it is set, each notification links to the video's page here as well as
+    to YouTube (AC-32), and each alert to the Admin jobs page; without it, the
+    notification links to YouTube only.
+    """
+
+    # Operations (spec §17.8, ADR-0021; WI-026).
+    metrics_token: SecretStr | None = None
+    """Lets a Prometheus read GET /metrics with `Authorization: Bearer <token>`. Unset, only administrators' sessions may.
+
+    At least 32 characters, such as `openssl rand -hex 32`.
+    """
+
+    # The health check the scheduler runs, and the thresholds of its conditions.
+    alert_check_seconds: int = Field(default=60, ge=10, le=3600)
+    """How often the scheduler checks the conditions that raise alerts."""
+
+    alert_repeat_hours: int = Field(default=24, ge=1, le=30 * 24)
+    """An alert still open this long after administrators were last told is sent to them again."""
+
+    alert_clear_minutes: int = Field(default=15, ge=1, le=24 * 60)
+    """An open alert closes once its condition has not been found for this long."""
+
+    alert_disk_path: Path = Path("/")
+    """The path whose disk is watched, as the scheduler's container sees it."""
+
+    alert_disk_free_percent: int = Field(default=10, ge=1, le=90)
+    """Alert when less than this share of that disk is free."""
+
+    alert_scheduler_stale_minutes: int = Field(default=10, ge=2, le=24 * 60)
+    """Alert when the scheduler has not finished a tick for this long."""
+
+    alert_queue_wait_minutes: int = Field(default=240, ge=5, le=7 * 24 * 60)
+    """Alert when a stage's oldest job has been due this long, and none of its jobs started meanwhile."""
+
+    alert_backup_max_age_hours: int = Field(default=26, ge=2, le=30 * 24)
+    """Alert when no backup has worked for this long; above the backup service's own interval."""
+
+    alert_failures: int = Field(default=5, ge=1, le=1000)
+    """Alert when this many jobs of one stage failed within the window (for good, or waiting to retry)."""
+
+    alert_failure_window_minutes: int = Field(default=60, ge=5, le=24 * 60)
+
+    @field_validator("public_url", "metrics_token", mode="before")
+    @classmethod
+    def _empty_means_not_set(cls, value: object) -> object:
+        # Compose passes an unset variable as an empty string.
+        return None if value == "" else value
+
+    @field_validator("public_url")
+    @classmethod
+    def _must_be_a_plain_address(cls, value: HttpUrl | None) -> HttpUrl | None:
+        if value is None:
+            return value
+        if value.username or value.password or value.query or value.fragment:
+            raise ValueError("must be an address without a user, query or fragment")
+        if len(str(value)) > MAX_PUBLIC_URL_LENGTH:
+            raise ValueError(f"must be at most {MAX_PUBLIC_URL_LENGTH} characters")
+        return value
+
+    @field_validator("metrics_token")
+    @classmethod
+    def _long_enough_to_guess_never(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value()) < MIN_METRICS_TOKEN_LENGTH:
+            raise ValueError(f"must be at least {MIN_METRICS_TOKEN_LENGTH} characters")
+        return value
+
     @field_validator("notification_key")
     @classmethod
     def _must_be_a_fernet_key(cls, value: SecretStr | None) -> SecretStr | None:
@@ -168,6 +276,16 @@ class Settings(BaseSettings):
             raise ValueError("is not a key: 32 random bytes in URL-safe base64") from None
         if len(key) != 32:
             raise ValueError("is not a key: 32 random bytes in URL-safe base64")
+        return value
+
+    @field_validator("redis_url")
+    @classmethod
+    def _must_be_a_redis_address(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return value
+        scheme = value.get_secret_value().partition("://")[0]
+        if scheme not in ("redis", "rediss"):
+            raise ValueError("must start with redis:// or rediss://")
         return value
 
     @field_validator("schedule_default_times")
@@ -195,6 +313,15 @@ class Settings(BaseSettings):
         return value
 
     @model_validator(mode="after")
+    def _stale_means_ticks_were_missed(self) -> Settings:
+        if self.alert_scheduler_stale_minutes * 60 < 2 * self.scheduler_tick_seconds:
+            raise ValueError(
+                f"{ENVIRONMENT_PREFIX}ALERT_SCHEDULER_STALE_MINUTES must be at least two "
+                f"{ENVIRONMENT_PREFIX}SCHEDULER_TICK_SECONDS intervals"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _password_hashing_must_fit_in_memory(self) -> Settings:
         if self.password_hash_memory_kib * self.password_hash_concurrency > (
             PASSWORD_HASH_MEMORY_BUDGET_KIB
@@ -216,7 +343,7 @@ class JobSettings(Settings):
     """
 
     redis_url: SecretStr
-    """For example redis://:password@redis:6379/0. Redis carries job messages only."""
+    """As for the API, but required: Redis carries the job messages."""
 
     job_lease_seconds: int = Field(default=120, ge=30, le=3600)
     """How long a claimed job stays its worker's without a heartbeat."""
@@ -316,35 +443,11 @@ class JobSettings(Settings):
 
     # Notifications (FR-16, spec §17.7; WI-022). The worker sends them, with the
     # notification key and timeout of the settings above.
-    public_url: HttpUrl | None = None
-    """The address at which users reach this NT2W, such as https://nt2w.example.org.
-
-    When it is set, each notification links to the video's page here as well as
-    to YouTube (AC-32); without it, to YouTube only.
-    """
-
     notify_initial_sync: bool = True
     """Notify about videos found by a channel's first sync, published in the three dates before it was followed (ADR-0018)."""
 
     notify_historical: bool = False
     """Notify about older videos, found by a check of past dates (ADR-0018). Off, so that a backfill does not flood anyone."""
-
-    @field_validator("public_url", mode="before")
-    @classmethod
-    def _empty_means_not_set(cls, value: object) -> object:
-        # Compose passes an unset variable as an empty string.
-        return None if value == "" else value
-
-    @field_validator("public_url")
-    @classmethod
-    def _must_be_a_plain_address(cls, value: HttpUrl | None) -> HttpUrl | None:
-        if value is None:
-            return value
-        if value.username or value.password or value.query or value.fragment:
-            raise ValueError("must be an address without a user, query or fragment")
-        if len(str(value)) > MAX_PUBLIC_URL_LENGTH:
-            raise ValueError(f"must be at most {MAX_PUBLIC_URL_LENGTH} characters")
-        return value
 
     @model_validator(mode="after")
     def _abandoned_folders_must_outlast_a_job(self) -> JobSettings:
@@ -358,14 +461,6 @@ class JobSettings(Settings):
                 f"{ENVIRONMENT_PREFIX}DOWNLOAD_MAX_DURATION_MINUTES"
             )
         return self
-
-    @field_validator("redis_url")
-    @classmethod
-    def _must_be_a_redis_address(cls, value: SecretStr) -> SecretStr:
-        scheme = value.get_secret_value().partition("://")[0]
-        if scheme not in ("redis", "rediss"):
-            raise ValueError("must start with redis:// or rediss://")
-        return value
 
     @field_validator("job_heartbeat_seconds")
     @classmethod

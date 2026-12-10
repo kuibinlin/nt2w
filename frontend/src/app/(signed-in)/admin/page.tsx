@@ -1,16 +1,14 @@
-import { ShieldXIcon } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { fetchCurrentUser } from "@/features/accounts/current-user";
 import { signInPathFor } from "@/features/accounts/sign-in-path";
 import { AccountList } from "@/features/admin/account-list";
+import { AdminSections } from "@/features/admin/admin-sections";
 import { fetchAccounts } from "@/features/admin/accounts";
 import { CreateAccountForm } from "@/features/admin/create-account-form";
+import { NotPermitted } from "@/features/admin/not-permitted";
 import { WaitingAccounts } from "@/features/admin/waiting-accounts";
-import { Button } from "@/shared/ui/button";
-import { EmptyState } from "@/shared/ui/empty-state";
 
 export const metadata: Metadata = { title: "Admin" };
 
@@ -32,16 +30,7 @@ export default async function AdminPage() {
       <>
         <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
         <div className="mt-6">
-          <EmptyState
-            icon={<ShieldXIcon />}
-            title="Only administrators can open this page"
-            description="Administrators approve, create and reset accounts here. If your own account needs a change, ask one of them."
-            action={
-              <Button asChild size="lg">
-                <Link href="/">Go to the feed</Link>
-              </Button>
-            }
-          />
+          <NotPermitted description="Administrators approve, create and reset accounts here. If your own account needs a change, ask one of them." />
         </div>
       </>
     );
@@ -53,7 +42,8 @@ export default async function AdminPage() {
   return (
     <>
       <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
+      <AdminSections current="/admin" />
+      <p className="mt-4 text-sm text-muted-foreground">
         Approve requests, create accounts and decide who may sign in. Every
         change is recorded with your name.
       </p>

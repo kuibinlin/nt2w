@@ -48,6 +48,16 @@ def transcript(*texts: str) -> Transcript:
 
 RAIN = transcript("It rained all week.", "The reservoirs are full.")
 
+# What the transcription stage stores for audio with no speech in it (music,
+# silence): complete, with no segment and no language (spec §19.6).
+NO_SPEECH = Transcript(
+    language=None,
+    segments=(),
+    truncated=False,
+    asr_model="test-asr-model",
+    aligner_model="test-aligner-model",
+)
+
 
 async def add_video(sessions: Sessions, stored: Transcript | None = RAIN) -> uuid.UUID:
     """A video with this transcript stored, or with none."""
@@ -220,7 +230,6 @@ async def test_c3_a_model_the_server_lacks_postpones_the_job_and_tells_the_opera
             RAIN,
             id="unusable-reply",
         ),
-        pytest.param(ScriptedChatModel(), transcript(), id="nothing-to-summarise"),
         pytest.param(ScriptedChatModel(), None, id="no-transcript"),
     ],
 )
@@ -237,4 +246,26 @@ async def test_c3_a_summary_that_would_fail_again_fails_the_job_at_once(
     job = await load_job(sessions, job_id)
     assert (job.status, job.attempts) == (JobStatus.FAILED, 1)
     assert job.last_error is not None and job.last_error.startswith("PermanentJobError")
+    assert await stored_summaries(sessions, video_id) == []
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [NO_SPEECH, transcript()],
+    ids=["no-language", "with-a-language"],
+)
+async def test_wi017_a_summary_job_for_a_video_with_no_speech_finishes_with_nothing_to_do(
+    sessions: Sessions, job_settings: JobSettings, stored: Transcript
+) -> None:
+    """A job queued for such a video before the fix: nothing failed, so nothing is recorded as failed."""
+    video_id = await add_video(sessions, stored)
+    model = ScriptedChatModel()
+
+    job_id = await summarise(sessions, job_settings, video_id, model)
+
+    job = await load_job(sessions, job_id)
+    assert (job.status, job.attempts, job.last_error) == (JobStatus.SUCCEEDED, 1, None)
+    assert model.calls == 0
+    # With no summary there is no delivery: deliveries carry a summary
+    # (test_deliveries.py::test_c1_a_video_without_a_summary_gets_no_delivery).
     assert await stored_summaries(sessions, video_id) == []

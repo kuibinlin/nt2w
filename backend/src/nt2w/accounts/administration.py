@@ -89,7 +89,7 @@ _MOVES = {
 
 async def list_accounts(session: AsyncSession, administrator: User) -> list[User]:
     """Every account: those waiting for approval first, oldest first; then the rest by name."""
-    _require_administrator(administrator)
+    require_administrator(administrator)
     is_waiting = case((User.status == UserStatus.PENDING, 0), else_=1)
     waiting_since = case((User.status == UserStatus.PENDING, User.created_at))
     async with session.begin():
@@ -100,7 +100,7 @@ async def list_accounts(session: AsyncSession, administrator: User) -> list[User
 
 
 async def count_waiting_accounts(session: AsyncSession, administrator: User) -> int:
-    _require_administrator(administrator)
+    require_administrator(administrator)
     async with session.begin():
         waiting = await session.scalar(
             select(func.count()).select_from(User).where(User.status == UserStatus.PENDING)
@@ -231,10 +231,11 @@ async def _lock_accounts_as(session: AsyncSession, administrator: User) -> None:
     # Reading accounts goes on; a sign-in's update waits the few milliseconds.
     await session.execute(text("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE"))
     await session.refresh(administrator)
-    _require_administrator(administrator)
+    require_administrator(administrator)
 
 
-def _require_administrator(user: User) -> None:
+def require_administrator(user: User) -> None:
+    """Refuse anyone but an active administrator, as last read: `NotPermitted`."""
     if user.role != UserRole.ADMIN or user.status != UserStatus.ACTIVE:
         raise NotPermitted
 

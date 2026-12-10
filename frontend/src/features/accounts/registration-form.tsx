@@ -89,7 +89,14 @@ export function RegistrationForm() {
         "Requests for accounts have just been closed. Ask an administrator for an account.",
       );
     } else {
-      setFailure(failureMessage(problem, "Sending the request", new Set()));
+      // Too many requests from this network: the API says when to try again (WI-029).
+      setFailure(
+        failureMessage(
+          problem,
+          "Sending the request",
+          new Set(["too_many_requests"]),
+        ),
+      );
     }
   }
 

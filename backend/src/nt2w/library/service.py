@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import DateTime, Select, and_, cast, func, select, true, tuple_
+from sqlalchemy import DateTime, Select, and_, cast, exists, func, select, true, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from nt2w.channels.service import video_is_visible_to
@@ -45,6 +45,8 @@ class ProcessingState(StrEnum):
     """Transcribed; the summary is not written yet."""
     READY = "ready"
     """Transcript and summary are both there."""
+    NO_SPEECH = "no_speech"
+    """Transcribed, but no speech was heard (music, silence), so there is no text and no summary."""
     FAILED = "failed"
     """Processing failed for good."""
 
@@ -196,10 +198,12 @@ async def read_video_transcript(
 
 
 def processing_state(
-    transcript_complete: bool, has_summary: bool, job_status: str | None
+    transcript_complete: bool, has_speech: bool, has_summary: bool, job_status: str | None
 ) -> ProcessingState:
     """What the stored transcript, summary and newest `process_video` job say of a video."""
     if transcript_complete:
+        if not has_speech:
+            return ProcessingState.NO_SPEECH
         return ProcessingState.READY if has_summary else ProcessingState.SUMMARISING
     if job_status == JobStatus.RUNNING:
         return ProcessingState.TRANSCRIBING
@@ -224,12 +228,14 @@ def _visible_videos(user_id: uuid.UUID, limit: int, after: ListPosition | None) 
         .limit(1)
         .scalar_subquery()
     )
+    has_speech = exists().where(TranscriptSegment.video_id == Video.id)
     statement = (
         select(
             Video,
             Channel.youtube_channel_id,
             Channel.name.label("channel_name"),
             newest_job_status.label("job_status"),
+            has_speech.label("has_speech"),
             newest_summary.c.summary_text,
             newest_summary.c.language.label("summary_language"),
             _sort_time.label("sort_time"),
@@ -264,6 +270,7 @@ async def _read_list(session: AsyncSession, statement: Select[Any]) -> list[Libr
             transcript_truncated=row.Video.transcript_truncated,
             processing_state=processing_state(
                 row.Video.transcript_status == TranscriptStatus.COMPLETE,
+                row.has_speech,
                 row.summary_text is not None,
                 row.job_status,
             ),
