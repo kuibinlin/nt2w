@@ -121,7 +121,7 @@ async def follow_channel(
         raise ProblemError(
             HTTPStatus.TOO_MANY_REQUESTS,
             ProblemCode.TOO_MANY_FOLLOWS,
-            f"You have started following {settings.follows_per_hour} channels in the last "
+            f"You have followed or resumed {settings.follows_per_hour} channels in the last "
             f"hour. Try again in {minutes} minute{'s' if minutes != 1 else ''}.",
             headers={"Retry-After": str(refusal.retry_after_seconds)},
         ) from None

@@ -308,7 +308,7 @@ describe("following a channel", () => {
     renderPage();
     await screen.findByText("No channels yet");
     const detail =
-      "You have started following 20 channels in the last hour. Try again in 12 minutes.";
+      "You have followed or resumed 20 channels in the last hour. Try again in 12 minutes.";
     fetchMock.mockResolvedValueOnce(
       json(429, { code: "too_many_follows", detail }),
     );

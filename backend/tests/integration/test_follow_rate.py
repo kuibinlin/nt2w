@@ -1,4 +1,4 @@
-"""One user starts following at most `NT2W_FOLLOWS_PER_HOUR` channels in an hour (ADR-0020).
+"""One user follows or resumes at most `NT2W_FOLLOWS_PER_HOUR` channels in an hour (ADR-0020).
 
 Each follow starts an initial sync, which asks YouTube about the channel, so a
 burst of follows is a burst of work. Counted from the initial syncs, which a
@@ -56,7 +56,7 @@ def test_a_follow_past_the_hourly_limit_is_refused_with_when_to_try_again_and_no
     assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
     assert response.json()["code"] == "too_many_follows"
     assert response.json()["detail"].startswith(
-        "You have started following 2 channels in the last hour. Try again in 60 minutes."
+        "You have followed or resumed 2 channels in the last hour. Try again in 60 minutes."
     )
     assert 3540 < int(response.headers["Retry-After"]) <= 3601
     assert (
@@ -75,6 +75,30 @@ def test_removing_a_channel_and_following_again_does_not_reset_the_count(
     remove_newest(first)
 
     assert follow(first, FIRST) == HTTPStatus.TOO_MANY_REQUESTS
+
+
+def test_resuming_a_channel_whose_first_sync_failed_counts_as_a_follow(
+    limited_users: TwoUsers, api_settings: Settings
+) -> None:
+    first = limited_users.first
+    follow(first, FIRST)
+    run_sql(api_settings, "UPDATE processing_jobs SET status = 'failed'")
+    [subscription] = first.get("/subscriptions").json()["items"]
+    first.patch(f"/subscriptions/{subscription['id']}", json={"enabled": False})
+    first.patch(f"/subscriptions/{subscription['id']}", json={"enabled": True})
+
+    assert follow(first, SECOND) == HTTPStatus.TOO_MANY_REQUESTS
+
+
+def test_only_first_syncs_count_not_checks_asked_for_by_hand_or_by_the_schedule(
+    limited_users: TwoUsers, api_settings: Settings
+) -> None:
+    first = limited_users.first
+    follow(first, FIRST)
+    follow(first, SECOND)
+    run_sql(api_settings, "UPDATE sync_requests SET trigger_type = 'manual'")
+
+    assert follow(first, THIRD) == HTTPStatus.CREATED
 
 
 def test_follows_more_than_an_hour_ago_no_longer_count_and_the_wait_follows_the_oldest_counted(
@@ -116,3 +140,20 @@ def test_a_channel_already_followed_is_answered_as_such_at_the_limit(
     response = first.post("/subscriptions", json={"channel": FIRST})
 
     assert response.json()["code"] == "already_subscribed"
+
+
+def test_at_the_channel_quota_too_the_quota_is_given_as_the_reason_since_waiting_frees_no_place(
+    api_settings: Settings, two_users: TwoUsers, channel_resolver: FakeChannelResolver
+) -> None:
+    settings = api_settings.model_copy(
+        update={"follows_per_hour": LIMIT, "channels_per_user": LIMIT}
+    )
+    with TestClient(create_app(settings, channel_resolver=channel_resolver)) as client:
+        user = two_users.first
+        first = SignedInUser(user.id, user.username, user.session_token, client)
+        follow(first, FIRST)
+        follow(first, SECOND)
+
+        response = first.post("/subscriptions", json={"channel": THIRD})
+
+    assert response.json()["code"] == "channel_limit_reached"

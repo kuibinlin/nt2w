@@ -46,7 +46,7 @@ class ChannelLimitReached(Exception):
 
 
 class TooManyFollows(Exception):
-    """The user started following as many channels in the last hour as one user may (ADR-0020)."""
+    """The user followed (or resumed) as many channels in the last hour as one user may (ADR-0020)."""
 
     def __init__(self, retry_after_seconds: int) -> None:
         super().__init__(f"try again in {retry_after_seconds} seconds")
@@ -132,14 +132,15 @@ async def follow_channel(
         )
         if subscription_id is None:
             raise AlreadySubscribed
-        await _check_hourly_follows(session, user_id, follows_per_hour)
-        # Counted after the insert, so that following a channel twice is
-        # answered as such even at the limit; a refusal undoes the insert.
+        # Both limits are checked after the insert, so that following a channel
+        # twice is answered as such even at a limit; a refusal undoes the
+        # insert. The quota first: waiting would not free a place.
         followed = (
             await session.execute(select(func.count()).where(Subscription.user_id == user_id))
         ).scalar_one()
         if followed > channel_limit:
             raise ChannelLimitReached(channel_limit)
+        await _check_hourly_follows(session, user_id, follows_per_hour)
         subscription = await _subscription(session, user_id, subscription_id)
         await start_initial_sync(session, subscription, user_timezone)
     return subscription
@@ -150,6 +151,8 @@ async def _check_hourly_follows(
 ) -> None:
     # Counted from the initial syncs, which outlive a removed subscription, so
     # that removing a channel and following it again does not reset the count.
+    # Resuming a channel whose first sync never finished starts one too, and
+    # asks YouTube as a follow does, so it counts.
     now = (await session.execute(select(func.now()))).scalar_one()
     recent = list(
         await session.scalars(
