@@ -215,7 +215,7 @@ def processing_state(
     transcript_complete: bool,
     has_speech: bool,
     has_summary: bool,
-    job_status: str | None,
+    transcription_job_status: str | None,
     summary_job_status: str | None,
 ) -> ProcessingState:
     """What the stored transcript and summary, and the newest job of each stage, say of a video."""
@@ -227,9 +227,9 @@ def processing_state(
         if summary_job_status == JobStatus.FAILED:
             return ProcessingState.SUMMARY_FAILED
         return ProcessingState.SUMMARISING
-    if job_status == JobStatus.RUNNING:
+    if transcription_job_status == JobStatus.RUNNING:
         return ProcessingState.TRANSCRIBING
-    if job_status == JobStatus.FAILED:
+    if transcription_job_status == JobStatus.FAILED:
         return ProcessingState.FAILED
     # Queued, waiting to retry, or not queued yet: discovery queues it.
     return ProcessingState.QUEUED
@@ -260,7 +260,7 @@ def _visible_videos(user_id: uuid.UUID, limit: int, after: ListPosition | None) 
             Video,
             Channel.youtube_channel_id,
             Channel.name.label("channel_name"),
-            _newest_job_status(JobStage.PROCESS_VIDEO).label("job_status"),
+            _newest_job_status(JobStage.PROCESS_VIDEO).label("transcription_job_status"),
             _newest_job_status(JobStage.SUMMARISE_VIDEO).label("summary_job_status"),
             has_speech.label("has_speech"),
             newest_summary.c.summary_text,
@@ -299,7 +299,7 @@ async def _read_list(session: AsyncSession, statement: Select[Any]) -> list[Libr
                 row.Video.transcript_status == TranscriptStatus.COMPLETE,
                 row.has_speech,
                 row.summary_text is not None,
-                row.job_status,
+                row.transcription_job_status,
                 row.summary_job_status,
             ),
             summary=None
