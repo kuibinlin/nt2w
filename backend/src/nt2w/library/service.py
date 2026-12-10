@@ -12,7 +12,18 @@ from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import DateTime, Select, and_, cast, exists, func, select, true, tuple_
+from sqlalchemy import (
+    DateTime,
+    ScalarSelect,
+    Select,
+    and_,
+    cast,
+    exists,
+    func,
+    select,
+    true,
+    tuple_,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from nt2w.channels.service import video_is_visible_to
@@ -43,6 +54,8 @@ class ProcessingState(StrEnum):
     """Being downloaded and transcribed (one job, OD-35)."""
     SUMMARISING = "summarising"
     """Transcribed; the summary is not written yet."""
+    SUMMARY_FAILED = "summary_failed"
+    """Transcribed, so the transcript can be read, but the summary failed for good."""
     READY = "ready"
     """Transcript and summary are both there."""
     NO_SPEECH = "no_speech"
@@ -199,19 +212,38 @@ async def read_video_transcript(
 
 
 def processing_state(
-    transcript_complete: bool, has_speech: bool, has_summary: bool, job_status: str | None
+    transcript_complete: bool,
+    has_speech: bool,
+    has_summary: bool,
+    job_status: str | None,
+    summary_job_status: str | None,
 ) -> ProcessingState:
-    """What the stored transcript, summary and newest `process_video` job say of a video."""
+    """What the stored transcript and summary, and the newest job of each stage, say of a video."""
     if transcript_complete:
         if not has_speech:
             return ProcessingState.NO_SPEECH
-        return ProcessingState.READY if has_summary else ProcessingState.SUMMARISING
+        if has_summary:
+            return ProcessingState.READY
+        if summary_job_status == JobStatus.FAILED:
+            return ProcessingState.SUMMARY_FAILED
+        return ProcessingState.SUMMARISING
     if job_status == JobStatus.RUNNING:
         return ProcessingState.TRANSCRIBING
     if job_status == JobStatus.FAILED:
         return ProcessingState.FAILED
     # Queued, waiting to retry, or not queued yet: discovery queues it.
     return ProcessingState.QUEUED
+
+
+def _newest_job_status(stage: JobStage) -> ScalarSelect[str]:
+    """The status of the video's newest job of this stage: a newer one, queued after a failure, is what counts."""
+    return (
+        select(ProcessingJob.status)
+        .where(ProcessingJob.video_id == Video.id, ProcessingJob.stage == stage)
+        .order_by(ProcessingJob.created_at.desc(), ProcessingJob.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
 
 
 def _visible_videos(user_id: uuid.UUID, limit: int, after: ListPosition | None) -> Select[Any]:
@@ -222,20 +254,14 @@ def _visible_videos(user_id: uuid.UUID, limit: int, after: ListPosition | None) 
         .limit(1)
         .lateral("newest_summary")
     )
-    newest_job_status = (
-        select(ProcessingJob.status)
-        .where(ProcessingJob.video_id == Video.id, ProcessingJob.stage == JobStage.PROCESS_VIDEO)
-        .order_by(ProcessingJob.created_at.desc(), ProcessingJob.id.desc())
-        .limit(1)
-        .scalar_subquery()
-    )
     has_speech = exists().where(TranscriptSegment.video_id == Video.id)
     statement = (
         select(
             Video,
             Channel.youtube_channel_id,
             Channel.name.label("channel_name"),
-            newest_job_status.label("job_status"),
+            _newest_job_status(JobStage.PROCESS_VIDEO).label("job_status"),
+            _newest_job_status(JobStage.SUMMARISE_VIDEO).label("summary_job_status"),
             has_speech.label("has_speech"),
             newest_summary.c.summary_text,
             newest_summary.c.language.label("summary_language"),
@@ -274,6 +300,7 @@ async def _read_list(session: AsyncSession, statement: Select[Any]) -> list[Libr
                 row.has_speech,
                 row.summary_text is not None,
                 row.job_status,
+                row.summary_job_status,
             ),
             summary=None
             if row.summary_text is None

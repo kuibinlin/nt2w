@@ -56,7 +56,9 @@ export function fetchTranscript(videoId: string) {
 
 /** Whether the video's transcript is stored and has speech in it, so that it can be read. */
 export function hasTranscript(state: ProcessingState) {
-  return state === "summarising" || state === "ready";
+  return (
+    state === "summarising" || state === "summary_failed" || state === "ready"
+  );
 }
 
 /** A channel's name, or its ID until the name is known. */

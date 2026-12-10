@@ -175,6 +175,10 @@ describe("Feed", () => {
             processing_state: "summarising",
             summary: null,
           }),
+          video("summaryLost", {
+            processing_state: "summary_failed",
+            summary: null,
+          }),
           video("failedVideo", { processing_state: "failed", summary: null }),
           video("musicOnly00", {
             processing_state: "no_speech",
@@ -186,8 +190,9 @@ describe("Feed", () => {
     );
     renderPage(<FeedPage />);
 
-    const [queued, transcribing, summarising, failed, noSpeech] =
+    const [queued, transcribing, summarising, summaryFailed, failed, noSpeech] =
       (await screen.findAllByRole("article")) as [
+        HTMLElement,
         HTMLElement,
         HTMLElement,
         HTMLElement,
@@ -197,6 +202,7 @@ describe("Feed", () => {
     expect(queued.textContent).toContain("Waiting to be transcribed");
     expect(transcribing.textContent).toContain("Transcribing");
     expect(summarising.textContent).toContain("Writing the summary");
+    expect(summaryFailed.textContent).toContain("Summary could not be written");
     expect(failed.textContent).toContain("Could not be processed");
     expect(noSpeech.textContent).toContain("No speech found");
   });
