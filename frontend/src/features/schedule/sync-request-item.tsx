@@ -194,7 +194,7 @@ export function SyncRequestItem({
       )}
       {request.runs.length > 1 && (
         <details className="mt-2 text-sm">
-          {/* Kept a list item, so that its triangle shows whether it is open. */}
+          {/* Left as display: list-item, so that its triangle shows whether it is open. */}
           <summary className="cursor-pointer py-3 font-medium text-primary underline-offset-4 hover:underline md:py-2">
             Each of the {plural(request.runs.length, "channel")}
           </summary>

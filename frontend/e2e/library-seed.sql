@@ -1,7 +1,8 @@
 -- Made-up shared content for the browser tests of the Feed, Videos, Video
--- details (WI-018) and Search (WI-020) pages. scripts/browser-test.sh loads it into its throwaway
--- stack after making the browser-test account, since discovery cannot reach
--- YouTube there. Nothing here is real: channels, videos and text are invented.
+-- details and Search pages. scripts/browser-test.sh loads it into its
+-- throwaway stack after making the browser-test account, since discovery
+-- cannot reach YouTube there. Nothing here is real: channels, videos and text
+-- are invented.
 --
 -- browser-test follows "Example Science Weekly" and not "A Channel Nobody Here
 -- Follows", whose video e2eHidden01 must look like one that does not exist.
@@ -83,7 +84,7 @@ VALUES (gen_random_uuid(), 'process_video:00000000-0000-4000-8000-0000000000a3',
         '00000000-0000-4000-8000-0000000000a3', 0, 0);
 
 -- One channel no one follows for each browser-test project to purge from the
--- Admin page (WI-029), each with a video, a transcript and a summary.
+-- Admin page, each with a video, a transcript and a summary.
 INSERT INTO channels (id, youtube_channel_id, name, last_followed_at)
 SELECT gen_random_uuid(), format('UCe2epurge%s', lpad(n::text, 14, '0')),
        format('Old Channel (%s)', project), now() - interval '40 days'

@@ -231,8 +231,8 @@ function actionsFor(
     account.role === "admin"
       ? { action: "remove-administrator", label: "Remove administrator role" }
       : { action: "make-administrator", label: "Make administrator" },
-    // A reset ends every session, this one too, and its temporary password
-    // would vanish with the page: one's own password is changed instead.
+    // Not for one's own account: a reset ends every session, this one too, and
+    // the temporary password would vanish with the page. Change password instead.
     ...(isYou
       ? []
       : [{ action: "reset-password" as const, label: "Reset password" }]),

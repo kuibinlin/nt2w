@@ -145,8 +145,9 @@ function AccountMenu({
 
   // Not modal: a modal menu hides the rest of the page from screen readers
   // (aria-hidden) while it stays focusable, which axe rightly reports.
-  // On an account page the trigger is marked current ("true": it is the
-  // section, not the page), since the items that say so are hidden when closed.
+  // On an account page the trigger is marked current, since the items that say
+  // so are hidden while the menu is closed; "true", not "page", because the
+  // trigger stands for the section.
   return (
     <>
       {signOutFailed && (

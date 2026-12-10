@@ -3,11 +3,12 @@ import { expect, test } from "@playwright/test";
 import { checkWithAxe, finishAnimations } from "./axe";
 import { SIGNED_OUT } from "./session";
 
-// WI-004 C6: axe finds nothing at WCAG 2.2 A and AA, target size included, on
-// every page the shell has, in both themes, at both widths (one per project).
-// WI-010 C9, C10: and on the Admin, Change password and Request an account pages.
-// WI-026 C3: and on the Admin jobs page. WI-029 C12 (UX-085): and on the Admin
-// page of channels no one follows.
+// axe finds nothing at WCAG 2.2 A and AA, target size included, in both themes
+// and at both widths (one per project), on:
+// - every page the shell has (WI-004 C6);
+// - the Admin, Change password and Request an account pages (WI-010 C9, C10);
+// - the Admin jobs page (WI-026 C3);
+// - the Admin page of channels no one follows (WI-029 C12, UX-085).
 
 const pages = [
   { name: "home", path: "/" },

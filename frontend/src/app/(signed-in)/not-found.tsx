@@ -7,7 +7,6 @@ import { EmptyState } from "@/shared/ui/empty-state";
 
 export const metadata: Metadata = { title: "Page not found" };
 
-// Also what a navigation entry shows until its page is built.
 export default function NotFoundPage() {
   return (
     <>

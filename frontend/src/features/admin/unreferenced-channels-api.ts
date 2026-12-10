@@ -4,7 +4,6 @@ import type { components } from "@/shared/api/schema";
 export type UnreferencedChannel = components["schemas"]["UnreferencedChannel"];
 type UnreferencedChannelList = components["schemas"]["UnreferencedChannelList"];
 
-/** The query key of the channels no one follows (WI-029). */
 export const unreferencedChannelsKey = ["admin", "unreferenced-channels"];
 
 export async function fetchUnreferencedChannels() {

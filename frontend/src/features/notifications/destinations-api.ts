@@ -51,7 +51,7 @@ export function sendTestMessage(id: string) {
   );
 }
 
-// The API's own wording for these is written for people (WI-016).
+// The API's own wording for these is written for people.
 const explainedCodes = new Set<ProblemCode>([
   "notifications_not_configured",
   "too_many_tests",

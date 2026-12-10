@@ -22,7 +22,7 @@ export async function checkWithAxe(page: Page) {
 
 /**
  * Wait until nothing on the page is fading or zooming in, so that colours are measured as they stay.
- * An animation cancelled meanwhile rejects with AbortError; it is over too, so each is only awaited.
+ * An animation cancelled meanwhile rejects with AbortError but has ended all the same, so a rejection is not a failure.
  */
 export async function finishAnimations(page: Page) {
   await page.evaluate(() =>

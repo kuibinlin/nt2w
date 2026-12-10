@@ -32,7 +32,7 @@ function headingOf(line: string): string | null {
   return trimmed.replace(/[:：]$/, "").trim();
 }
 
-// "Overview: The speaker…" on the first line: the heading and its text on one line.
+// A first line that holds a heading and its text: "Overview: The speaker…".
 const INLINE_FIRST_HEADING =
   /^\s*(?:\*\*)?([^.。!?！？:：*]{1,30}?)(?:\*\*)?\s*[:：]\s*(?:\*\*)?\s*(\S.*)$/;
 
@@ -57,7 +57,7 @@ export function summaryBlocks(text: string): SummaryBlock[] {
       else blocks.push({ kind: "list", items: [item] });
       return;
     }
-    // Only a line with something after it can head it.
+    // A line can be a heading only when something follows it.
     const hasMore = lines.slice(index + 1).some((next) => next.trim() !== "");
     const heading = hasMore ? headingOf(line) : null;
     if (heading) {

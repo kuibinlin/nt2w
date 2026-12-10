@@ -216,7 +216,7 @@ describe("the schedule", () => {
         /Next check: .*20:00\. These are the standard times until you save your own\./,
       ),
     ).toBeTruthy();
-    // WI-021: the user's own zone (UX-055), with the way to change it.
+    // The user's own zone (UX-055), with the way to change it.
     expect(
       screen.getByText(/^Times are in your time zone, Singapore \(GMT\+8\)\./),
     ).toBeTruthy();

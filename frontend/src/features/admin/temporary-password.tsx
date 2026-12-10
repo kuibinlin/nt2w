@@ -21,7 +21,8 @@ export function TemporaryPassword({
   const [copied, setCopied] = useState<"yes" | "unavailable" | null>(null);
   const heading = useRef<HTMLParagraphElement>(null);
 
-  // A secret shown once must not appear unnoticed: off screen, or unannounced.
+  // A secret shown only once must not go unnoticed: focus brings it into view
+  // and has it announced.
   useEffect(() => {
     heading.current?.focus();
   }, []);

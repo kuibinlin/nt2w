@@ -10,7 +10,7 @@ export interface TimeZoneGroup {
   zones: { name: string; label: string }[];
 }
 
-/** The zones by area, areas and places in alphabetical order; a name with no area (UTC) is its own group. */
+/** The zones by area, areas and places in alphabetical order; a name with no area (UTC) goes under "Other". */
 export function groupTimeZones(names: string[], now: Date): TimeZoneGroup[] {
   const groups = new Map<string, TimeZoneGroup["zones"]>();
   for (const name of names) {

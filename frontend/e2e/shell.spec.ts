@@ -28,8 +28,8 @@ test("C1: the navigation and the account menu offer the same items at both width
     "Feed",
     "Search",
     "Channels",
-    // With a count while accounts wait for approval (WI-010); other tests
-    // running at the same time may have asked for one.
+    // With a count while accounts wait for approval; other tests running at
+    // the same time may have asked for one.
     /Account/,
   ]);
   await expect(
@@ -145,7 +145,7 @@ async function widthOfCharacters(paragraph: Locator, count: number) {
 test("C4: reading text is English-tagged by default, 16 px, about 65 English or 35 Chinese characters wide, and taller for Chinese", async ({
   page,
 }, testInfo) => {
-  // A summary in English and a transcript in Chinese, from library-seed.sql (WI-018).
+  // A summary in English and a transcript in Chinese, from library-seed.sql.
   async function readingParagraph(path: string, lang: string) {
     await page.goto(path);
     // In the panel on screen: the other tabs' panels are there but hidden.
@@ -227,7 +227,7 @@ test("C7: the skip link moves the keyboard past the navigation to the content", 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
 
-  // The Feed's first link, beside its heading (WI-018).
+  // The Feed's first link, beside its heading.
   await page.keyboard.press("Tab");
   await expect(
     page.getByRole("link", { name: "All videos", exact: true }),

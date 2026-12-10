@@ -123,6 +123,7 @@ export function CheckDatesForm({
         if (values.dates === "date" || values.dates === "range") {
           if (fromProblem) setError("fromDate", { message: fromProblem });
           if (toProblem) {
+            // With a single date, one field holds both ends of the range.
             setError(values.dates === "range" ? "toDate" : "fromDate", {
               message: toProblem,
             });

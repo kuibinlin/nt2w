@@ -15,9 +15,10 @@ import { QueryProvider } from "./query-provider";
 
 /**
  * Every page but the Login, Request an account and Change password pages,
- * inside the shell, given the user's time zone for the dates they show. Anyone the API does not know is sent to the Login page,
- * and anyone who must choose a new password to the Change password page;
- * both are brought back here afterwards.
+ * inside the shell, with the user's time zone for the dates they show.
+ * Anyone the API does not know is sent to the Login page, and anyone who must
+ * choose a new password to the Change password page; both are brought back
+ * here afterwards.
  *
  * This is a convenience, not the access check: Next.js can render a page
  * without its layout. Each page gets its data from the API with the person's

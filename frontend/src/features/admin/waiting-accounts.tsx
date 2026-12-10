@@ -10,7 +10,7 @@ import { useTimeZone } from "@/shared/lib/time-zone";
 import { Button } from "@/shared/ui/button";
 import { Spinner } from "@/shared/ui/spinner";
 
-/** Accounts that asked to join, oldest first, each approved or rejected in one action (T8). */
+/** Accounts that asked to join, oldest first, each approved or rejected in one action (design brief T8). */
 export function WaitingAccounts({ accounts }: { accounts: Account[] }) {
   // Kept here, not in the row: the row is gone once the page is refreshed.
   const [lastDecision, setLastDecision] = useState<string | null>(null);

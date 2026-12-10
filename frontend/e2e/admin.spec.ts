@@ -88,7 +88,7 @@ test("an account an administrator creates must choose its own password, and sees
   await carol.getByRole("button", { name: "Change password" }).click();
   await expect(carol).toHaveURL("/search");
 
-  // Left over from WI-006: a regular user is not offered Admin.
+  // WI-006: a regular user is not offered Admin.
   await mainNavigation(carol).getByRole("button", { name: "Account" }).click();
   const items = carol.getByRole("menu").getByRole("menuitem");
   await expect(items.filter({ hasText: "Change password" })).toHaveCount(1);

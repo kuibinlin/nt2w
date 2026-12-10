@@ -286,7 +286,7 @@ describe("a video that is ready", () => {
     );
     renderPage("timestamps");
 
-    // The panel on screen: the hidden Full transcript panel says the same.
+    // Only the visible panel is checked: the hidden Full transcript panel says the same.
     await screen.findByRole("tab", { name: "Timestamped transcript" });
     await waitFor(() =>
       expect(screen.getByRole("tabpanel").textContent).toContain(
@@ -397,7 +397,7 @@ describe("a video that cannot be shown", () => {
   });
 
   it("wrong user: a video of a channel the person does not follow is shown as not found, like a missing one", async () => {
-    // The API answers both with the same 404 (WI-018 AC-18); the page can tell nothing more.
+    // The API answers both with the same 404 (AC-18); the page can tell nothing more.
     serve(
       json(404, {
         code: "not_found",
