@@ -8,8 +8,6 @@ import asyncio
 import uuid
 
 import pytest
-from cryptography.fernet import Fernet
-from pydantic import SecretStr
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from structlog.testing import capture_logs
@@ -18,19 +16,14 @@ from nt2w.core.settings import JobSettings
 from nt2w.jobs.service import claim_job, enqueue_job, reclaim_expired_leases
 from nt2w.jobs.tables import JobStage, JobStatus
 from nt2w.jobs.worker import run_job
-from nt2w.notifications.credentials import CredentialCipher
-from nt2w.notifications.platforms import Platform
-from nt2w.notifications.tables import NotificationDelivery
 from nt2w.pipeline.summary_stage import summary_work
 from nt2w.summaries.chat_model import ChatModelFailed, ChatModelNotReady, ChatModelUnavailable
 from nt2w.summaries.tables import Summary
 from nt2w.transcription.reconciliation import TimedToken
 from nt2w.transcription.segments import Segment
-from nt2w.videos.tables import Video
 from nt2w.videos.transcripts import Transcript, read_transcript, store_transcript
 from tests.integration.conftest import add_discovered_video
 from tests.integration.jobs.harness import age_lease, load_job, make_due, wait_until
-from tests.integration.notifications.support import add_destination, add_user, follow
 from tests.integration.pipeline.fakes import ScriptedChatModel
 
 Sessions = async_sessionmaker[AsyncSession]
@@ -266,13 +259,6 @@ async def test_wi017_a_summary_job_for_a_video_with_no_speech_finishes_with_noth
 ) -> None:
     """A job queued for such a video before the fix: nothing failed, so nothing is recorded as failed."""
     video_id = await add_video(sessions, stored)
-    async with sessions() as session:
-        channel_id = await session.scalar(select(Video.channel_id).where(Video.id == video_id))
-    assert channel_id is not None
-    follower = await add_user(sessions, "follower")
-    await follow(sessions, follower, channel_id)
-    cipher = CredentialCipher(SecretStr(Fernet.generate_key().decode()))
-    await add_destination(sessions, cipher, follower, Platform.TELEGRAM)
     model = ScriptedChatModel()
 
     job_id = await summarise(sessions, job_settings, video_id, model)
@@ -280,9 +266,6 @@ async def test_wi017_a_summary_job_for_a_video_with_no_speech_finishes_with_noth
     job = await load_job(sessions, job_id)
     assert (job.status, job.attempts, job.last_error) == (JobStatus.SUCCEEDED, 1, None)
     assert model.calls == 0
+    # With no summary there is no delivery: deliveries carry a summary
+    # (test_deliveries.py::test_c1_a_video_without_a_summary_gets_no_delivery).
     assert await stored_summaries(sessions, video_id) == []
-    async with sessions() as session:
-        deliveries = await session.scalars(
-            select(NotificationDelivery.id).where(NotificationDelivery.video_id == video_id)
-        )
-        assert list(deliveries) == []
