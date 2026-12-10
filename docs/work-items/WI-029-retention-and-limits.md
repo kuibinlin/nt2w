@@ -1,6 +1,6 @@
 # WI-029: An administrator purges channels no one follows, and limits protect the instance from one user or one client
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6 (slice 6)
 - **Requirements:** FR-02 (retention of shared content), FR-01 (administrators only), FR-03, FR-12 (the routes limited), §17.2 (rate-limit authentication and registration), §11 ("rate-limit expensive requests, sensible caps")
 - **Spec sections:** §3, §10 (channels, audit_events), §11 (Admin page), §12, §16, §17.2, §17.8
@@ -94,6 +94,8 @@ Decisions taken while building (routine; the owner asked for them to be recorded
 - The browser tests and screenshots seed one channel no one follows per Playwright project (`frontend/e2e/library-seed.sql`), so that each project purges its own. `scripts/browser-test.sh` raises the search limit, since every test searches as the one browser-test account.
 - `accounts.administration._require_administrator` became public, `require_administrator`, so that the retention service uses it rather than a copy.
 
+2026-12-10: merged into `main` with pull request #3 (squash commit `5cb78b6`), CI passing. Done.
+
 ## Done checklist
 
 - [x] Every criterion has a passing test (or a dated manual check), recorded in `docs/traceability.md` for `AC-` criteria (no `AC-` criterion here; two gate rows added there)
@@ -134,7 +136,7 @@ All run on 2026-12-10 in this worktree.
 
 ## Follow-ups
 
-- **ADR-0020, three departures to confirm or amend:**
+- **ADR-0020, three departures**, recorded in ADR-0024 and confirmed by the owner on 2026-12-10 (pull request #3):
   - The quota answers `409 channel_limit_reached`; the ADR says every limit answers `429`.
   - Search is counted per account, not per client.
   - With no trusted proxy, sign-in and registration are not counted per client at all.

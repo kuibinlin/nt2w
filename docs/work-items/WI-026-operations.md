@@ -1,6 +1,6 @@
 # WI-026: Administrators see the queue and its failures, operators can scrape metrics, and trouble is sent to administrators before anyone asks
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6 (roadmap M6, slice 2)
 - **Requirements:** NFR operations (spec §17.8: dashboard, metrics, alerts, log rotation); FR-02 (administrators only); FR-15 (destinations reused for alerts)
 - **Spec sections:** §10 (a new `alerts` table and a `heartbeats` table; a column on `processing_jobs`), §11 (Admin jobs page), §12, §17.3, §17.4, §17.7, §17.8, §18.1 (`prometheus-client`)
@@ -105,6 +105,8 @@ Claiming the notice before sending makes each notice at most once per claim: a c
 - Tests added for the failed-jobs limit and order (C1), a scheduler never seen (C3), and a suspended administrator or one who must change their password on both routes (C2).
 
 `part-two` was merged twice: WI-028's route sweep now classifies `/admin/jobs` as `ADMIN` and `/metrics` as a new `ADMIN_OR_TOKEN` class with its own test; after WI-027 the backup condition was added here at the coordinator's request (C16), and the backup service got the rotated log (C13 caught it).
+
+2026-12-10: merged into `main` with pull request #3 (squash commit `5cb78b6`), CI passing. Done.
 
 ## Done checklist
 

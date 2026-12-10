@@ -1,6 +1,6 @@
 # WI-027: The database is backed up on its own, the key separately, and a restore has been rehearsed
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6 (roadmap M6, slice 3)
 - **Requirements:** §12 (operations: documented backup, restore and migration process), §17.8 (automated backups, encrypted key backup, tested restoration), §18.5 (separate backups of the database and the key, Redis rebuilt from the database, rehearsed rollback)
 - **Spec sections:** §12, §17.8, §18.3, §18.5
@@ -67,6 +67,8 @@ Failure cases: crash or interruption (C2: the partial file; C5: damaged dump, a 
 ## Progress
 
 2026-12-09: started from `part-two` (697a8d5); built in steps 1 to 6; change review done and its findings handled; `make check` run after the last code change; the real targets run by hand under a separate Compose project. In review.
+
+2026-12-10: merged into `main` with pull request #3 (squash commit `5cb78b6`), CI passing. Done.
 
 ## Done checklist
 
@@ -147,7 +149,7 @@ Not verified:
   - §17.1's suggested containers: add `backup` (ADR-0023).
   - §10: the operational table `backup_runs`.
   - §17.8 and §18.5: point to `docs/operations/backup-and-restore.md` and name the key backup's form (`openssl enc`, AES-256-CBC, PBKDF2).
-- **Owner to confirm ADR-0023:** a new container (CLAUDE.md asks the owner first; done under delegation). Its delegated choices:
+- **ADR-0023**, confirmed by the owner on 2026-12-10 (pull request #3): a new container (CLAUDE.md asks the owner first; done under delegation). Its delegated choices:
   - the interval and kept-count defaults (24 hours, 7);
   - unencrypted dumps protected by file mode only;
   - the key backup by `openssl enc` with a passphrase.

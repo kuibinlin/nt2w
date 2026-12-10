@@ -1,6 +1,6 @@
 # WI-030: An operator can load a throwaway NT2W with 100 accounts and 5,000 subscriptions of synthetic data and read how it holds up
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6 (slice 5, the load part)
 - **Requirements:** spec §12 (performance: paginated search and feeds), FR-02 (isolation under load), FR-12 and FR-13 (search), §17.3 (queue)
 - **Spec sections:** §12, §17.6, §17.8 (the load-test gate), §17.9 (capacity model), §18.5
@@ -65,6 +65,8 @@ Failure cases: wrong user (C4, under concurrency) · a fault the harness itself 
 ## Progress
 
 2026-12-10 (2026-12-09 UTC): all steps done. The first run served 7.8 requests a second at 10 clients: the lists read the whole job history for each video, and short searches scanned the whole library. Both fixed with tests (Evidence). `part-two` merged in (WI-026 to WI-029), the search limit raised in the load stack, and the guard against claimed jobs corrected: the seed had put the newest discovery checks at the run's own start, so they looked claimed during it. The final run passed every check; its numbers are in `docs/operations/load-test-results.md`. Security and change reviews done; their findings fixed (Evidence), and the load test run again on the code handed over: that run is the one recorded. In review.
+
+2026-12-10: merged into `main` with pull request #3 (squash commit `5cb78b6`), CI passing. Done.
 
 ## Done checklist
 

@@ -1,6 +1,6 @@
 # WI-025: The stack is stopped and started again, and nothing is lost
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6 (slice 1)
 - **Requirements:** FR-07 ("recover interrupted jobs after restart"), FR-08; spec §12 (reliability)
 - **Spec sections:** §5, §12, §13 (AC-21), §17.3, §17.8
@@ -89,6 +89,8 @@ Failure cases tested: the interruption itself (C2, C3), the database going away 
 - `make criteria` now also reads `scripts/stack-test.sh`, which names AC-21.
 - The stack test takes about 1 minute 35 seconds with cached images, about a minute more than before. It is not split into its own target.
 
+2026-12-10: merged into `main` with pull request #3 (squash commit `5cb78b6`), CI passing. Done.
+
 ## Done checklist
 
 - [x] Every criterion has a passing test, recorded in `docs/traceability.md` for `AC-` criteria
@@ -141,4 +143,4 @@ All of these ran in this session, on 2026-12-09.
   - SIGTERM while a save is being tried again: the worker waits only `SHUTDOWN_WAIT_SECONDS` (5), then the save is cancelled, the job is reclaimed after its lease and the attempt is used up. The shutdown wait could cover jobs whose work is done and whose save is pending, within Compose's 30 seconds.
   - When a save committed but its reply was lost, the next try raises `LeaseLost` and the log says the outcome was discarded, though it was saved. Only the log is wrong.
   - The time bound is checked after a try fails, so a connection attempt that hangs rather than being refused can add psycopg's `connect_timeout` (130 s by default) to it. Still bounded.
-- Roadmap: the M6 slice 1 row is for the owner to update at merge.
+- Roadmap: the M6 slice 1 row is Done (2026-12-10).

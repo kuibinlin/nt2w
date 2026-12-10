@@ -1,6 +1,6 @@
 # WI-028: Every route is proven protected, and dependencies and images are scanned
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6 (slice 4, "Security pass")
 - **Requirements:** FR-01 (authorisation in every operation; pending, rejected and suspended accounts reach nothing), FR-02 (private settings never leak), FR-15 (webhook SSRF), §12 (Security: dependency updates)
 - **Spec sections:** §3, §12, §17.2, §17.8 (the release gate: registration, uniqueness, suspension, CSRF, IDOR, webhook SSRF; dependency and image scanning, SBOM), §18.1 (Trivy), §18.5 (container scans; no unresolved critical vulnerability without a documented, time-limited exception)
@@ -70,7 +70,9 @@ Failure cases to test: wrong user (C5) · missing permission (C2, C3) · cross-s
 - **The scan** found no vulnerability in the three lockfiles. In the images it found HIGH vulnerabilities with fixes in four places, and later, once critical vulnerabilities without a fix were gated too, one more; see "Scan findings" below. Two were fixed by removing tools the images do not need at run time; the rest are dated exceptions.
 - **The traceability rows** all named tests that exist and pass; the sweep was added to the suspension, CSRF and IDOR rows, and the sync-request and video tests to the IDOR row.
 
-### Decisions taken (under the owner's delegation; owner to confirm)
+2026-12-10: merged into `main` with pull request #3 (squash commit `5cb78b6`), CI passing. Done.
+
+### Decisions taken under the owner's delegation, confirmed by the owner on 2026-12-10 (pull request #3)
 
 - **Four classes**: public, signed in (an account that must still change its password may use it), user, administrator. Signing out is public: it works without a session.
 - **What counts as an ID** for C1: a path parameter, or a query or body field named `channel` or ending in `_id`. Following a channel (`POST /subscriptions`, body `channel`) names any YouTube channel, which anyone may follow: it is marked `ANY_YOUTUBE_CHANNEL`, which C5 skips.
@@ -81,7 +83,7 @@ Failure cases to test: wrong user (C5) · missing permission (C2, C3) · cross-s
 - **The transcription image and Ollama are not in `make scan`**: neither is built or pulled by the default stack or CI. `scripts/scan.sh scan <image>` adds one by hand.
 - **No pip or npm at run time.** The backend's `app` and `asr` stages uninstall the base image's pip, and the frontend's runtime stage deletes npm and npx. Both were the only source of the language-package findings, and nothing at run time uses them.
 - **Debian fixes not yet in any official image are dated exceptions**, not `apt-get upgrade` in our Dockerfiles: an upgrade at build time would make the images depend on the day they were built, against "pinned, never floating". When the official images are rebuilt, the digests move through the dependency procedure.
-- **CI step after the stack test**, so that the image builds reuse its layers. The owner reviews this CI change in the pull request.
+- **CI step after the stack test**, so that the image builds reuse its layers. The owner reviewed this CI change in pull request #3, where the step passed.
 
 ## Scan findings and what was done
 
