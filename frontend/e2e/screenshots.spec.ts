@@ -749,6 +749,10 @@ const sampleVideos = [
     26,
     { processing_state: "summarising", summary: null },
   ),
+  sampleVideo("nosummary", "Quarterly results call, with questions", 40, {
+    processing_state: "summary_failed",
+    summary: null,
+  }),
   sampleVideo("failed", "Members-only stream: behind the scenes", 50, {
     processing_state: "failed",
     summary: null,
@@ -890,6 +894,13 @@ for (const colourScheme of ["light", "dark"] as const) {
       await page.goto("/videos/queued00000");
       await page.getByText("Transcribing").first().waitFor();
       await capture(page, `${prefix}-processing`);
+
+      await page.goto("/videos/nosummary00");
+      await page
+        .getByRole("tabpanel")
+        .getByText("Summary could not be written", { exact: true })
+        .waitFor();
+      await capture(page, `${prefix}-summary-failed`);
 
       await page.goto("/videos/failed00000?tab=transcript");
       await page
