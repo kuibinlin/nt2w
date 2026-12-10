@@ -34,6 +34,15 @@ class SchedulerStatusResponse(BaseModel):
     stale_after_minutes: int
 
 
+class FailedJobVideoResponse(BaseModel):
+    youtube_video_id: str
+    title: str | None
+    """As YouTube gives it; null until it is known."""
+    youtube_url: str
+    can_open: bool
+    """Whether the administrator reading follows its channel, so that its NT2W page opens for them."""
+
+
 class FailedJobResponse(BaseModel):
     id: uuid.UUID
     stage: JobStage
@@ -41,6 +50,8 @@ class FailedJobResponse(BaseModel):
     """The kind of error, such as `DownloadFailed`; never its message."""
     attempts: int
     finished_at: datetime
+    video: FailedJobVideoResponse | None
+    """The video the job was about; null for discovery, which is about a channel."""
 
 
 class OpenAlertResponse(BaseModel):
@@ -58,5 +69,7 @@ class JobsOverviewResponse(BaseModel):
     window_hours: int
     """The outcomes cover jobs that finished within this many hours."""
     scheduler: SchedulerStatusResponse
-    failed_jobs: list[FailedJobResponse]
     alerts: list[OpenAlertResponse]
+    failed_jobs: list[FailedJobResponse]
+    alert_destinations: int
+    """How many of the reading administrator's own destinations alerts are sent to."""

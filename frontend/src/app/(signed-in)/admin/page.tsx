@@ -1,6 +1,4 @@
-import { ShieldXIcon } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { fetchCurrentUser } from "@/features/accounts/current-user";
@@ -9,17 +7,14 @@ import { AccountList } from "@/features/admin/account-list";
 import { AdminSections } from "@/features/admin/admin-sections";
 import { fetchAccounts } from "@/features/admin/accounts";
 import { CreateAccountForm } from "@/features/admin/create-account-form";
-import { UnreferencedChannels } from "@/features/admin/unreferenced-channels";
+import { NotPermitted } from "@/features/admin/not-permitted";
 import { WaitingAccounts } from "@/features/admin/waiting-accounts";
-import { Button } from "@/shared/ui/button";
-import { EmptyState } from "@/shared/ui/empty-state";
 
 export const metadata: Metadata = { title: "Admin" };
 
 /**
  * Accounts: those waiting for approval first, then everyone else, then a form
- * to create one (design brief T8); last, the channels no one follows, to purge
- * (WI-029). The API decides who may see it.
+ * to create one (design brief T8). The API decides who may see it.
  */
 export default async function AdminPage() {
   const [accounts, user] = await Promise.all([
@@ -35,16 +30,7 @@ export default async function AdminPage() {
       <>
         <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
         <div className="mt-6">
-          <EmptyState
-            icon={<ShieldXIcon />}
-            title="Only administrators can open this page"
-            description="Administrators approve, create and reset accounts here. If your own account needs a change, ask one of them."
-            action={
-              <Button asChild size="lg">
-                <Link href="/">Go to the feed</Link>
-              </Button>
-            }
-          />
+          <NotPermitted description="Administrators approve, create and reset accounts here. If your own account needs a change, ask one of them." />
         </div>
       </>
     );
@@ -87,10 +73,6 @@ export default async function AdminPage() {
           It can sign in at once, with a temporary password you pass on.
         </p>
         <CreateAccountForm />
-      </section>
-
-      <section aria-labelledby="unreferenced-heading" className="mt-10">
-        <UnreferencedChannels />
       </section>
     </>
   );

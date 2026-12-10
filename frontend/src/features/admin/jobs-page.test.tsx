@@ -48,6 +48,7 @@ const QUIET: JobsOverview = {
   },
   failed_jobs: [],
   alerts: [],
+  alert_destinations: 1,
 };
 
 const BUSY: JobsOverview = {
@@ -82,6 +83,7 @@ const BUSY: JobsOverview = {
         "SummaryModelUnavailableBecauseTheServerHasNoSuchModelLoaded",
       attempts: 5,
       finished_at: "2026-12-08T02:00:00Z",
+      video: null,
     },
   ],
   alerts: [
@@ -117,6 +119,12 @@ function renderPage() {
 
 function section(name: string) {
   return screen.getByRole("region", { name });
+}
+
+function failedJobItems() {
+  return within(
+    screen.getByRole("list", { name: "Latest failed jobs" }),
+  ).getAllByRole("listitem");
 }
 
 beforeEach(() => {
@@ -174,7 +182,13 @@ describe("the Admin jobs page", () => {
         "Last tick 1 min ago, Tue 8 Dec, 11:59.",
       ),
     ).toBeTruthy();
-    expect(within(section("Queue")).getAllByText("None due")).toHaveLength(4);
+    // UX-087: the column says what it holds, a wait.
+    expect(
+      within(section("Queue")).getByRole("columnheader", {
+        name: "Longest wait",
+      }),
+    ).toBeTruthy();
+    expect(within(section("Queue")).getAllByText("None ready")).toHaveLength(4);
     expect(
       within(section("Latest failed jobs")).getByText(
         /^No job has failed for good\./,
@@ -204,6 +218,102 @@ describe("the Admin jobs page", () => {
     ).toBeTruthy();
   });
 
+  it("UX-083: names each failed job's video, linked to its page, or to YouTube for a channel the administrator does not follow", async () => {
+    const failedJob = BUSY.failed_jobs[0]!;
+    fetchMock.mockResolvedValue(
+      json(200, {
+        ...QUIET,
+        failed_jobs: [
+          {
+            ...failedJob,
+            id: "followed",
+            video: {
+              youtube_video_id: "followed001",
+              title: "港口自动化 Ports and cranes",
+              youtube_url: "https://www.youtube.com/watch?v=followed001",
+              can_open: true,
+            },
+          },
+          {
+            ...failedJob,
+            id: "unfollowed",
+            video: {
+              youtube_video_id: "unfollowed1",
+              title: null,
+              youtube_url: "https://www.youtube.com/watch?v=unfollowed1",
+              can_open: false,
+            },
+          },
+          { ...failedJob, id: "discovery", stage: "discovery", video: null },
+        ],
+      }),
+    );
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Queue" });
+    const [followed, unfollowed, discovery] = failedJobItems();
+
+    const page = within(followed!).getByRole("link", {
+      name: "港口自动化 Ports and cranes",
+    });
+    expect(page.getAttribute("href")).toBe("/videos/followed001");
+    expect(page.getAttribute("lang")).toBe("");
+
+    const youtube = within(unfollowed!).getByRole("link", {
+      name: "Untitled video (opens YouTube in a new tab)",
+    });
+    expect(youtube.getAttribute("href")).toBe(
+      "https://www.youtube.com/watch?v=unfollowed1",
+    );
+    expect(youtube.getAttribute("target")).toBe("_blank");
+    expect(unfollowed!.textContent).toContain(
+      "you do not follow its channel, so its page in NT2W does not open for you.",
+    );
+
+    expect(within(discovery!).queryByRole("link")).toBeNull();
+  });
+
+  it("UX-086: tells an administrator with no destination turned on that alerts reach them only here, and where to add one", async () => {
+    fetchMock.mockResolvedValue(json(200, { ...QUIET, alert_destinations: 0 }));
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Queue" });
+    const alerts = section("Open alerts");
+    expect(alerts.textContent).toContain(
+      "You have no notification destination turned on, so alerts reach you only on this page.",
+    );
+    expect(
+      within(alerts)
+        .getByRole("link", { name: "Add one in Notifications" })
+        .getAttribute("href"),
+    ).toBe("/notifications");
+  });
+
+  it("UX-086: says nothing of destinations to an administrator who has one", async () => {
+    fetchMock.mockResolvedValue(json(200, QUIET));
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Queue" });
+    expect(section("Open alerts").textContent).not.toContain(
+      "no notification destination",
+    );
+  });
+
+  it("UX-082: does not call an empty alert list all clear while the scheduler, which runs the checks, is not ticking", async () => {
+    fetchMock.mockResolvedValue(
+      json(200, { ...QUIET, scheduler: { ...BUSY.scheduler } }),
+    );
+    renderPage();
+
+    await screen.findByRole("heading", { name: "Queue" });
+    const alerts = section("Open alerts");
+    expect(within(alerts).queryByText(/^None\./)).toBeNull();
+    expect(alerts.textContent).toContain(
+      "NT2W’s checks run inside the scheduler, which is not ticking: until it ticks again, this list cannot be trusted, and new alerts may be neither raised nor sent.",
+    );
+    expect(screen.queryByText(/an alert is raised after/)).toBeNull();
+  });
+
   it("shows open alerts first, a stale scheduler, the queue, the day's outcomes and failures by error class", async () => {
     fetchMock.mockResolvedValue(json(200, BUSY));
     renderPage();
@@ -225,9 +335,15 @@ describe("the Admin jobs page", () => {
       "Not tried on administrators’ destinations yet.",
     );
 
+    expect(alerts.textContent).toContain("this list cannot be trusted");
+
     const scheduler = section("Scheduler");
     expect(within(scheduler).getByText("Not ticking")).toBeTruthy();
-    expect(within(scheduler).getByText(/after 10 minutes/)).toBeTruthy();
+    expect(
+      within(scheduler).getByText(
+        /the checks that raise alerts may have stopped with them/,
+      ),
+    ).toBeTruthy();
 
     const transcription = within(section("Queue")).getByRole("row", {
       name: /^Download and transcription/,
@@ -247,13 +363,28 @@ describe("the Admin jobs page", () => {
         .map((cell) => cell.textContent),
     ).toEqual(["12", "2", "3"]);
 
-    const [failed] = within(section("Latest failed jobs")).getAllByRole(
-      "listitem",
-    );
+    const [failed] = failedJobItems();
     expect(failed?.textContent).toContain(
       "Summary: SummaryModelUnavailableBecauseTheServerHasNoSuchModelLoaded",
     );
     expect(failed?.textContent).toContain("after 5 attempts");
+    // UX-084: which log, and the command that shows it.
+    expect(scheduler.textContent).toContain(
+      "Its log says why: docker compose logs scheduler.",
+    );
+    const failedJobs = section("Latest failed jobs");
+    expect(failedJobs.textContent).toContain(
+      "Its full message is in the log of the worker that ran it, next to its job ID:",
+    );
+    const [logs] = within(failedJobs).getAllByRole("list");
+    expect(
+      within(logs!)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "download and transcription: docker compose logs transcription-worker, or make transcription-log when that worker runs outside Docker;",
+      "the other stages: docker compose logs worker.",
+    ]);
     expect(failed?.textContent).toContain(
       "Job 6f1c8a5e-1d0b-4b8e-9d55-0a2f3c4d5e6f",
     );

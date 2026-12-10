@@ -1,7 +1,11 @@
-"""WI-026 C1, C2 and C4: the Admin jobs overview and the metrics, for administrators and a configured token only."""
+"""WI-026 C1, C2 and C4: the Admin jobs overview and the metrics, for administrators and a configured token only.
+
+Also UX-083 and UX-086: each failed job names its video, and the overview
+says how many of the reading administrator's destinations receive alerts.
+"""
 
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -10,16 +14,21 @@ from prometheus_client.parser import text_string_to_metric_families
 from pydantic import SecretStr
 from sqlalchemy import func, insert, update
 
-from nt2w.accounts.tables import User, UserStatus
+from nt2w.accounts.tables import User, UserRole, UserStatus
 from nt2w.core.settings import Settings
 from nt2w.jobs.tables import JobStage, JobStatus
 from nt2w.main import create_app
+from nt2w.notifications.credentials import CredentialCipher
+from nt2w.notifications.platforms import Platform
+from nt2w.notifications.tables import NotificationDestination
 from nt2w.operations.heartbeats import SCHEDULER, record_heartbeat
 from nt2w.operations.tables import Alert
 from tests.integration.conftest import FakeChannelResolver, FakePlatforms, SignedInUser, TwoUsers
-from tests.integration.notifications.support import Sessions
+from tests.integration.library_support import SeededVideo, add_channel, add_subscription, add_video
+from tests.integration.notifications.support import Sessions, add_destination
 from tests.integration.operations.support import (
     ERROR_TEXT_MARKER,
+    add_account,
     add_job,
     sign_in_administrator,
 )
@@ -214,6 +223,95 @@ async def test_c1_a_recent_heartbeat_is_not_stale(
     assert scheduler["last_beat_at"] is not None
     assert 0 <= scheduler["age_seconds"] < 60
     assert scheduler["is_stale"] is False
+
+
+async def test_ux083_each_failed_job_names_its_video_and_whether_the_administrator_can_open_its_page(
+    sessions: Sessions, administrator: SignedInUser
+) -> None:
+    """Administrators trace failures of any video, followed or not; discovery has none."""
+    async with sessions.begin() as session:
+        followed_channel = await add_channel(session, "UCfollowedchannel0000000")
+        other_channel = await add_channel(session, "UCnobodyherefollows00000")
+        await add_subscription(session, administrator.id, followed_channel)
+        published = datetime.now(UTC)
+        followed = await add_video(
+            session, followed_channel, SeededVideo("followed001", "", "queued", "en"), published
+        )
+        unfollowed = await add_video(
+            session, other_channel, SeededVideo("unfollowed1", "", "queued", "en"), published
+        )
+    await add_job(
+        sessions,
+        JobStage.PROCESS_VIDEO,
+        JobStatus.FAILED,
+        ago=timedelta(hours=1),
+        video_id=followed,
+    )
+    await add_job(
+        sessions,
+        JobStage.SUMMARISE_VIDEO,
+        JobStatus.FAILED,
+        ago=timedelta(hours=2),
+        video_id=unfollowed,
+    )
+    await add_job(sessions, JobStage.DISCOVERY, JobStatus.FAILED, ago=timedelta(hours=3))
+
+    failed_jobs = administrator.get("/admin/jobs").json()["failed_jobs"]
+
+    assert [(job["stage"], job["video"]) for job in failed_jobs] == [
+        (
+            "process_video",
+            {
+                "youtube_video_id": "followed001",
+                "title": "Video followed001",
+                "youtube_url": "https://www.youtube.com/watch?v=followed001",
+                "can_open": True,
+            },
+        ),
+        (
+            "summarise_video",
+            {
+                "youtube_video_id": "unfollowed1",
+                "title": "Video unfollowed1",
+                "youtube_url": "https://www.youtube.com/watch?v=unfollowed1",
+                "can_open": False,
+            },
+        ),
+        ("discovery", None),
+    ]
+
+
+async def test_ux083_the_metrics_carry_no_video_title(
+    sessions: Sessions, administrator: SignedInUser
+) -> None:
+    async with sessions.begin() as session:
+        channel = await add_channel(session, "UCfollowedchannel0000000")
+        video = await add_video(
+            session, channel, SeededVideo("titled00001", "", "queued", "en"), datetime.now(UTC)
+        )
+    await add_job(sessions, JobStage.PROCESS_VIDEO, JobStatus.FAILED, video_id=video)
+
+    assert "Video titled00001" not in administrator.get("/metrics").text
+
+
+async def test_ux086_the_overview_counts_only_the_reading_administrators_destinations_that_alerts_reach(
+    sessions: Sessions, cipher: CredentialCipher, administrator: SignedInUser
+) -> None:
+    assert administrator.get("/admin/jobs").json()["alert_destinations"] == 0
+
+    other_administrator = await add_account(sessions, "other-admin", UserRole.ADMIN)
+    await add_destination(sessions, cipher, other_administrator, Platform.TELEGRAM)
+    turned_off = await add_destination(sessions, cipher, administrator.id, Platform.SLACK)
+    async with sessions.begin() as session:
+        await session.execute(
+            update(NotificationDestination)
+            .where(NotificationDestination.id == turned_off)
+            .values(enabled=False)
+        )
+    assert administrator.get("/admin/jobs").json()["alert_destinations"] == 0
+
+    await add_destination(sessions, cipher, administrator.id, Platform.TELEGRAM)
+    assert administrator.get("/admin/jobs").json()["alert_destinations"] == 1
 
 
 async def test_c2_the_overview_carries_no_error_text_and_no_email(

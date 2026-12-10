@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ExternalLinkIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import {
@@ -58,6 +59,12 @@ export function UnreferencedChannels() {
         className="text-lg font-semibold outline-none"
       >
         Channels no one follows
+        {channels.isSuccess && channels.data.length > 0 && (
+          <span className="text-muted-foreground">
+            {" "}
+            ({channels.data.length})
+          </span>
+        )}
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
         When the last person stops following a channel, its videos, transcripts
@@ -141,8 +148,8 @@ function ChannelRow({
         <div className="min-w-0">
           {channel.name === null ? (
             <>
-              <p className="font-mono text-sm font-medium [overflow-wrap:anywhere]">
-                {channel.youtube_channel_id}
+              <p className="text-sm font-medium">
+                <ChannelOnYouTube channel={channel} />
               </p>
               <p className="text-sm text-muted-foreground">
                 Name not known yet
@@ -154,8 +161,8 @@ function ChannelRow({
               <p lang="" className="font-medium [overflow-wrap:anywhere]">
                 {channel.name}
               </p>
-              <p className="font-mono text-sm [overflow-wrap:anywhere] text-muted-foreground">
-                {channel.youtube_channel_id}
+              <p className="text-sm">
+                <ChannelOnYouTube channel={channel} />
               </p>
             </>
           )}
@@ -214,6 +221,25 @@ function ChannelRow({
   );
 }
 
+/** The channel's YouTube ID, linked to its page there, to check which channel it is before purging. */
+function ChannelOnYouTube({ channel }: { channel: UnreferencedChannel }) {
+  return (
+    <a
+      href={channel.youtube_url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="font-mono [overflow-wrap:anywhere] text-primary underline-offset-4 hover:underline"
+    >
+      {channel.youtube_channel_id}{" "}
+      <ExternalLinkIcon
+        aria-hidden="true"
+        className="inline size-3.5 align-[-0.125em]"
+      />
+      <span className="sr-only">(opens YouTube in a new tab)</span>
+    </a>
+  );
+}
+
 /** What to say when the purge was refused because the list was out of date, or null. */
 function keptOrGone(error: Error, label: string): string | null {
   if (!(error instanceof ApiError)) return null;
@@ -229,7 +255,7 @@ function keptOrGone(error: Error, label: string): string | null {
 function purgeFailure(error: Error): string {
   if (!(error instanceof ApiError)) return UNREACHABLE;
   const reference = error.problem.request_id
-    ? ` If it keeps failing, give an administrator the reference ${error.problem.request_id}.`
+    ? ` If it keeps failing, look for the reference ${error.problem.request_id} in the API's log (docker compose logs api).`
     : "";
   return `Purging this channel did not work. Nothing was deleted. Try again.${reference}`;
 }

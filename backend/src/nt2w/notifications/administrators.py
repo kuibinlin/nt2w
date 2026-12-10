@@ -7,11 +7,12 @@ sent through the same adapters and the same checks as summaries
 The destinations are read in a short transaction, and sent to with none open.
 """
 
+import uuid
 from dataclasses import dataclass
 
 import httpx2
 import structlog
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from nt2w.accounts.tables import User, UserRole, UserStatus
@@ -22,6 +23,13 @@ from nt2w.notifications.sending import send
 from nt2w.notifications.tables import NotificationDestination
 
 logger = structlog.stdlib.get_logger(__name__)
+
+# The destinations messages to administrators go to; the query joins `users`.
+_ADMINISTRATORS_DESTINATIONS = (
+    User.role == UserRole.ADMIN,
+    User.status == UserStatus.ACTIVE,
+    NotificationDestination.enabled,
+)
 
 
 @dataclass(frozen=True)
@@ -55,11 +63,7 @@ async def notify_administrators(
                     NotificationDestination.encrypted_credentials,
                 )
                 .join(User, User.id == NotificationDestination.user_id)
-                .where(
-                    User.role == UserRole.ADMIN,
-                    User.status == UserStatus.ACTIVE,
-                    NotificationDestination.enabled,
-                )
+                .where(*_ADMINISTRATORS_DESTINATIONS)
                 .order_by(NotificationDestination.id)
             )
         ).all()
@@ -83,3 +87,18 @@ async def notify_administrators(
         # The reason is written for people and holds no secret (`sending.py`).
         log.warning("message to an administrator not sent", reason=result.reason)
     return Reach(sent, failed_for_now)
+
+
+async def administrator_destination_count(session: AsyncSession, user_id: uuid.UUID) -> int:
+    """How many of this user's destinations `notify_administrators` sends to.
+
+    Zero unless the user is an active administrator; the Admin jobs page says
+    so to an administrator who would receive no alert.
+    """
+    count = await session.scalar(
+        select(func.count())
+        .select_from(NotificationDestination)
+        .join(User, User.id == NotificationDestination.user_id)
+        .where(NotificationDestination.user_id == user_id, *_ADMINISTRATORS_DESTINATIONS)
+    )
+    return count or 0

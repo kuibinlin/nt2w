@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ShieldXIcon, TriangleAlertIcon } from "lucide-react";
+import { ExternalLinkIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
 
@@ -12,12 +12,12 @@ import {
   STAGE_NAMES,
   type JobsOverview,
 } from "@/features/admin/jobs-api";
+import { NotPermitted } from "@/features/admin/not-permitted";
 import { ApiError } from "@/shared/api/request";
 import { formatDuration, formatMoment } from "@/shared/lib/formatting";
 import { useTimeZone } from "@/shared/lib/time-zone";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
-import { EmptyState } from "@/shared/ui/empty-state";
 import { ErrorState } from "@/shared/ui/error-state";
 import { LoadingState } from "@/shared/ui/loading-state";
 
@@ -40,7 +40,7 @@ export function JobsPage() {
   }
   if (overview.isError && overview.data === undefined) {
     if (overview.error instanceof ApiError && overview.error.status === 403) {
-      return <NotPermitted />;
+      return <JobsNotPermitted />;
     }
     return (
       <ErrorState
@@ -64,7 +64,11 @@ export function JobsPage() {
           tried again every 30 seconds.
         </p>
       )}
-      <OpenAlerts alerts={jobs.alerts} />
+      <OpenAlerts
+        alerts={jobs.alerts}
+        checksMayHaveStopped={jobs.scheduler.is_stale}
+        reachesYou={jobs.alert_destinations > 0}
+      />
       <Scheduler scheduler={jobs.scheduler} />
       <Queues queues={jobs.queues} />
       <Outcomes outcomes={jobs.outcomes} windowHours={jobs.window_hours} />
@@ -73,22 +77,26 @@ export function JobsPage() {
   );
 }
 
-export function NotPermitted() {
+export function JobsNotPermitted() {
   return (
-    <EmptyState
-      icon={<ShieldXIcon />}
-      title="Only administrators can open this page"
-      description="Administrators see the queue, failed jobs and alerts here. If something seems stuck, tell one of them."
-      action={
-        <Button asChild size="lg">
-          <Link href="/">Go to the feed</Link>
-        </Button>
-      }
-    />
+    <NotPermitted description="Administrators see the queue, failed jobs and alerts here. If something seems stuck, tell one of them." />
   );
 }
 
-function OpenAlerts({ alerts }: { alerts: JobsOverview["alerts"] }) {
+/**
+ * The checks that raise alerts run in the scheduler's process (ADR-0021), so
+ * while the scheduler is not ticking an empty list is no sign that all is well.
+ * `reachesYou` is false when no destination of this administrator is sent alerts.
+ */
+function OpenAlerts({
+  alerts,
+  checksMayHaveStopped,
+  reachesYou,
+}: {
+  alerts: JobsOverview["alerts"];
+  checksMayHaveStopped: boolean;
+  reachesYou: boolean;
+}) {
   const timeZone = useTimeZone();
   return (
     <section aria-labelledby="alerts-heading">
@@ -98,13 +106,26 @@ function OpenAlerts({ alerts }: { alerts: JobsOverview["alerts"] }) {
           <span className="text-muted-foreground"> ({alerts.length})</span>
         )}
       </h2>
-      {alerts.length === 0 ? (
-        <p className="mt-2 text-sm text-muted-foreground">
-          None. NT2W regularly checks disk space, the scheduler, waiting jobs,
-          repeated failures and backups, and sends each new alert to the
-          destinations of every administrator.
+      {checksMayHaveStopped ? (
+        <p className="mt-2 flex gap-2 text-sm font-medium text-destructive">
+          <TriangleAlertIcon
+            aria-hidden="true"
+            className="mt-0.5 size-4 shrink-0"
+          />
+          NT2W’s checks run inside the scheduler, which is not ticking: until it
+          ticks again, this list cannot be trusted, and new alerts may be
+          neither raised nor sent.
         </p>
       ) : (
+        alerts.length === 0 && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            None. The scheduler regularly checks disk space, waiting jobs,
+            repeated failures and backups, and sends each new alert to the
+            destinations of every administrator.
+          </p>
+        )
+      )}
+      {alerts.length > 0 && (
         <ul className="mt-3 space-y-3">
           {alerts.map((alert) => (
             <li
@@ -129,6 +150,18 @@ function OpenAlerts({ alerts }: { alerts: JobsOverview["alerts"] }) {
             </li>
           ))}
         </ul>
+      )}
+      {!reachesYou && (
+        <p className="mt-3 text-sm">
+          You have no notification destination turned on, so alerts reach you
+          only on this page.{" "}
+          <Link
+            href="/notifications"
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Add one in Notifications
+          </Link>
+        </p>
       )}
     </section>
   );
@@ -158,11 +191,21 @@ function Scheduler({ scheduler }: { scheduler: JobsOverview["scheduler"] }) {
       </p>
       {scheduler.is_stale && (
         <p className="mt-1 text-sm text-muted-foreground">
-          Scheduled checks are not starting. Its log says why; an alert is
-          raised after {scheduler.stale_after_minutes} minutes.
+          Scheduled channel checks are not starting, and the checks that raise
+          alerts may have stopped with them. Its log says why:{" "}
+          <Command>docker compose logs scheduler</Command>.
         </p>
       )}
     </section>
+  );
+}
+
+/** A command an operator types on the host, to be read and copied as it is. */
+function Command({ children }: { children: string }) {
+  return (
+    <code className="font-mono [overflow-wrap:anywhere] text-foreground">
+      {children}
+    </code>
   );
 }
 
@@ -173,8 +216,8 @@ function Queues({ queues }: { queues: JobsOverview["queues"] }) {
         Queue
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Jobs waiting to start or to retry, and how long the oldest that may
-        start now has waited.
+        Jobs waiting to start or to retry. Longest wait: how long the first job
+        in line has been ready to start.
       </p>
       <table className="mt-3 w-full text-sm">
         <caption className="sr-only">
@@ -191,8 +234,11 @@ function Queues({ queues }: { queues: JobsOverview["queues"] }) {
             <th scope="col" className="py-2 pr-3 text-right font-medium">
               Running
             </th>
-            <th scope="col" className="py-2 text-right font-medium">
-              Oldest due
+            <th
+              scope="col"
+              className="py-2 text-right font-medium whitespace-nowrap"
+            >
+              Longest wait
             </th>
           </tr>
         </thead>
@@ -213,9 +259,9 @@ function Queues({ queues }: { queues: JobsOverview["queues"] }) {
               <td className="py-2 pr-3 text-right tabular-nums">
                 {queue.running}
               </td>
-              <td className="py-2 text-right tabular-nums">
+              <td className="py-2 text-right whitespace-nowrap tabular-nums">
                 {queue.oldest_due_seconds === null
-                  ? "None due"
+                  ? "None ready"
                   : formatDuration(queue.oldest_due_seconds)}
               </td>
             </tr>
@@ -303,15 +349,32 @@ function FailedJobs({
       {failedJobs.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">
           No job has failed for good. A job that does is listed here with the
-          kind of error; its full message is in the logs, by its job ID.
+          kind of error and the video it was about; its full message is in the
+          log of the worker that ran it.
         </p>
       ) : (
         <>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Each failed for good after its retries. The full message is in the
-            logs, by its job ID.
-          </p>
-          <ul className="mt-3 divide-y border-y">
+          <div className="mt-1 text-sm text-muted-foreground">
+            <p>
+              Each failed for good after its retries. Its full message is in the
+              log of the worker that ran it, next to its job ID:
+            </p>
+            <ul className="mt-1 list-disc space-y-1 pl-5">
+              <li>
+                download and transcription:{" "}
+                <Command>docker compose logs transcription-worker</Command>, or{" "}
+                <Command>make transcription-log</Command> when that worker runs
+                outside Docker;
+              </li>
+              <li>
+                the other stages: <Command>docker compose logs worker</Command>.
+              </li>
+            </ul>
+          </div>
+          <ul
+            aria-labelledby="failed-heading"
+            className="mt-3 divide-y border-y"
+          >
             {failedJobs.map((job) => (
               <li key={job.id} className="space-y-1 py-3 text-sm">
                 <p className="font-medium">
@@ -320,6 +383,7 @@ function FailedJobs({
                     {job.error_class ?? "Unknown error"}
                   </code>
                 </p>
+                {job.video && <FailedJobVideo video={job.video} />}
                 <p className="text-muted-foreground">
                   {formatMoment(job.finished_at, timeZone)}, after{" "}
                   {job.attempts === 1
@@ -336,5 +400,55 @@ function FailedJobs({
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * The video a failed job was about. Its NT2W page opens only for someone who
+ * follows its channel (FR-02), so an administrator who does not is sent to
+ * YouTube instead, and told why.
+ */
+function FailedJobVideo({
+  video,
+}: {
+  video: NonNullable<JobsOverview["failed_jobs"][number]["video"]>;
+}) {
+  const title = video.title ?? "Untitled video";
+  const linkStyle =
+    "font-medium [overflow-wrap:anywhere] text-primary underline-offset-4 hover:underline";
+  if (video.can_open) {
+    return (
+      <p>
+        <Link
+          href={`/videos/${video.youtube_video_id}`}
+          lang=""
+          className={linkStyle}
+        >
+          {title}
+        </Link>
+      </p>
+    );
+  }
+  return (
+    <p>
+      <a
+        href={video.youtube_url}
+        target="_blank"
+        rel="noopener noreferrer"
+        lang=""
+        className={linkStyle}
+      >
+        {title}{" "}
+        <ExternalLinkIcon
+          aria-hidden="true"
+          className="inline size-3.5 align-[-0.125em]"
+        />
+        <span className="sr-only">(opens YouTube in a new tab)</span>
+      </a>{" "}
+      <span className="text-muted-foreground">
+        On YouTube: you do not follow its channel, so its page in NT2W does not
+        open for you.
+      </span>
+    </p>
   );
 }

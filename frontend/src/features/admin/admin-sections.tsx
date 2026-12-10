@@ -4,9 +4,10 @@ import { cn } from "cn";
 const sections = [
   { href: "/admin", label: "Accounts" },
   { href: "/admin/jobs", label: "Jobs" },
+  { href: "/admin/channels", label: "Channels" },
 ] as const;
 
-/** The two Admin pages, as links under the page's heading; the current one is marked. */
+/** The Admin pages, as links under the page's heading; the current one is marked. */
 export function AdminSections({
   current,
 }: {
@@ -14,7 +15,7 @@ export function AdminSections({
 }) {
   return (
     <nav aria-label="Admin" className="mt-3">
-      <ul className="flex gap-2">
+      <ul className="flex flex-wrap gap-2">
         {sections.map(({ href, label }) => (
           <li key={href}>
             <Link

@@ -101,6 +101,16 @@ test("an account an administrator creates must choose its own password, and sees
     }),
   ).toBeVisible();
   await expect(carol.getByText(username)).toHaveCount(0);
+  // UX-085: nor the channels no one follows, on their own Admin page.
+  await carol.goto("/admin/channels");
+  await expect(
+    carol.getByRole("heading", {
+      name: "Only administrators can open this page",
+    }),
+  ).toBeVisible();
+  await expect(
+    carol.getByRole("heading", { name: /^Channels no one follows/ }),
+  ).toHaveCount(0);
   await carol.context().close();
 });
 
@@ -212,10 +222,19 @@ test("an administrator purges a channel no one follows, after one question namin
 }, testInfo) => {
   // Each project has its own channel to purge, in library-seed.sql.
   const name = `Old Channel (${testInfo.project.name})`;
+  // UX-085: a page of their own, one of the Admin sections.
   await page.goto("/admin");
+  await page
+    .getByRole("navigation", { name: "Admin" })
+    .getByRole("link", { name: "Channels" })
+    .click();
+  await expect(page).toHaveURL(/\/admin\/channels$/);
   const section = page.getByRole("region", {
-    name: "Channels no one follows",
+    name: /^Channels no one follows/,
   });
+  await expect(section.getByRole("heading")).toHaveText(
+    /^Channels no one follows \(\d+\)$/,
+  );
   await expect(
     section.getByText("A Channel Nobody Here Follows", { exact: true }),
   ).toBeVisible();
@@ -236,7 +255,7 @@ test("an administrator purges a channel no one follows, after one question namin
   );
   await expect(section.getByText(name, { exact: true })).toBeHidden();
   await expect(
-    section.getByRole("heading", { name: "Channels no one follows" }),
+    section.getByRole("heading", { name: /^Channels no one follows/ }),
   ).toBeFocused();
   await checkWithAxe(page);
 });

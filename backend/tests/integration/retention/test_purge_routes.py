@@ -99,6 +99,7 @@ async def test_c6_an_administrator_lists_only_the_channels_no_one_follows(
             {
                 "id": str(unfollowed.id),
                 "youtube_channel_id": UNFOLLOWED_CHANNEL,
+                "youtube_url": f"https://www.youtube.com/channel/{UNFOLLOWED_CHANNEL}",
                 "name": f"Channel {UNFOLLOWED_CHANNEL[2:8]}",
                 "video_count": 2,
                 "last_followed_at": None,

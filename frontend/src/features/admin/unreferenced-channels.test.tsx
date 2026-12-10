@@ -22,9 +22,11 @@ function channel(
   name: string | null,
   changes: Partial<UnreferencedChannel> = {},
 ): UnreferencedChannel {
+  const youtubeChannelId = `UC${id.padEnd(22, "x")}`;
   return {
     id,
-    youtube_channel_id: `UC${id.padEnd(22, "x")}`,
+    youtube_channel_id: youtubeChannelId,
+    youtube_url: `https://www.youtube.com/channel/${youtubeChannelId}`,
     name,
     video_count: 12,
     last_followed_at: "2026-12-08T09:00:00Z",
@@ -120,13 +122,26 @@ describe("WI-029 C12: channels no one follows", () => {
     expect(await screen.findByText("Kept Channel")).toBeDefined();
   });
 
-  it("says when someone follows every channel", async () => {
+  it("says when someone follows every channel, with no count in the heading", async () => {
     serve([]);
     renderSection();
 
     expect(
       await screen.findByText(/Someone follows every channel/),
     ).toBeDefined();
+    expect(
+      screen.getByRole("heading", { name: "Channels no one follows" }),
+    ).toBeDefined();
+  });
+
+  it("counts the channels in its heading (UX-085)", async () => {
+    serve([channel("a", "Old Channel"), channel("b", null)]);
+    renderSection();
+
+    await screen.findByText("Old Channel");
+    expect(screen.getByRole("heading").textContent).toBe(
+      "Channels no one follows (2)",
+    );
   });
 
   it("lists each channel with its videos and when it was last followed", async () => {
@@ -148,6 +163,22 @@ describe("WI-029 C12: channels no one follows", () => {
         "12 videos · not known when it was last followed",
       ),
     ).toBeDefined();
+  });
+
+  it("links each channel's YouTube ID to its page on YouTube, in a new tab (UX-089)", async () => {
+    serve([channel("a", "Old Channel"), channel("b", null)]);
+    renderSection();
+
+    for (const id of ["a", "b"]) {
+      const youtubeChannelId = `UC${id.padEnd(22, "x")}`;
+      const link = await screen.findByRole("link", {
+        name: `${youtubeChannelId} (opens YouTube in a new tab)`,
+      });
+      expect(link.getAttribute("href")).toBe(
+        `https://www.youtube.com/channel/${youtubeChannelId}`,
+      );
+      expect(link.getAttribute("target")).toBe("_blank");
+    }
   });
 
   it("asks once, naming what is lost, and keeps the channel when told to", async () => {
@@ -186,7 +217,7 @@ describe("WI-029 C12: channels no one follows", () => {
     await waitFor(() => expect(screen.queryByText("Old Channel")).toBeNull());
     expect(screen.getByText("Other Channel")).toBeDefined();
     expect(document.activeElement).toBe(
-      screen.getByRole("heading", { name: "Channels no one follows" }),
+      screen.getByRole("heading", { name: /^Channels no one follows/ }),
     );
   });
 
@@ -230,7 +261,8 @@ describe("WI-029 C12: channels no one follows", () => {
     );
 
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Purging this channel did not work. Nothing was deleted. Try again. If it keeps failing, give an administrator the reference req-1.",
+      // UX-088: the reader is the administrator, so say where the reference leads.
+      "Purging this channel did not work. Nothing was deleted. Try again. If it keeps failing, look for the reference req-1 in the API's log (docker compose logs api).",
     );
     expect(screen.getByText("Old Channel")).toBeDefined();
   });

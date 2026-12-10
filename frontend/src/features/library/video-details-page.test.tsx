@@ -336,6 +336,17 @@ describe("a video still being processed, or failed (T4)", () => {
     },
   );
 
+  it("failed: promises only what an administrator can do, which is to see what went wrong (UX-083)", async () => {
+    serve(json(200, details({ processing_state: "failed", summary: null })));
+    renderPage();
+
+    const panel = await screen.findByRole("tabpanel");
+    expect(panel.textContent).toContain(
+      "You can still watch it on YouTube. An administrator can see what went wrong.",
+    );
+    expect(panel.textContent).not.toMatch(/try it again/);
+  });
+
   it("summarising: says the summary is being written, and shows the transcript already", async () => {
     serve(
       json(200, details({ processing_state: "summarising", summary: null })),

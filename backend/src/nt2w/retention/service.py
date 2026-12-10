@@ -42,6 +42,7 @@ from sqlalchemy.sql.selectable import Exists
 from nt2w.accounts.administration import NotPermitted, require_administrator
 from nt2w.accounts.audit import record_audit_event
 from nt2w.accounts.tables import AuditAction, User, UserRole, UserStatus
+from nt2w.channels.links import channel_url
 from nt2w.channels.tables import Channel, Subscription, SyncRequest, SyncRun
 from nt2w.jobs.tables import ProcessingJob
 from nt2w.videos.tables import Video
@@ -59,6 +60,8 @@ class ChannelFollowed(Exception):
 class UnreferencedChannel:
     id: uuid.UUID
     youtube_channel_id: str
+    youtube_url: str
+    """The channel's page on YouTube, where an administrator checks which channel it is."""
     name: str | None
     video_count: int
     last_followed_at: datetime | None
@@ -81,6 +84,7 @@ async def list_unreferenced_channels(
             UnreferencedChannel(
                 id=channel.id,
                 youtube_channel_id=channel.youtube_channel_id,
+                youtube_url=channel_url(channel.youtube_channel_id),
                 name=channel.name,
                 video_count=count,
                 last_followed_at=channel.last_followed_at,
