@@ -353,7 +353,7 @@ async def test_a_lookup_does_not_load_youtubes_player() -> None:
 
 
 class CountingThreads(ThreadPoolExecutor):
-    """The event loop's threads, counting the walks handed to them at the moment each is."""
+    """The event loop's thread pool, counting each walk the moment it is handed a thread."""
 
     def __init__(self) -> None:
         super().__init__()

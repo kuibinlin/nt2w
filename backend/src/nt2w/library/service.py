@@ -151,8 +151,9 @@ async def read_video_transcript(
 
     The paragraphs are the segments joined as the stored full text is joined
     (`join_texts`), a few segments at a time: the words are the same, only
-    broken into paragraphs for reading (FR-10). One statement, as `videos.transcripts.read_transcript`, so that a
-    replacement committed meanwhile cannot mix two transcripts.
+    broken into paragraphs for reading (FR-10). One statement, as in
+    `videos.transcripts.read_transcript`, so that a replacement committed
+    meanwhile cannot mix two transcripts.
 
     Raises:
         VideoNotFound: the user may see no video with this ID.

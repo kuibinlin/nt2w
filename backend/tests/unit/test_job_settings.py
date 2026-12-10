@@ -101,8 +101,8 @@ def test_a_longest_retry_delay_shorter_than_the_first_names_the_variable(
 def test_the_shared_settings_do_not_need_redis(monkeypatch: pytest.MonkeyPatch) -> None:
     """The scheduler, the migration and create_admin need no Redis.
 
-    The API does since WI-029, for its per-client limits; it refuses to start
-    without it (`tests/unit/test_client_limits.py`).
+    The API does, for its per-client limits: it refuses to start without it
+    (`tests/unit/test_client_limits.py`).
     """
     monkeypatch.delenv("NT2W_REDIS_URL")
 

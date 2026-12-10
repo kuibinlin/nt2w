@@ -26,7 +26,7 @@ export function failureMessage(
   return `${whatFailed} did not work. Try again.${reference}`;
 }
 
-/** The message for one field of a 422 answer, e.g. "body.username". */
+/** The message a 422 answer gives for a body field: `username` finds the error for `body.username`. */
 export function fieldError(
   problem: Problem,
   field: string,

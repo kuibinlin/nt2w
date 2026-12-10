@@ -1,4 +1,4 @@
--- Made-up content for the restart phase of scripts/stack-test.sh (WI-025, AC-21):
+-- Made-up content for the restart phase of scripts/stack-test.sh (AC-21):
 -- a channel the stack-test account follows, a video with its transcript and
 -- summary, and a video whose processing job waits. It is seeded because the
 -- test must not reach YouTube, so discovery cannot find any. It is loaded after

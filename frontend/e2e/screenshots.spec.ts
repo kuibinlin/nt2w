@@ -48,7 +48,7 @@ const sampleSubscriptions = [
 ];
 
 // Made-up destinations on each platform, one turned off, with a long name and
-// a Chinese one; the latest summary sent to one, refused by another (WI-022).
+// a Chinese one; the latest summary sent to one, refused by another.
 interface LastDelivery {
   sent: boolean;
   at: string;
@@ -356,7 +356,7 @@ for (const colourScheme of ["light", "dark"] as const) {
       await firstDestination.waitFor();
       await capture(page, `${prefix}-list`);
 
-      // The latest summaries: one sent, one refused (WI-022, UX-017).
+      // The latest summaries: one sent, one refused (UX-017).
       await page
         .getByRole("main")
         .getByRole("listitem")
@@ -542,7 +542,7 @@ for (const colourScheme of ["light", "dark"] as const) {
   );
 }
 
-// The channels no one follows, on their Admin page (WI-029, UX-085), and the
+// The channels no one follows, on their Admin page (UX-085), and the
 // question a purge asks. Nothing is purged: the channels are kept.
 for (const colourScheme of ["light", "dark"] as const) {
   test(
@@ -677,7 +677,7 @@ for (const colourScheme of ["light", "dark"] as const) {
   );
 }
 
-// The Feed, Videos and Video details pages (WI-018), with made-up videos in
+// The Feed, Videos and Video details pages, with made-up videos in
 // every state, a long title and Chinese text; the browser tests use the real API.
 function sampleVideo(
   id: string,
@@ -809,7 +809,7 @@ for (const colourScheme of ["light", "dark"] as const) {
     },
   );
 
-  // The Settings page (WI-021), on a device in another zone, so that the
+  // The Settings page, on a device in another zone, so that the
   // suggestion shows; a save is answered here, so that the user's real
   // settings, which other tests read, never change.
   test.describe(`settings in ${colourScheme}`, () => {
@@ -913,7 +913,7 @@ for (const colourScheme of ["light", "dark"] as const) {
   );
 }
 
-// The Search page (WI-020), with made-up results: places with their times,
+// The Search page, with made-up results: places with their times,
 // a summary match, Chinese text, a long title and a video with many places.
 // The browser tests search the seeded database instead.
 function run(text: string, highlighted = false) {

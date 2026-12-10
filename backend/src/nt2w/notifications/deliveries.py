@@ -1,10 +1,10 @@
 """Deliveries: one message about a summarised video to each enabled destination of each user who may see it (FR-16).
 
-`enqueue_deliveries` runs when a video's summary is stored (pipeline chaining,
-WI-017), in the caller's transaction, and never commits. It creates what is
-missing: a delivery, unique per user, video and destination, and its job. So
-it may be called again for the same video, for a user who followed the
-channel since, and creates only their deliveries (FR-08), with no AI work.
+`enqueue_deliveries` runs when a video's summary is stored, in the caller's
+transaction, and never commits. It creates what is missing: a delivery,
+unique per user, video and destination, and its job. So it may be called
+again for the same video, for a user who followed the channel since, and
+creates only their deliveries (FR-08), with no AI work.
 
 `deliver` is a delivery job's work (`worker_main`). Each delivery is sent by
 its own job, so one destination failing is retried alone (AC-20). An attempt

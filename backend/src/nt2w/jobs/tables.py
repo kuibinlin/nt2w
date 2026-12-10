@@ -12,18 +12,18 @@ from nt2w.core.database import Base
 
 class JobStage(StrEnum):
     NOOP = "noop"
-    """Does nothing: proves the queue (WI-008)."""
+    """Does nothing: proves the queue."""
     DISCOVERY = "discovery"
-    """Finds a channel's uploads for one sync run (WI-015)."""
+    """Finds a channel's uploads for one sync run."""
     PROCESS_VIDEO = "process_video"
-    """Downloads a video's audio and transcribes it (WI-014; OD-35: one job does both).
+    """Downloads a video's audio and transcribes it (OD-35: one job does both).
 
-    Queued by discovery (WI-015), at most once per video; its `video_id` says which.
+    Queued by discovery, at most once per video; its `video_id` says which.
     """
     SUMMARISE_VIDEO = "summarise_video"
-    """Writes the summary of a video's completed transcript; queued by `process_video` (WI-017)."""
+    """Writes the summary of a video's completed transcript; queued by `process_video`."""
     DELIVERY = "delivery"
-    """Sends one notification delivery: one message about a video to one destination (WI-022).
+    """Sends one notification delivery: one message about a video to one destination.
 
     Queued with its delivery by `notifications.deliveries.enqueue_deliveries`.
     """
@@ -80,7 +80,7 @@ class ProcessingJob(Base):
     last_error: Mapped[str | None] = mapped_column(Text)
     """Why the last attempt failed or waits, for logs and the job's own record; may quote outside text."""
     last_error_class: Mapped[str | None] = mapped_column(Text)
-    """The kind of that failure, such as `DownloadFailed` or `LeaseExpired`: what administrators are shown (WI-026)."""
+    """The kind of that failure, such as `DownloadFailed` or `LeaseExpired`: what administrators are shown."""
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
@@ -103,14 +103,14 @@ class ProcessingJob(Base):
             postgresql_where=text("stage = 'process_video' AND status <> 'failed'"),
         ),
         # The Admin jobs page and the metrics count active jobs by stage and
-        # find the oldest due one (WI-026).
+        # find the oldest due one.
         Index(
             "ix_processing_jobs_active_stage_available_at",
             "stage",
             "available_at",
             postgresql_where=ACTIVE_JOB_CONDITION,
         ),
-        # ... and count the jobs that finished recently.
+        # They also count the jobs that finished recently.
         Index("ix_processing_jobs_finished_at", "finished_at"),
         # The dispatcher looks for running jobs whose lease has expired.
         Index(
@@ -118,9 +118,9 @@ class ProcessingJob(Base):
             "lease_expires_at",
             postgresql_where=text("status = 'running'"),
         ),
-        # A video's jobs of one stage, such as the newest `process_video` job
-        # each video in a list shows its state by (WI-030). Not partial: a
-        # prepared statement's stage is a parameter, which cannot prove a
+        # A video's jobs of one stage, such as the newest `process_video` job,
+        # whose status a video list shows. Not partial: in a prepared statement
+        # the stage is a parameter, from which the planner cannot prove a
         # partial index's condition.
         Index("ix_processing_jobs_video_id_stage", "video_id", "stage"),
     )

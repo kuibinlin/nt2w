@@ -194,7 +194,7 @@ def test_c4_the_processing_state_follows_the_transcript_the_job_and_the_summary(
     assert state(SHARED_PROCESSING) == "queued"
 
     assert state(FIRSTS_FAILED) == "failed"
-    # A newer job, queued again after the failure (WI-015), is what counts.
+    # A newer job, queued again after the failure, is what counts.
     run_sql(
         api_settings,
         "INSERT INTO processing_jobs "
@@ -213,7 +213,7 @@ def test_c4_the_processing_state_follows_the_transcript_the_job_and_the_summary(
 def test_wi017_a_video_with_no_speech_is_shown_as_such_and_only_to_its_followers(
     two_user_library: TwoUserLibrary, api_settings: Settings
 ) -> None:
-    """Not failed and not still summarising: it is done, with nothing to read (WI-017 follow-up)."""
+    """Not failed and not still summarising: it is done, with nothing to read."""
     music = SeededVideo("musicOnly00", FIRSTS_CHANNEL, "no_speech", "en")
     add_videos(api_settings, [(music, datetime.now(UTC) - timedelta(minutes=30))])
     first = two_user_library.first

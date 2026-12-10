@@ -5,8 +5,8 @@ import { createContext, useContext, type ReactNode } from "react";
 const TimeZoneContext = createContext<string | null>(null);
 
 /**
- * Gives the pages inside it the signed-in user's time zone (an IANA name),
- * which the signed-in layout reads from the API with the user.
+ * Gives the pages inside it the signed-in user's time zone (an IANA name).
+ * The signed-in layout reads it from the API along with the user.
  */
 export function TimeZoneProvider({
   timeZone,

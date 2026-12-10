@@ -1,12 +1,12 @@
 #!/bin/sh
-# Browser tests and screenshots of the pages (WI-004, WI-006, WI-010, WI-018).
+# Browser tests and screenshots of the pages.
 #
 #   scripts/browser-test.sh               the browser tests in frontend/e2e/, axe included
 #   scripts/browser-test.sh screenshots   screenshots into frontend/screenshots/
 #
 # Starts a stack of its own from the working tree (its own compose project,
-# volumes and network, throwaway database and Redis passwords), makes
-# a made-up administrator in it, and runs Playwright from its official image on
+# volumes and network, throwaway database and Redis passwords), makes a
+# made-up administrator in it, and runs Playwright from its official image on
 # the stack's network, with frontend/ mounted. No browser is installed on the
 # host, and a running development stack is left alone. Needs `make install`
 # first: Playwright's test runner comes from frontend/node_modules.
@@ -42,11 +42,11 @@ export NT2W_SESSION_COOKIE_SECURE=false
 # A made-up account that exists only in this throwaway stack.
 export NT2W_BROWSER_TEST_USERNAME=browser-test
 export NT2W_BROWSER_TEST_PASSWORD=browser-test-password
-# Open, so that the Request an account page can be tested (WI-010).
+# Open, so that the Request an account page can be tested.
 export NT2W_SELF_REGISTRATION=true
 # The tests search as the one browser-test account, far more often than a
-# person would (WI-029). Sign-in and registration are not counted per client
-# here, since no proxy is trusted.
+# person would. Sign-in and registration are not counted per client here,
+# since no proxy is trusted.
 export NT2W_SEARCH_ACCOUNT_LIMIT=10000
 
 clean_up() {
@@ -68,7 +68,7 @@ fi
 printf '%s\n' "$NT2W_BROWSER_TEST_PASSWORD" | docker compose exec -T api \
   python -m nt2w.accounts.create_admin --username "$NT2W_BROWSER_TEST_USERNAME" \
   --email browser-test@example.org --password-stdin >/dev/null
-# Made-up videos for the Feed, Videos and Video details tests (WI-018): the
+# Made-up channels and videos for the library, Search and Admin tests: the
 # stack cannot discover any, since it must not reach YouTube.
 docker compose exec -T postgres psql --quiet --username nt2w --dbname nt2w \
   --set ON_ERROR_STOP=1 <frontend/e2e/library-seed.sql >/dev/null

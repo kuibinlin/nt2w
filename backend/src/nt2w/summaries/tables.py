@@ -37,7 +37,8 @@ class Summary(Base):
     language: Mapped[str] = mapped_column(String(16))
     configuration_key: Mapped[str]
     summary_text: Mapped[str]
-    # The text as search compares it (search/expressions.py), kept by the database. Not loaded unless asked for.
+    # The text as search compares it (`search/expressions.py`), computed and stored by the
+    # database. Deferred: not loaded unless asked for.
     searchable_text: Mapped[str] = mapped_column(
         Computed("lower(normalize(summary_text, NFC))", persisted=True), deferred=True
     )

@@ -176,12 +176,12 @@ async def _find(
 
 
 def _cancel(run_ids: list[uuid.UUID]) -> SaveResult:
-    """What ends runs whose subscriptions were all paused or removed before discovery: no YouTube asked.
+    """Return what cancels runs whose subscriptions were all paused or removed; YouTube is not asked.
 
-    Each subscription is checked again under its row lock. Resuming takes the
-    same lock, and while this job is active it queues no initial run of its
-    own; so a subscription resumed in the meantime keeps its run, retried,
-    rather than lose its first sync.
+    Each subscription is checked again under its row lock, which resuming also
+    takes. While this job is active, resuming queues no initial run of its own,
+    so a subscription resumed meanwhile fails the save with `SubscriptionResumed`:
+    the job is retried and the run kept, rather than the first sync lost.
     """
 
     async def cancel(session: AsyncSession) -> None:

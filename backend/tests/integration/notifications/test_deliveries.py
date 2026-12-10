@@ -140,7 +140,7 @@ async def test_c1_a_destination_is_not_removed_under_the_transaction_that_create
     destination = library.destinations[(library.first, Platform.SLACK)]
 
     async with sessions.begin() as creating:
-        # Called again: nothing new to insert, yet the destinations it read are held.
+        # Called again: nothing new to insert, yet it still locks the destinations it read.
         assert await enqueue_deliveries(creating, video_id) == 0
         with pytest.raises(DBAPIError, match="lock"):
             async with sessions.begin() as removing:
@@ -498,7 +498,7 @@ async def test_c3_a_delivery_saved_as_failed_fails_its_job_if_the_job_was_not_fa
     await enqueue(sessions, video_id)
     destination = library.destinations[(library.first, Platform.SLACK)]
     job_id = await _job_of(sessions, video_id, destination)
-    # As a worker leaves it that saved the refusal, then stopped before failing its job.
+    # As left by a worker that saved the refusal, then stopped before failing its job.
     async with sessions.begin() as session:
         await session.execute(
             update(NotificationDelivery)
@@ -682,5 +682,5 @@ async def test_ac32_the_sent_message_links_to_the_video_page_only_with_a_public_
         assert text.endswith(
             "Read the full summary in NT2W: https://nt2w.example/videos/sharedVideo"
         )
-    # The body is the platform's JSON; no secret is in the text.
+    # No part of the bot token reaches the message.
     assert "AAExample" not in json.dumps(text)

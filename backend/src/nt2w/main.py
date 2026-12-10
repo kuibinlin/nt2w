@@ -63,7 +63,7 @@ def create_app(
 
     # No /docs, /redoc or /openapi.json: they would be served on the app's own
     # origin through /api, load scripts from a CDN, and list every route to anyone.
-    # The frontend's types are generated from app.openapi() instead (M1 slice 3).
+    # The frontend's types are generated from app.openapi() instead (openapi.py).
     app = FastAPI(
         title="NT2W",
         lifespan=lifespan,
@@ -79,7 +79,8 @@ def create_app(
     app.state.login_attempts = SlidingWindowLimit(
         settings.login_failure_limit, timedelta(minutes=settings.login_failure_window_minutes)
     )
-    # The same sliding window, with one key for every request for an account.
+    # Unlike sign-in attempts, counted per username, every request for an account
+    # is counted under one key (accounts/routes.py).
     app.state.registration_attempts = SlidingWindowLimit(
         settings.registration_limit, timedelta(minutes=settings.registration_window_minutes)
     )
@@ -90,7 +91,8 @@ def create_app(
         CredentialCipher(settings.notification_key) if settings.notification_key else None
     )
     app.state.platform_client = notification_client
-    # Per-client limits (ADR-0020); None applies none, for tests not about them.
+    # Per-client limits (ADR-0020). None without Redis, as in tests not about the
+    # limits: then no per-client limit applies.
     app.state.client_request_counter = client_request_counter
     app.state.test_message_limit = SlidingWindowLimit(
         settings.notification_tests_per_hour, timedelta(hours=1)

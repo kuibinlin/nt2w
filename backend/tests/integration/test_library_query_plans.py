@@ -1,11 +1,11 @@
 """WI-030 C8: the feed and the videos list find each video's newest processing job through an index.
 
-The load test on synthetic data (WI-030; 30,000 videos and 40 days of job
-history, 324,000 jobs) found each list taking 300 ms on an idle database and
-seconds under load: for every video on the page, the newest `process_video`
-job was found by reading the whole jobs table. With sequential scans priced
-out, the plan shows whether an index fits that lookup; whether PostgreSQL
-prefers it on real data is measured by the load test.
+Without an index, the newest `process_video` job of every video on the page
+is found by reading the whole jobs table. On the load test's synthetic data
+(30,000 videos and 40 days of job history, 324,000 jobs) that made each list
+take 300 ms on an idle database and seconds under load. With sequential scans
+priced out, the plan shows whether an index fits that lookup; whether
+PostgreSQL prefers it on real data is measured by the load test.
 """
 
 import uuid

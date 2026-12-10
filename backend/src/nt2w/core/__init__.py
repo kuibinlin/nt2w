@@ -1,1 +1,1 @@
-"""Settings and the database, shared by every feature."""
+"""What every feature shares: settings, the database, errors, logging, pagination and request limits."""

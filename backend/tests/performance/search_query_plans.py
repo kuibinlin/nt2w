@@ -268,6 +268,7 @@ async def explain_searches(settings: Settings, user_id: uuid.UUID) -> None:
     def remember(
         connection: Any, cursor: Any, statement: str, parameters: Any, context: Any, many: bool
     ) -> None:
+        # set_config sets the search's time limit; it is not a query worth a plan.
         if statement.lstrip().startswith("SELECT") and "set_config" not in statement:
             statements.append((statement, parameters))
 

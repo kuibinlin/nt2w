@@ -1,4 +1,4 @@
-"""The backup_runs table: one row for each backup the backup service tried (WI-027).
+"""The backup_runs table: one row for each backup the backup service tried.
 
 The rows are written by `backup/backup.sh` with psql, not by this package, which
 is why the ID has a server default. No secret is recorded: a failure has a short

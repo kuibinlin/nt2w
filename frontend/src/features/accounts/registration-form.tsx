@@ -89,7 +89,8 @@ export function RegistrationForm() {
         "Requests for accounts have just been closed. Ask an administrator for an account.",
       );
     } else {
-      // Too many requests from this network: the API says when to try again (WI-029).
+      // For too many requests from one network, the API's own wording says
+      // when to try again.
       setFailure(
         failureMessage(
           problem,

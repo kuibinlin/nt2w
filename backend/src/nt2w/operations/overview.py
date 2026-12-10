@@ -2,11 +2,11 @@
 
 Read from PostgreSQL only, for administrators (`jobs_overview`) and for the
 metrics endpoint (`read_overview`, after its route has checked the reader).
-What it shows of a failure is the job's error class, never its message,
-which can quote outside text such as a platform's answer or a transcript,
-and the video it was about. An administrator sees that video whether or not
-they follow its channel: the page is for tracing failures, and is told which
-videos' pages they can open.
+For a failure it shows the job's error class and the video it was about,
+never the error message, which can quote outside text such as a platform's
+answer or a transcript. An administrator sees that video whether or not they
+follow its channel, since the page is for tracing failures; each video says
+whether the administrator can open its page.
 """
 
 import uuid

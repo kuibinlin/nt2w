@@ -66,8 +66,8 @@ class TelegramNotifier:
         return f"Chat {self.chat_id}, bot token ending {ending(self.bot_token)}"
 
     def escaped(self, text: str) -> str:
-        # Without a parse mode nothing is markup; a mention needs an @ that
-        # `message.py` has already joined to an invisible character.
+        # Without a parse mode Telegram reads no markup. A mention needs a bare
+        # `@`, and `message.py` has already put a word joiner after each one.
         return text
 
     def message_request(self, text: str) -> PlatformRequest:

@@ -269,8 +269,8 @@ async def test_ac07_repeating_any_stage_of_a_processed_video_does_no_work_again(
     transcription = await the_job(sessions, JobStage.PROCESS_VIDEO)
     first_summary = await the_job(sessions, JobStage.SUMMARISE_VIDEO)
 
-    # Discovery finding the video again processes nothing again, and gives only
-    # the follower who came since a delivery.
+    # Discovery finds the video again: nothing is processed again, and only the
+    # follower who came since gets a new delivery.
     second = await add_follower_with_telegram(sessions, "second")
     assert await discover_video(sessions) == video_id
     assert sorted(

@@ -191,7 +191,8 @@ async def test_c5_a_date_only_answer_never_replaces_an_exact_time_but_an_exact_o
         PublicationPrecision.EXACT,
         EXACT.published_at,
     )
-    assert (first.title, first.duration_seconds) == ("A video", 600)  # kept
+    # A title or length the second answer lacks keeps the stored one.
+    assert (first.title, first.duration_seconds) == ("A video", 600)
     assert (second.publication_precision, second.published_at) == (
         PublicationPrecision.EXACT,
         EXACT.published_at,

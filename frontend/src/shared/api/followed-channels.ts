@@ -6,9 +6,9 @@ type SubscriptionList = components["schemas"]["SubscriptionList"];
 export const followedChannelsKey = ["subscriptions", "for filter"] as const;
 
 /**
- * The channels the user follows and has not paused, for the channel filters
- * of the Videos and Search pages and to tell an empty library from one with
- * nothing new: every page of the subscriptions, read in turn.
+ * The channels the user follows and has not paused, read from every page of
+ * the subscriptions. The Videos and Search pages filter by them; the Feed and
+ * Videos pages use them to tell an empty library from one with nothing new.
  */
 export async function fetchFollowedChannels() {
   const subscriptions: SubscriptionList["items"] = [];

@@ -2,7 +2,7 @@
 
 One rule, used wherever two pieces meet: chunk texts before segments are built
 (spec §19.7), and later segments for the readable transcript (FR-10) and for
-search (FR-12). Not yet run on real audio (OD-17; validated in M3 slice 7).
+search (FR-12). Not yet validated on real audio (OD-17).
 """
 
 import unicodedata
@@ -11,7 +11,7 @@ from collections.abc import Iterable
 # Chinese double quotes, ellipsis and dash are the same characters as in English,
 # not drawn full width, so their width does not mark them as CJK. Single curly
 # quotes are left out: English writes its apostrophe with one (`it’s`). Not yet
-# run on real audio (OD-17).
+# validated on real audio (OD-17).
 CHINESE_SHARED_PUNCTUATION = frozenset("“”…—")
 
 

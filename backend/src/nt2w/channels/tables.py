@@ -65,7 +65,7 @@ class Subscription(Base):
     """The watermark (FR-05, §17.4): the end of the latest successful run's window, never moved backwards.
 
     An initial sync covers only its three dates before it; the scheduler
-    (M2 slice 5) discovers from it onwards.
+    discovers from it onwards.
     """
 
     # Loaded only when a query asks for it (joinedload): an async session cannot

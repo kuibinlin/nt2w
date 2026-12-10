@@ -1,7 +1,8 @@
 """The dispatcher: publishes job messages from the outbox, and repairs what crashes and Redis losses leave.
 
 Run as `python -m nt2w.jobs.dispatcher` (compose service `dispatcher`).
-Once a second it
+Once a second it:
+
 1. reclaims jobs whose worker stopped beating (the lease expired), which
    schedules their next attempt;
 2. re-arms the outbox events of jobs still waiting long after their message
@@ -103,7 +104,7 @@ async def run_dispatcher(
         try:
             await dispatch_once(sessions, broker, settings)
             mark_alive()
-        except Exception:  # the isolation point: PostgreSQL or Redis is away; next pass
+        except Exception:  # the isolation point: PostgreSQL or Redis is away; try again next pass
             logger.exception("dispatch pass failed")
         with suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), PASS_INTERVAL_SECONDS)
@@ -111,7 +112,6 @@ async def run_dispatcher(
 
 async def _serve(settings: JobSettings) -> None:
     engine = create_database_engine(settings)
-    # The dispatcher only publishes, to each job's own stream; it reads none.
     broker = create_publisher(settings)
     stop = stop_on_signals()
     logger.info("dispatcher started")

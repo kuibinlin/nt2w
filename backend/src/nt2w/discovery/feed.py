@@ -18,9 +18,9 @@ encoding, since a feed has none; and the body is asked for uncompressed and
 capped in size before parsing. defusedxml is not in the specification's
 dependencies and is not needed for this.
 
-Not run against YouTube (WI-015): the feed's address and element names are
+No test runs this against YouTube. The feed's address and element names are
 YouTube's public format; that Shorts link to `/shorts/` is as reported, not
-observed here.
+observed (WI-015).
 """
 
 import asyncio

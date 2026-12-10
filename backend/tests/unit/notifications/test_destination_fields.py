@@ -1,8 +1,7 @@
 """WI-016 C3: what a user types for a destination is checked before anything is saved or sent.
 
-Written before the code (a risky work item). Only the platforms' own HTTPS
-hosts, in their exact shapes, are accepted; every refusal names the field and
-never repeats what was typed.
+Only the platforms' own HTTPS hosts, in their exact shapes, are accepted;
+every refusal names the field and never repeats what was typed.
 """
 
 import pytest

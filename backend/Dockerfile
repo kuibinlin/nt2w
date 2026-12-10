@@ -21,7 +21,8 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --locked --no-dev --no-editable
 
-# The asr/ project installs the backend from ../backend, so both keep their places.
+# The asr/ project installs the backend from ../backend, so the two are copied to
+# /src/asr and /src/backend, side by side as in the repository.
 FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS asr-build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \

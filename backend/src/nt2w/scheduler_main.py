@@ -1,12 +1,13 @@
-"""The scheduler process: one tick every `NT2W_SCHEDULER_TICK_SECONDS` (FR-05, ADR-0015), and the health check.
+"""The scheduler process: a tick every `NT2W_SCHEDULER_TICK_SECONDS` (FR-05, ADR-0015), and the health check.
 
-Run as `python -m nt2w.scheduler_main` (compose service `scheduler`).
-`scheduling/tick.py` is the tick; each tick that runs also records the
-scheduler's heartbeat. Every `NT2W_ALERT_CHECK_SECONDS` the process starts the
-health check that raises and sends alerts (`operations/alerts.py`, ADR-0021)
-beside the ticks, since its sends may wait on slow platforms. This module only
-repeats both until the process is told to stop. Two schedulers may run: the
-advisory locks of the tick and of the health check make the second one idle.
+Run as `python -m nt2w.scheduler_main` (compose service `scheduler`). The tick
+is `scheduling/tick.py`; each tick that runs also records the scheduler's
+heartbeat. Every `NT2W_ALERT_CHECK_SECONDS` the process starts the health
+check, which raises and sends alerts (`operations/alerts.py`, ADR-0021). It
+runs beside the ticks, not between them, because its sends may wait on slow
+platforms. This module only repeats both until the process is told to stop.
+A second scheduler is harmless: the advisory locks of the tick and of the
+health check keep it idle.
 """
 
 import asyncio
@@ -42,9 +43,9 @@ async def run_scheduler(
     A failed tick or health check is logged and the next one tries again. The
     health check runs as a task of its own, one at a time, so that a slow one
     holds up neither the ticks nor the sign of life; one still running when
-    the process stops is cancelled. Between ticks the process keeps showing it
-    is alive, as long as its last tick succeeded: a tick is rarer than the
-    container health check's patience.
+    the process stops is cancelled. Between ticks the process keeps marking
+    itself alive, as long as its last tick succeeded, because ticks can be
+    further apart than the container health check waits.
     """
     loop = asyncio.get_running_loop()
     next_tick_at = loop.time()
@@ -65,7 +66,7 @@ async def run_scheduler(
                         await record_heartbeat(session, SCHEDULER)
                 last_tick_succeeded = True
                 _log_tick(due_schedules, loop.time() - tick_began_at, settings)
-            except Exception:  # the isolation point: PostgreSQL is away; next tick
+            except Exception:  # isolation point: e.g. PostgreSQL is away; the next tick retries
                 logger.exception("scheduler tick failed")
                 last_tick_succeeded = False
         if last_tick_succeeded:

@@ -93,7 +93,7 @@ async def test_c11_after_a_failing_tick_the_next_one_runs_and_only_a_good_tick_m
     stop = asyncio.Event()
     flaky: Any = FailOnceThenStop(sessions, stop)
     monkeypatch.setattr(scheduler_main, "mark_alive", lambda: alive_after_tick.append(flaky.ticks))
-    # No wait between ticks; the setting's own minimum is a few seconds.
+    # No wait between ticks: below the setting's minimum of five seconds, which `model_copy` does not check.
     no_wait = job_settings.model_copy(update={"scheduler_tick_seconds": 0})
 
     await asyncio.wait_for(run_scheduler(flaky, no_wait, stop, no_health_check), timeout=10)

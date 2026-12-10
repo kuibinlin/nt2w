@@ -118,7 +118,7 @@ async def follow(
     channel_id: uuid.UUID,
     first_sync_window: SyncWindow | None = None,
 ) -> uuid.UUID:
-    """A subscription; with a window, its first sync run is on record as discovery leaves it."""
+    """Subscribe the user to the channel; with a window, also record its first sync run as discovery leaves it."""
     async with sessions.begin() as session:
         subscription_id: uuid.UUID | None = await session.scalar(
             insert(Subscription)

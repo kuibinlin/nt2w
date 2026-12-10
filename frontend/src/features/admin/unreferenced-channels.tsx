@@ -131,7 +131,8 @@ function ChannelRow({
       await refreshList();
     },
     onError: async (error) => {
-      // Both of these change the list: the channel's row is no longer right.
+      // Followed again, or already purged: the list is out of date, so say why
+      // and refresh it.
       const refusal = keptOrGone(error, label);
       if (refusal) {
         onSettled(refusal);

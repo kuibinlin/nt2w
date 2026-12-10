@@ -36,7 +36,8 @@ export function DestinationItem({
 }) {
   const queryClient = useQueryClient();
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
-  // Each action's outcome stays until it runs again; only the latest's is shown.
+  // Each mutation keeps its outcome until it runs again, so only the latest
+  // action's is shown.
   const [latestAction, setLatestAction] = useState<Action>("test");
   const toggleButton = useRef<HTMLButtonElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);

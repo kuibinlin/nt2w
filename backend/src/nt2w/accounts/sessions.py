@@ -1,7 +1,7 @@
 """The session cookie, and `CurrentUser`, which every route that needs a signed-in user takes.
 
-@router.get("/channels")
-async def list_channels(user: CurrentUser, ...) -> ...
+    @router.get("/channels")
+    async def list_channels(user: CurrentUser, ...) -> ...
 
 `AdminUser` is for routes only administrators may use.
 """
@@ -32,8 +32,8 @@ async def signed_in_user(session: DatabaseSession, token: SessionToken = None) -
     return user
 
 
-# Only /me, the password change and sign-out take this: they are all a person
-# whose password was chosen by an administrator may use until they change it.
+# Only /me, the password change and sign-out take this: they are the only routes
+# open to someone who must still replace a password an administrator chose.
 SignedInUser = Annotated[User, Depends(signed_in_user)]
 
 

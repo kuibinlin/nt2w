@@ -123,7 +123,8 @@ def problem_response(
     )
 
 
-# Status codes Starlette raises itself (unknown path, wrong method) and their codes.
+# The problem code and detail for each status Starlette raises itself: an unknown
+# path, or a method the path does not accept.
 _FRAMEWORK_CODES = {
     HTTPStatus.NOT_FOUND: (ProblemCode.NOT_FOUND, "Nothing exists at this address."),
     HTTPStatus.METHOD_NOT_ALLOWED: (

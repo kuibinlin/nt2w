@@ -1,4 +1,4 @@
-"""Which client a request came from, for per-client limits (ADR-0020, WI-029).
+"""Which client a request came from, for per-client limits (ADR-0020).
 
 Every request reaches the API through the Next.js frontend: the API publishes
 no port (compose.yaml). The frontend forwards `/api` requests with the headers
@@ -21,7 +21,9 @@ IPV6_CLIENT_PREFIX = 64
 
 
 def client_address(peer: str | None, forwarded_for: list[str], trusted_proxy_hops: int) -> str:
-    """The address the outermost trusted proxy saw, or else the direct peer; an IPv6 address as its /64.
+    """The address the outermost trusted proxy saw, or else the direct peer.
+
+    An IPv6 address is given as its /64 network, and an IPv4-mapped one as IPv4.
 
     Args:
         peer: the address of the connection's other end, if known.

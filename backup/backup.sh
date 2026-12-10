@@ -1,5 +1,5 @@
 #!/bin/sh
-# Backs up NT2W's database (WI-027, ADR-0023).
+# Backs up NT2W's database (ADR-0023).
 #
 #   nt2w-backup once       take one backup now
 #   nt2w-backup schedule   take one whenever the newest is older than the
@@ -14,7 +14,8 @@
 # Each outcome becomes a row of backup_runs, which the alert check reads
 # (nt2w.backups.latest_backup). Nothing secret is recorded or printed;
 # pg_dump's own messages go to the service's log. A backup that cannot reach
-# the database cannot be recorded either: the alert sees the last success age.
+# the database cannot be recorded either; the alert then sees the age of the
+# last success.
 set -eu
 # A dump holds every account: readable by this user only, in a host folder too.
 umask 077

@@ -41,10 +41,10 @@ def test_c1_the_override_points_the_worker_at_this_machine_and_publishes_nothing
     plain = resolved_services("compose.yaml")
     native = resolved_services("compose.yaml", "compose.native-summary-model.yaml")
 
-    assert native["worker"]["environment"]["NT2W_SUMMARY_BASE_URL"] == (  # type: ignore[index]
+    assert native["worker"]["environment"]["NT2W_SUMMARY_BASE_URL"] == (  # type: ignore[index]  # each service is untyped JSON
         "http://host.docker.internal:51434/v1"
     )
-    assert plain["worker"]["environment"]["NT2W_SUMMARY_BASE_URL"] == (  # type: ignore[index]
+    assert plain["worker"]["environment"]["NT2W_SUMMARY_BASE_URL"] == (  # type: ignore[index]  # each service is untyped JSON
         "http://ollama:11434/v1"
     )
     assert [name for name, service in native.items() if service.get("ports")] == ["frontend"]
@@ -57,8 +57,8 @@ NT2W_SUMMARY_MODEL=summary-model:placeholder
 NT2W_SUMMARY_CONTEXT_TOKENS=16384
 """
 
-# A server answers on the port once ours has started, or when the folder holds
-# `other-server`, for another one.
+# Shared by both stand-ins: a server answers on the port once ours has started,
+# or, when the folder holds `other-server`, someone else's does.
 ANSWERING = """\
 here="$(dirname "$0")/.."
 answering() { [ -f "$here/environment" ] || [ -f "$here/other-server" ]; }
@@ -93,8 +93,8 @@ case "$1" in
   *) exit 1 ;;
 esac
 """
-# The stand-in for curl: the server's version when a server answers; any
-# other request, the model's load, is noted.
+# The stand-in for curl: asking for the server's version succeeds when a server
+# answers; any other request is the model's load, and is noted.
 CURL = (
     ANSWERING
     + """\

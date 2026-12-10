@@ -8,7 +8,7 @@
 # sees an old or empty index, and a secret would pass unscanned. So the
 # container first checks that it sees the commit and the index that this
 # machine sees, and that git can read the staged changes. If not, the scan is
-# tried again, and in the end it fails rather than pass.
+# tried again; if it never does, it fails rather than passes.
 #
 # The repository is mounted at its own path, so that a linked worktree's
 # pointer to its git directory, and the index git names when it commits with

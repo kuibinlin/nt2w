@@ -1,6 +1,5 @@
 """WI-021: each user's own time zone and playback lead-in, and what follows them (FR-01, FR-13, FR-14).
 
-The cross-user and refusal tests (C2, C3) were written before the routes.
 Every test drives the real API against a migrated PostgreSQL database.
 """
 
@@ -90,6 +89,9 @@ def test_c1_saving_replaces_both_and_every_answer_shows_them(two_users: TwoUsers
     assert first.get("/schedule").json()["timezone"] == "Europe/London"
 
 
+# C2: refusals.
+
+
 @pytest.mark.parametrize("alias", ["US/Eastern", "Asia/Calcutta", "Singapore"])
 def test_c2_an_old_alias_is_refused(two_users: TwoUsers, alias: str) -> None:
     # Refused whether this machine's tz database still ships the alias (macOS)
@@ -99,9 +101,6 @@ def test_c2_an_old_alias_is_refused(two_users: TwoUsers, alias: str) -> None:
 
     assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
     assert [error["field"] for error in response.json()["errors"]] == ["body.timezone"]
-
-
-# C2: refusals.
 
 
 @pytest.mark.parametrize(
@@ -316,7 +315,7 @@ def test_c5_a_new_zone_never_checks_within_the_minimum_interval_of_the_last_chec
     saved(first, "Europe/London")
 
     next_check = datetime.fromisoformat(first.get("/schedule").json()["next_check_at"])
-    # Not in two minutes, which the minimum of five forbids: the same time tomorrow.
+    # Not in two minutes, which the five-minute minimum forbids, but at the same time tomorrow.
     assert next_check - datetime.now(UTC) > timedelta(hours=23)
 
 

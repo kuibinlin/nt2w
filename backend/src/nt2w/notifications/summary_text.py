@@ -50,7 +50,7 @@ def summary_parts(text: str) -> list[SummaryPart]:
         if BULLET.match(line):
             parts[-1].lines.append(BULLET.sub("", line).strip())
             continue
-        # Only a line with something after it can head it.
+        # A heading needs text after it, so the last line is never one.
         has_more = any(later.strip() for later in lines[index + 1 :])
         heading = _heading_of(line) if has_more else None
         if heading:

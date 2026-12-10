@@ -74,7 +74,7 @@ def test_c11_the_api_says_at_start_when_it_cannot_tell_clients_apart(
 ) -> None:
     monkeypatch.setenv("NT2W_REDIS_URL", UNREACHABLE_REDIS)
     monkeypatch.setenv("NT2W_TRUSTED_PROXY_HOPS", hops)
-    # Left as it is, so that the logs are captured and other tests' logging is not changed.
+    # No logging set-up: capture_logs then sees the lines, and other tests' logging is unchanged.
     monkeypatch.setattr("nt2w.main.configure_logging", lambda settings: None)
 
     with capture_logs() as logs:

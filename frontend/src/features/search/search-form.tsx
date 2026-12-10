@@ -164,7 +164,7 @@ export function SearchForm({
           {filterCount > 0 ? `Filters (${filterCount} on)` : "Filters"}
         </summary>
         <div className="mt-2 grid gap-3 md:grid-cols-2">
-          {/* The whole row, so that a long channel name is not cut short. */}
+          {/* Spans both columns, so that a long channel name is not cut short. */}
           <div className="flex flex-col gap-1.5 md:col-span-2">
             <label htmlFor="search-channel" className="text-sm font-medium">
               Channel

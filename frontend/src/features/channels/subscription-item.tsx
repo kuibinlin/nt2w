@@ -45,7 +45,8 @@ export function SubscriptionItem({
 }) {
   const queryClient = useQueryClient();
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
-  // Each action's failure stays until it runs again; only the latest's is shown.
+  // Each mutation keeps its error until it runs again, so only the latest
+  // action's is shown.
   const [latestAction, setLatestAction] = useState<"change" | "remove">(
     "change",
   );

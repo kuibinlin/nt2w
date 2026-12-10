@@ -1,5 +1,5 @@
 #!/bin/sh
-# Backs up and restores the notification key (WI-027; docs/operations/backup-and-restore.md).
+# Backs up and restores the notification key (docs/operations/backup-and-restore.md).
 #
 #   scripts/notification-key.sh backup FILE    write .env's NT2W_NOTIFICATION_KEY to FILE, encrypted
 #   scripts/notification-key.sh restore FILE   put the key in FILE back into .env

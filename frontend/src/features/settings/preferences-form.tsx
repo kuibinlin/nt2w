@@ -145,7 +145,8 @@ export function PreferencesForm({ preferences }: { preferences: Preferences }) {
       reset(valuesOf(saved));
       queryClient.setQueryData(preferencesKey, saved);
       // Dates, the next check and playback links elsewhere follow the new
-      // settings: read them again, and the user's zone with the layout.
+      // settings: read every other query again, and refresh the layout, which
+      // holds the user's zone.
       void queryClient.invalidateQueries({
         predicate: (query) => query.queryKey[0] !== preferencesKey[0],
       });

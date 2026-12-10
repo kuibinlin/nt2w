@@ -10,7 +10,7 @@ import { UnreferencedChannels } from "@/features/admin/unreferenced-channels";
 export const metadata: Metadata = { title: "Admin channels" };
 
 /**
- * The channels no one follows, to purge (WI-029, ADR-0019). Someone who is
+ * The channels no one follows, to purge (ADR-0019). Someone who is
  * not an administrator is told so at once; the API refuses them in any case.
  */
 export default async function AdminChannelsRoute() {

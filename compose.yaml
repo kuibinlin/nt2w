@@ -7,7 +7,7 @@ name: nt2w
 
 # Every service's log is kept by Docker in rotated files, at most
 # NT2W_LOG_MAX_FILES files of NT2W_LOG_MAX_SIZE each, so that no log grows
-# without bound (spec §17.8; WI-026). `docker compose logs` still reads them.
+# without bound (spec §17.8). `docker compose logs` still reads them.
 x-logging: &logging
   driver: json-file
   options:
@@ -151,7 +151,8 @@ services:
       NT2W_NOTIFICATION_TIMEOUT_SECONDS: ${NT2W_NOTIFICATION_TIMEOUT_SECONDS:-10}
       NT2W_NOTIFICATION_TESTS_PER_HOUR: ${NT2W_NOTIFICATION_TESTS_PER_HOUR:-10}
       NT2W_SEARCH_TIMEOUT_MS: ${NT2W_SEARCH_TIMEOUT_MS:-5000}
-      # Lets a Prometheus read /metrics; empty, only administrators may (WI-026).
+      # Lets a Prometheus read /metrics with this token; when empty, only
+      # administrators may.
       NT2W_METRICS_TOKEN: ${NT2W_METRICS_TOKEN:-}
       # Quotas and per-client limits, counted in Redis (ADR-0020).
       NT2W_REDIS_URL: redis://:${NT2W_REDIS_PASSWORD:?run make install to add it to .env}@redis:6379/0
@@ -263,7 +264,7 @@ services:
   # The summary model's server (spec §17.5, ADR-0006), for an installation
   # that runs it here rather than elsewhere: only with `--profile ollama`. The
   # operator pulls the model named by NT2W_SUMMARY_MODEL once, with
-  # `docker compose exec ollama ollama pull <model>:<tag>`. CPU only; a GPU is OD-18.
+  # `docker compose exec ollama ollama pull <model>:<tag>`. CPU only (GPU: OD-18).
   # Its API has no login, so it is on a network of its own that only `worker`
   # joins: not the transcription worker, which handles downloaded media.
   ollama:
@@ -275,10 +276,10 @@ services:
       # its prompts for (ADR-0006): without a GPU, Ollama's own default is 4096
       # tokens, and a longer prompt would be cut without an error.
       OLLAMA_CONTEXT_LENGTH: ${NT2W_SUMMARY_CONTEXT_TOKENS:-8192}
-      # No prompt cache (WI-024). The runner would keep a copy of each prompt's
-      # state in memory, up to 8 GiB, for a later prompt that starts the same
-      # way; parts of a transcript never do. With the model, the copies passed
-      # the 8 GB limit after four or five calls, and the runner was killed.
+      # No prompt cache. The runner would keep a copy of each prompt's state in
+      # memory, up to 8 GiB, for a later prompt that starts the same way; parts
+      # of a transcript never do. With the cache on, the copies passed the 8 GB
+      # limit after four or five calls and the runner was killed (WI-024).
       LLAMA_ARG_CACHE_RAM: "0"
     # The image's user is root, and a new named volume is root's too, so it
     # runs as root (ADR-0013); without capabilities and new privileges, root
@@ -337,7 +338,7 @@ services:
       resources:
         limits: { cpus: "0.5", memory: 256M }
 
-  # Backs up the database (WI-027, ADR-0023): a pg_dump whenever the newest is
+  # Backs up the database (ADR-0023): a pg_dump whenever the newest is
   # older than the interval, the newest few kept, into the `backups` volume or
   # the host folder NT2W_BACKUP_FOLDER names (writable by user 999, the image's
   # postgres). Built on the database's own image, so that pg_dump matches the

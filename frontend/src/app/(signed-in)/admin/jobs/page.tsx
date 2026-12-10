@@ -9,7 +9,7 @@ import { JobsNotPermitted, JobsPage } from "@/features/admin/jobs-page";
 export const metadata: Metadata = { title: "Admin jobs" };
 
 /**
- * The Admin jobs page (spec §17.8, WI-026). Someone who is not an
+ * The Admin jobs page (spec §17.8). Someone who is not an
  * administrator is told so at once; the API refuses them in any case.
  */
 export default async function AdminJobsRoute() {

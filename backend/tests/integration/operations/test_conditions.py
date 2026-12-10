@@ -1,4 +1,4 @@
-"""WI-026 C9: each alert condition fires past its threshold and not before it (spec §17.8, ADR-0021)."""
+"""WI-026 C9 and C16: each alert condition fires past its threshold and not before it (spec §17.8, ADR-0021)."""
 
 from datetime import timedelta
 from pathlib import Path

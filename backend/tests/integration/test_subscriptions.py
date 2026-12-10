@@ -1,8 +1,7 @@
 """WI-009: following channels, and keeping each user's subscriptions their own (FR-02, FR-03).
 
-The cross-user tests (C2, C3) were written before the code they test (a risky
-work item). Every test drives the real API against a migrated PostgreSQL
-database; YouTube is the fake resolver from conftest.py.
+Every test drives the real API against a migrated PostgreSQL database; YouTube
+is the fake resolver from conftest.py.
 """
 
 import asyncio

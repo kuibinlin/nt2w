@@ -1,5 +1,5 @@
 #!/bin/sh
-# The transcription worker run natively, outside Docker (WI-023, spec §19.10).
+# The transcription worker run natively, outside Docker (spec §19.10).
 # On a Mac it uses the GPU (mps, which NT2W_TRANSCRIPTION_DEVICE=auto takes
 # there), which a container cannot reach. The rest of the stack runs in Docker,
 # with PostgreSQL and Redis open to this machine only: COMPOSE_FILE in .env

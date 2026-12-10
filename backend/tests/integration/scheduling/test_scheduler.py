@@ -1,4 +1,5 @@
-"""WI-019 AC-05, C1, C3 to C5: the scheduler's tick, catch-up after downtime, coalescing and the watermark.
+"""WI-019 AC-05, C1, C3 to C5 and C10, and WI-021's time zones: the scheduler's tick, catch-up after
+downtime, coalescing, the watermark and the default schedule.
 
 The tick runs in a transaction of the test's own; discovery jobs' work runs
 directly, with a fake source at YouTube's edge. Times are relative to

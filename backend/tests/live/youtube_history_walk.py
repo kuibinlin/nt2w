@@ -1,6 +1,6 @@
 """Check the yt-dlp walk against YouTube itself: one small channel, three requests.
 
-Not a test: run by hand after yt-dlp changes, or when walks start to fail,
+Not a test: run by hand after yt-dlp changes, or when walks start to fail:
 
     cd backend && uv run python tests/live/youtube_history_walk.py
 
@@ -10,8 +10,8 @@ yt-dlp changing what a lookup returns. This walks the channel of the first
 video on YouTube, which has that one video and no Live tab, and stops with a
 message if the walk fails (a missing tab no longer recognised, for one), if
 the video comes back without its exact time, date or length, or if yt-dlp ran
-YouTube's player code after all: that is what once took a walk past its
-worker's memory (ADR-0005's amendment), and nothing else here would show it.
+YouTube's player code after all: that code can take a walk past its worker's
+memory (ADR-0005's amendment), and nothing else here would show it.
 """
 
 import asyncio

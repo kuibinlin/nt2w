@@ -1,4 +1,4 @@
-"""The worker processes, and the work of each job stage: the one place a stage is given its work.
+"""The worker processes: the one place where each job stage is given its work.
 
 Run as `python -m nt2w.worker_main ROLE`, where ROLE is
   general        discovery, no-op, summary and delivery jobs (compose service `worker`);
@@ -9,8 +9,8 @@ Run as `python -m nt2w.worker_main ROLE`, where ROLE is
 stream and its own number of jobs at once (spec §17.3, ADR-0013), so a job
 waits in its stage's stream until a process of the right role runs. A process
 checks at start-up that it can do its stages' work, and refuses to start,
-naming what is missing, rather than fail every job later. Deliveries are sent
-only by a worker given the notification key, which reads destinations'
+naming what is missing, rather than fail every job later. Only a worker given
+the notification key sends deliveries, since the key decrypts destinations'
 credentials (spec §17.7); the transcription worker, which handles downloaded
 media, never has it.
 """
@@ -68,7 +68,7 @@ def general_stages(
 ) -> list[StageWorker]:
     """The general worker's stages: no-op, discovery, and deliveries and summaries once configured.
 
-    Deliveries need the notification key (WI-016), summaries a summary model
+    Deliveries need the notification key (spec §17.7), summaries a summary model
     (ADR-0006). A video discovery finds again gets what it lacks: its summary
     job, or its deliveries (`pipeline.rediscovery`, FR-08).
     """

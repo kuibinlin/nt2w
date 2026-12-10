@@ -12,8 +12,9 @@
 # images' and models' licences are read from docs/dependency-baseline.md, where
 # the dependency skill records them.
 #
-# Not checked in CI: the asr/ environment is not installed there. Regenerate it
-# before a release and after a dependency change (docs/release/licence-review.md).
+# Not checked in CI, where the asr/ environment is not installed. Regenerate the
+# notices before a release and after a dependency change
+# (docs/release/licence-review.md).
 set -eu
 # The same sort order and character handling on every machine.
 export LC_ALL=C

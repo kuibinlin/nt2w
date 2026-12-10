@@ -111,9 +111,9 @@ async def follow_new_timezone(
 
     An interval counts from the last check, whatever the zone, and a paused
     schedule has no next check: both stay as they are. Works in the caller's
-    transaction, after the user's zone was changed in it. A schedule saved
-    at the same moment with the old zone can keep one next check in it; the
-    scheduler reads the new zone for every check after that.
+    transaction, after the user's zone was changed in it. A schedule saved at
+    the same moment under the old zone may keep one next check in that zone;
+    the scheduler reads the new zone for every check after it.
     """
     schedule = await session.scalar(
         select(Schedule).where(Schedule.user_id == user_id).with_for_update()

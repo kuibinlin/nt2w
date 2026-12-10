@@ -257,7 +257,7 @@ async def test_c3_a_summary_that_would_fail_again_fails_the_job_at_once(
 async def test_wi017_a_summary_job_for_a_video_with_no_speech_finishes_with_nothing_to_do(
     sessions: Sessions, job_settings: JobSettings, stored: Transcript
 ) -> None:
-    """A job queued for such a video before the fix: nothing failed, so nothing is recorded as failed."""
+    """Should a summary job be queued for such a video, it ends quietly: nothing failed, so nothing is recorded as failed."""
     video_id = await add_video(sessions, stored)
     model = ScriptedChatModel()
 

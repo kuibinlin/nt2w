@@ -1,8 +1,8 @@
 """Summaries: written once per video, language and configuration, then reused (FR-08, FR-11).
 
-The summary job (M3 slice 7) uses the three steps in order, like the job
-functions of `nt2w.jobs.service`, which also work inside the caller's
-transaction and never commit:
+The summary job calls three steps in order. Like the functions of
+`nt2w.jobs.service`, none of them commits: each runs in the caller's
+transaction, or in none:
 
 1. `find_summary`, in a short transaction: if the summary exists, reuse it and stop;
 2. `write_summary`, outside any transaction, since the model takes minutes;
@@ -79,7 +79,7 @@ async def find_summary(
 
 
 async def has_any_summary(session: AsyncSession, video_id: uuid.UUID) -> bool:
-    """Whether the video has a summary, from any model or prompt (the pipeline's check, WI-017)."""
+    """Whether the video has a summary from any model or prompt; rediscovery checks it before queueing one."""
     found = await session.scalar(select(Summary.id).where(Summary.video_id == video_id).limit(1))
     return found is not None
 

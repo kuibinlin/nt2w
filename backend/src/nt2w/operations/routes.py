@@ -3,7 +3,7 @@
 `/metrics` may also be read with `Authorization: Bearer <NT2W_METRICS_TOKEN>`,
 for an operator's Prometheus, which has no session. A request that gives a
 token is judged by the token alone: a wrong one is refused, whatever cookie
-comes with it. With no token configured, a token reads nothing.
+comes with it. With no token configured, every request that gives one is refused.
 """
 
 import secrets

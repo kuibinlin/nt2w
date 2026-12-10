@@ -4,7 +4,7 @@
 # Clones the committed tree into a temporary folder, runs `make install` and
 # `make up` there as a new developer would, and checks the running stack. Then
 # it stops and starts the stack, and restarts PostgreSQL and Redis one at a
-# time, and checks that nothing was lost (WI-025). It removes everything it
+# time, and checks that nothing was lost. It removes everything it
 # created. It runs under its own Compose project name and port, so a stack
 # already running from the working tree is left alone.
 

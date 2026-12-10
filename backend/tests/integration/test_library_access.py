@@ -1,8 +1,8 @@
 """WI-018: a user sees the videos of the channels they actively follow, and nothing else (FR-01, FR-02, AC-18).
 
-Written before the code they test (a risky work item). Each test reads the
-library of `two_user_library` (library_support.py) through the real API, or
-asks the access rule itself, against a migrated PostgreSQL database.
+Each test reads the library of `two_user_library` (library_support.py)
+through the real API, or asks the access rule itself, against a migrated
+PostgreSQL database.
 """
 
 import asyncio
@@ -87,7 +87,7 @@ def visible_by_the_rule(settings: Settings, user_id: uuid.UUID) -> list[str]:
 def segments_visible_by_the_rule(settings: Settings, user_id: uuid.UUID) -> list[str]:
     """The YouTube IDs of the videos whose segments the rule lets this user see.
 
-    Asked as search will ask it: from transcript segments, through a copy of
+    Asked as search asks it: from transcript segments, through a copy of
     `videos` under another name, so that the rule must use the column given.
     """
 
@@ -338,7 +338,7 @@ def test_c2_no_answer_carries_a_count_or_anything_about_another_user(
         first.get(f"/videos/{SHARED.youtube_video_id}/transcript").text,
     ]
     for answer in answers:
-        # The username alone, "second", is part of `duration_seconds`.
+        # Only the quoted username is checked: "second" is part of `duration_seconds`.
         assert f'"{second.username}"' not in answer
         assert f"{second.username}@example.org" not in answer
         assert str(second.id) not in answer

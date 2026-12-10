@@ -1,8 +1,8 @@
 """The bundled Ollama's settings: the worker's context (ADR-0006), and no prompt cache (WI-024).
 
 Without the first, Ollama on a CPU gives 4096 tokens and cuts a longer prompt
-without an error. Without the second, copies of past prompts filled the
-container's memory until the model's runner was killed. Docker Compose
+without an error. Without the second, copies of past prompts fill the
+container's memory until the model's runner is killed. Docker Compose
 resolves the file as it would when the stack starts; a value in the
 environment wins over `.env.example`, as it would over `.env`.
 """

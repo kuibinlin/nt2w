@@ -23,7 +23,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    # accounts (WI-006)
+    # accounts
     op.create_table(
         "users",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -39,9 +39,7 @@ def upgrade() -> None:
             "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
         sa.Column("last_login_at", sa.DateTime(timezone=True), nullable=True),
-        # WI-010
         sa.Column("must_change_password", sa.Boolean(), server_default=sa.false(), nullable=False),
-        # WI-021
         sa.Column("timezone", sa.String(64), nullable=True),
         sa.Column("lead_in_seconds", sa.Integer(), server_default=sa.text("3"), nullable=False),
         sa.CheckConstraint("lead_in_seconds BETWEEN 0 AND 30", name="lead_in_seconds_range"),
@@ -66,7 +64,7 @@ def upgrade() -> None:
         sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
     )
     op.create_index("ix_sessions_user_id", "sessions", ["user_id"])
-    # administration (WI-010)
+    # administration
     op.create_table(
         "audit_events",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -90,7 +88,7 @@ def upgrade() -> None:
         ),
     )
 
-    # channels (WI-009)
+    # channels
     op.create_table(
         "channels",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -99,7 +97,6 @@ def upgrade() -> None:
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
-        # WI-029
         sa.Column("last_followed_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
             "youtube_channel_id ~ '^UC[0-9A-Za-z_-]{22}$'", name="youtube_channel_id_format"
@@ -121,7 +118,7 @@ def upgrade() -> None:
         sa.UniqueConstraint("user_id", "channel_id"),
     )
 
-    # Jobs and their outbox (WI-008, spec §10 and §17.3).
+    # Jobs and their outbox (spec §10 and §17.3).
     op.create_table(
         "processing_jobs",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -165,7 +162,7 @@ def upgrade() -> None:
         unique=True,
         postgresql_where=sa.text("status IN ('queued', 'running', 'retry_wait')"),
     )
-    # The Admin jobs page and the metrics (WI-026).
+    # For the Admin jobs page and the metrics.
     op.create_index(
         "ix_processing_jobs_active_stage_available_at",
         "processing_jobs",
@@ -205,7 +202,7 @@ def upgrade() -> None:
         postgresql_where=sa.text("published_at IS NULL"),
     )
 
-    # videos and their transcripts (WI-013), with what discovery learns about them (WI-015)
+    # videos and their transcripts, with what discovery learns about them
     op.create_table(
         "videos",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -253,8 +250,8 @@ def upgrade() -> None:
         ),
     )
     op.create_index("ix_videos_channel_id", "videos", ["channel_id"])
-    # A pipeline job names its video (WI-015); there is one processing job per video, ever (FR-08).
-    # No foreign key: see jobs/tables.py.
+    # A pipeline job names its video. Each video has at most one `process_video`
+    # job that has not failed (FR-08). No foreign key: see jobs/tables.py.
     op.add_column(
         "processing_jobs",
         sa.Column("video_id", sa.Uuid(), nullable=True),
@@ -267,7 +264,7 @@ def upgrade() -> None:
         postgresql_where=sa.text("stage = 'process_video' AND status <> 'failed'"),
     )
     # A video's jobs of one stage: the lists read each video's newest
-    # `process_video` job (WI-030). Not partial, so that a prepared statement can use it.
+    # `process_video` job. Not partial, so that a prepared statement can use it.
     op.create_index("ix_processing_jobs_video_id_stage", "processing_jobs", ["video_id", "stage"])
     op.create_table(
         "transcript_segments",
@@ -286,7 +283,7 @@ def upgrade() -> None:
         sa.CheckConstraint("end_ms >= start_ms", name="end_not_before_start"),
         sa.CheckConstraint("jsonb_typeof(tokens) = 'array'", name="tokens_a_list"),
     )
-    # summaries (WI-012)
+    # summaries
     op.create_table(
         "summaries",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -310,7 +307,7 @@ def upgrade() -> None:
         sa.CheckConstraint("summary_text <> ''", name="summary_text_not_empty"),
     )
 
-    # sync requests (WI-019): one check of a user's channels, holding a run per subscription
+    # sync requests: one check of a user's channels, holding a run per subscription
     op.create_table(
         "sync_requests",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -341,7 +338,7 @@ def upgrade() -> None:
         "ix_sync_requests_user_id_created_at", "sync_requests", ["user_id", "created_at"]
     )
 
-    # sync history (WI-015, WI-019)
+    # sync history
     op.create_table(
         "sync_history",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -381,7 +378,7 @@ def upgrade() -> None:
     op.create_index("ix_sync_history_request_id", "sync_history", ["request_id"])
     op.create_index("ix_sync_history_job_id", "sync_history", ["job_id"])
 
-    # schedules (WI-019): one per user, private
+    # schedules: one per user, private
     op.create_table(
         "schedules",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -418,7 +415,7 @@ def upgrade() -> None:
         postgresql_where=sa.text("enabled"),
     )
 
-    # notification destinations (WI-016)
+    # notification destinations
     op.create_table(
         "notification_destinations",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -441,7 +438,7 @@ def upgrade() -> None:
         "ix_notification_destinations_user_id", "notification_destinations", ["user_id"]
     )
 
-    # notification deliveries (WI-022): one message about a video to one destination
+    # notification deliveries: one message about a video to one destination
     op.create_table(
         "notification_deliveries",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -490,7 +487,7 @@ def upgrade() -> None:
         ["destination_id", "updated_at"],
     )
 
-    # operations (WI-026): the scheduler's heartbeat, and alerts (ADR-0021)
+    # operations: the scheduler's heartbeat, and alerts (ADR-0021)
     op.create_table(
         "heartbeats",
         sa.Column("service", sa.Text(), primary_key=True),
@@ -522,7 +519,7 @@ def upgrade() -> None:
         postgresql_where=sa.text("resolved_at IS NULL"),
     )
 
-    # backups (WI-027): written by the backup service with psql, hence the ID's default
+    # backups: written by the backup service with psql, hence the ID's default
     op.create_table(
         "backup_runs",
         sa.Column("id", sa.Uuid(), primary_key=True, server_default=sa.text("gen_random_uuid()")),
@@ -540,7 +537,7 @@ def upgrade() -> None:
         ),
     )
 
-    # search (WI-020) compares lower(normalize(text, NFC)) and maps offsets in
+    # search compares lower(normalize(text, NFC)) and maps offsets in
     # it back to the text as shown, so lower() must map one character to one
     # and know more than ASCII, as a libc UTF-8 locale's does. A C-locale or
     # ICU database would silently miss matches or fail searches: stop here.

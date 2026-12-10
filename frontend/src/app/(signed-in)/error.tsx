@@ -19,8 +19,9 @@ function logReference(error: unknown): string | undefined {
 }
 
 // What a page shows, inside the shell, when it fails while rendering. The
-// error's message is not shown: in production it holds nothing useful to the
-// user, and from the server only the reference.
+// error's message is not shown: it means nothing to the user, and in
+// production Next.js replaces a server error's message, keeping only the
+// reference.
 export default function ErrorPage({
   error,
   retry,

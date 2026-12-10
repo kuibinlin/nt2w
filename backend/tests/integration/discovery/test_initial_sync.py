@@ -67,10 +67,10 @@ def upload(video_id: str, published_at: datetime) -> Upload:
     return Upload(video_id, f"Video {video_id}", Publication.exact(published_at))
 
 
-# Inside the specification's example window. A run's own window is counted
-# back from today's date, so a test that needs this upload saved gives its run
-# that window (only_run_in_spec_window); otherwise the test would pass only
-# for a few days.
+# An upload inside the specification's example window. A run's own window is
+# counted back from today's date, so a test that needs this upload saved gives
+# its run the example window (only_run_in_spec_window); otherwise the test
+# would pass only for a few days.
 INSIDE = [upload("AAAAAAAAAAA", datetime(2026, 12, 6, 3, 0, tzinfo=UTC))]
 
 
@@ -221,7 +221,7 @@ async def test_ac02_the_first_sync_saves_only_videos_from_its_three_dates_up_to_
             upload("OLDERxxxxxx", WINDOW_START - timedelta(seconds=1)),  # 4 Dec 23:59:59 SGT
             upload("FIRSTxxxxxx", WINDOW_START),  # 5 Dec 00:00 SGT
             upload("LASTxxxxxxx", WINDOW_END - timedelta(seconds=1)),
-            upload("FUTURExxxxx", WINDOW_END),  # at run start: after the frozen end
+            upload("FUTURExxxxx", WINDOW_END),  # at run start: the window's end is exclusive
         ]
     )
 
@@ -359,15 +359,17 @@ async def test_c7_a_duplicate_message_after_success_does_nothing(
     async with sessions.begin() as session:
         lease = await claim_job(session, run.job_id, job_settings)
     assert lease is not None
-    await run_discovery(sessions, job_settings, run.job_id, source)  # not claimed: running
+    # Already claimed, so this delivery does nothing.
+    await run_discovery(sessions, job_settings, run.job_id, source)
     save = await run_sync(sessions, job_settings, [source], lease)
     assert save is not None
     async with sessions.begin() as session:
         await complete_job(session, lease)
         await save(session)
 
-    await run_discovery(sessions, job_settings, run.job_id, source)  # not claimed: finished
-    assert await run_sync(sessions, job_settings, [source], lease) is None  # the old lease, again
+    # Finished, so neither a new delivery nor the spent lease does anything.
+    await run_discovery(sessions, job_settings, run.job_id, source)
+    assert await run_sync(sessions, job_settings, [source], lease) is None
 
     assert source.asked == 1
     assert await count(sessions, processing_jobs()) == 1

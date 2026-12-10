@@ -86,7 +86,7 @@ export function isUnfinished(status: Progress) {
   return status === "pending" || status === "running";
 }
 
-// The API's own wording for these is written for people (WI-019).
+// The API's own wording for these is written for people.
 const explainedCodes = new Set<ProblemCode>([
   "subscription_paused",
   "no_channels_to_check",

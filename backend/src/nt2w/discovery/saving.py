@@ -24,7 +24,7 @@ MAX_FAILED_PROCESSING_JOBS = 3
 
 
 VideoSaved = Callable[[AsyncSession, uuid.UUID], Awaitable[object]]
-"""Called with each saved video, in the caller's transaction: the pipeline's `queue_what_is_missing` (WI-017)."""
+"""Called with each saved video, in the caller's transaction: the pipeline's `queue_what_is_missing`."""
 
 
 async def save_uploads(

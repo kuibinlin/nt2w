@@ -2,7 +2,7 @@
 # List the acceptance criteria (AC-NN) in the specification that no test names.
 #
 # Tests name the criterion they prove (.claude/rules/tests.md). This is a
-# report, not a gate: most criteria belong to milestones not yet built.
+# report, not a gate.
 
 set -eu
 cd "$(git rev-parse --show-toplevel)"

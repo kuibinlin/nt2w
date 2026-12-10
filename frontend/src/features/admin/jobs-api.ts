@@ -4,7 +4,6 @@ import type { components } from "@/shared/api/schema";
 export type JobsOverview = components["schemas"]["JobsOverviewResponse"];
 export type JobStage = components["schemas"]["JobStage"];
 
-/** The query key of the Admin jobs overview. */
 export const jobsOverviewKey = ["admin-jobs"] as const;
 
 /** How often the page asks again while it is open. */
