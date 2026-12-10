@@ -1,6 +1,6 @@
 # WI-032: The key tasks are walked at phone and desktop widths, and the four key journeys work there by keyboard and screen reader
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6 (slice 4a, "Experience pass")
 - **Requirements:** §12 Interface (every task at phone and desktop width; WCAG 2.2 AA; every state shown); AC-33
 - **Spec sections:** §12, §13 (AC-33); `docs/ux/design-brief.md` (key tasks T1 to T9, principles)
