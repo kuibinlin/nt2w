@@ -101,6 +101,16 @@ test("an account an administrator creates must choose its own password, and sees
     }),
   ).toBeVisible();
   await expect(carol.getByText(username)).toHaveCount(0);
+  // UX-085: nor the channels no one follows, on their own Admin page.
+  await carol.goto("/admin/channels");
+  await expect(
+    carol.getByRole("heading", {
+      name: "Only administrators can open this page",
+    }),
+  ).toBeVisible();
+  await expect(
+    carol.getByRole("heading", { name: /^Channels no one follows/ }),
+  ).toHaveCount(0);
   await carol.context().close();
 });
 
