@@ -11,7 +11,7 @@ for no user.
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, exists, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from nt2w.transcription.joining import join_texts
@@ -212,6 +212,17 @@ async def read_transcript(session: AsyncSession, video_id: uuid.UUID) -> Transcr
         asr_model=video.asr_model,
         aligner_model=video.aligner_model,
     )
+
+
+async def has_speech(session: AsyncSession, video_id: uuid.UUID) -> bool:
+    """Whether the video's transcript has a segment.
+
+    A complete transcript without one is of audio in which the recogniser heard
+    no words, such as music or silence (spec §19.6): the video is done, and has
+    nothing to summarise or search.
+    """
+    found = await session.scalar(select(exists().where(TranscriptSegment.video_id == video_id)))
+    return bool(found)
 
 
 async def read_full_transcript(session: AsyncSession, video_id: uuid.UUID) -> str | None:

@@ -16,7 +16,8 @@ The transcript is stored in the transaction that completes the job, together
 with the video's `summarise_video` job, so a transcript never lacks its
 summary's job (spec §17.3). The video's length, measured on its audio, is
 stored with them. A video whose transcript is complete already is not
-downloaded again; only its summary job is queued (FR-08).
+downloaded again; only its summary job is queued (FR-08). A video with no
+speech gets no summary job (`queue_summary`).
 """
 
 import asyncio
@@ -45,6 +46,7 @@ from nt2w.transcription.reconciliation import AlignmentError
 from nt2w.videos.transcripts import (
     Transcript,
     VideoNotFound,
+    has_speech,
     read_video,
     record_duration,
     store_first_transcript,
@@ -98,7 +100,13 @@ def youtube_audio(settings: JobSettings, source: AudioSource) -> AudioFor:
 
 
 async def queue_summary(session: AsyncSession, video_id: uuid.UUID) -> None:
-    """Queue the video's summary job, in the caller's transaction; nothing if one is active already."""
+    """Queue the video's summary job, in the caller's transaction; nothing if one is active already.
+
+    Nor for a video with no speech: it has nothing to summarise, so it is done
+    once its empty transcript is stored, and gets no summary and no delivery.
+    """
+    if not await has_speech(session, video_id):
+        return
     await enqueue_job(
         session, JobStage.SUMMARISE_VIDEO, f"summarise_video:{video_id}", video_id=video_id
     )
