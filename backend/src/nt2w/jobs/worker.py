@@ -7,8 +7,9 @@ once, so a worker never receives a job of a stage it does not run. For each
 message the worker claims the job in PostgreSQL, does the work while a
 heartbeat keeps the lease, and commits the outcome, with the work's result,
 only while the lease is still its own; a save PostgreSQL refuses for a moment,
-during a restart, is tried again for as long as the lease may hold. Taskiq acknowledges the message after
-that commit, so a worker that dies before it leaves the message pending. A
+during a restart, is tried again for as long as the lease may hold. Taskiq
+acknowledges the message after that commit, so a worker that dies before it
+leaves the message pending. A
 message for a job that is finished, running elsewhere or not yet due is
 acknowledged and dropped: the job's row, not the message, says when it must
 run again, and the dispatcher sends a new message then.
