@@ -969,7 +969,12 @@ export interface components {
      * @enum {string}
      */
     ProcessingState:
-      "queued" | "transcribing" | "summarising" | "ready" | "failed";
+      | "queued"
+      | "transcribing"
+      | "summarising"
+      | "ready"
+      | "no_speech"
+      | "failed";
     /**
      * Progress
      * @enum {string}
