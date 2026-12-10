@@ -278,6 +278,7 @@ test("C8, WI-032 C1: no signed-in page scrolls sideways at 320 px", async ({
 
   await page.goto("/");
   await page.getByRole("button", { name: "Account" }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
   expect(await sidewaysOverflow(page), "the open account menu").toBe(0);
 });
 

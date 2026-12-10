@@ -65,6 +65,9 @@ for (const { project, width, height } of WIDTHS) {
         await expect(
           mainNavigation(page).getByRole("link", { name: "Feed" }),
         ).toHaveAttribute("aria-current", "page");
+        await expect(
+          page.getByRole("main").getByRole("article").first(),
+        ).toBeVisible();
         await expectToFit(page, "the Feed");
       });
     });
@@ -122,6 +125,9 @@ for (const { project, width, height } of WIDTHS) {
       await page.goBack();
       await expect(page).toHaveURL("/search?q=Point+7%3A");
       await expect(searchBox).toHaveValue("Point 7:");
+      await expect(
+        result.getByRole("link", { name: /^Play from 00:38/ }),
+      ).toBeVisible();
       await expectToFit(page, "the results, after going back");
     });
 
@@ -132,6 +138,9 @@ for (const { project, width, height } of WIDTHS) {
         .getByRole("link", { name: "Channels" })
         .click();
       await expect(page).toHaveURL("/channels");
+      await expect(
+        page.getByRole("main").getByRole("listitem").first(),
+      ).toBeVisible();
       await expectToFit(page, "the Channels page");
 
       await page.getByLabel("Channel link, handle or ID").fill(channelId);

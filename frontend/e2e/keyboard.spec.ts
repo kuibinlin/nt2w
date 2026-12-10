@@ -16,7 +16,10 @@ test.beforeEach(({}, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "keyboard: desktop only");
 });
 
-/** The focused element shows an outline or a ring. */
+/**
+ * The focused element shows the focus outline (globals.css), the one focus
+ * indicator: a box shadow is no sign, since fields and buttons always have one.
+ */
 async function expectVisibleFocus(page: Page) {
   const style = await page.evaluate(() => {
     const focused = document.activeElement;
@@ -26,14 +29,10 @@ async function expectVisibleFocus(page: Page) {
       element: focused.outerHTML.slice(0, 80),
       outline:
         computed.outlineStyle !== "none" && computed.outlineWidth !== "0px",
-      ring: computed.boxShadow !== "none",
     };
   });
   expect(style, "something has the focus").not.toBeNull();
-  expect(
-    style !== null && (style.outline || style.ring),
-    `visible focus on ${style?.element}`,
-  ).toBe(true);
+  expect(style?.outline, `visible focus on ${style?.element}`).toBe(true);
 }
 
 async function isFocused(locator: Locator) {
