@@ -1,6 +1,6 @@
 # ADR-0023: Backups are taken by a small service built on the database's own image, and the key is backed up apart
 
-- **Status:** Accepted under delegation, owner to confirm
+- **Status:** Accepted under delegation; confirmed by the owner on 2026-12-10 (pull request #3)
 - **Date:** 2026-12-09
 - **Decided by:** agent, under the owner's delegation (WI-027)
 - **Closes:** none

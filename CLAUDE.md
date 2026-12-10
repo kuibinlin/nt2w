@@ -2,7 +2,7 @@
 
 Self-hosted, multi-user YouTube monitoring: users follow channels, get automatic summaries, search transcripts by literal text and jump to the matching moment in the video.
 
-**State of the repository:** milestones M1 to M5 are built (WI-001 to WI-024): accounts and administration, channels and subscriptions, discovery, scheduled and manual sync, download, transcription, summaries, the library, literal search, settings and notifications. Release readiness (M6) is under way: restart and recovery, operations, backup and restore, the security pass, retention and limits, the load test on synthetic data and the release documents are built and in review (WI-025 to WI-031); `docs/roadmap.md` has the status of each slice. `backend/` (FastAPI, SQLAlchemy, Alembic, Taskiq workers), `asr/` (the transcription environment), `frontend/` (Next.js), PostgreSQL and Redis run with `docker compose`. Layout: ADR-0003.
+**State of the repository:** milestones M1 to M5 are built (WI-001 to WI-024): accounts and administration, channels and subscriptions, discovery, scheduled and manual sync, download, transcription, summaries, the library, literal search, settings and notifications. Release readiness (M6) is under way: restart and recovery, operations, backup and restore, the security pass, retention and limits, the load test on synthetic data and the release documents are built and merged (WI-025 to WI-031); the benchmark on the deployment host and the SLOs set from it remain; `docs/roadmap.md` has the status of each slice. `backend/` (FastAPI, SQLAlchemy, Alembic, Taskiq workers), `asr/` (the transcription environment), `frontend/` (Next.js), PostgreSQL and Redis run with `docker compose`. Layout: ADR-0003.
 
 ## Where the truth is
 

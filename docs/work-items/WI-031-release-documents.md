@@ -1,6 +1,6 @@
 # WI-031: An operator can install NT2W from its documents, and a release says what it is made of and under which licences
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6 (roadmap M6, slice 7)
 - **Requirements:** §12 (security: TLS and access controls beyond localhost; operations: documented processes), §16 (licence and dependency audit before public release), §18.5 (version manifest, SBOMs, third-party notices, licence review)
 - **Spec sections:** §12, §16, §18, §18.4, §18.5
@@ -66,6 +66,8 @@ A new operator follows `docs/operations/setup.md` from a clean host to a running
 - `CLAUDE.md` was not edited, at the coordinator's request: the new targets are `make version-manifest` and `make third-party-notices`.
 
 Surprises: the frontend image carries sharp's prebuilt libvips (LGPL-3.0-or-later), which NT2W does not use; Debian's FFmpeg is the GPL build; `pnpm-lock.yaml` holds two documents, the first locking pnpm itself.
+
+2026-12-10: merged into `main` with pull request #3 (squash commit `5cb78b6`), CI passing. Done.
 
 ## Done checklist
 

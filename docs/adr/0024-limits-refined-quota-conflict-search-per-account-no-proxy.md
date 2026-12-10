@@ -1,6 +1,6 @@
 # ADR-0024: The channel quota answers 409, search is counted per account, and without a trusted proxy sign-in and registration are not counted per client
 
-- **Status:** Accepted under delegation, 2026-12-10 — owner to confirm
+- **Status:** Accepted under delegation, 2026-12-10; confirmed by the owner on 2026-12-10 (pull request #3)
 - **Date:** 2026-12-10
 - **Decided by:** the agent, under the owner's delegation (WI-029)
 - **Closes:** none. Refines ADR-0020, which stands; OD-24 stays decided in part
