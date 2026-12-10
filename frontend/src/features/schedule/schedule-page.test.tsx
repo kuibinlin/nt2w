@@ -321,6 +321,7 @@ describe("the schedule", () => {
     expect(
       await screen.findByText("Check at most every 60 minutes."),
     ).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText("How often"));
   });
 
   it("says that paused checks keep their times", async () => {
@@ -400,6 +401,7 @@ describe("checking a date", () => {
     expect(
       await screen.findByText("Choose at most 31 days at a time."),
     ).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText("From"));
     expect(sentBodies("POST")).toEqual([
       {
         from_date: "2026-01-01",

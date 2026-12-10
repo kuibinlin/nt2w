@@ -76,9 +76,13 @@ export function RegistrationForm() {
     const fieldsAtFault = (["username", "email", "password"] as Field[]).filter(
       (field) => fieldError(problem, field),
     );
-    for (const field of fieldsAtFault) {
-      setError(field, { message: fieldError(problem, field) });
-    }
+    fieldsAtFault.forEach((field, index) => {
+      setError(
+        field,
+        { message: fieldError(problem, field) },
+        { shouldFocus: index === 0 },
+      );
+    });
     if (fieldsAtFault.length > 0) return;
     if (problem.code === "too_many_attempts") {
       setFailure(

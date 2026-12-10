@@ -148,7 +148,11 @@ export function AutomaticChecksForm({ schedule }: { schedule: Schedule }) {
       if (error instanceof ApiError && error.status === 422) {
         const intervalProblem = fieldError(error.problem, "interval_minutes");
         if (intervalProblem) {
-          setError("interval", { message: intervalProblem });
+          setError(
+            "interval",
+            { message: intervalProblem },
+            { shouldFocus: true },
+          );
           return;
         }
       }

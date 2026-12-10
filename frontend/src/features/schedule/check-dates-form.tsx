@@ -121,12 +121,21 @@ export function CheckDatesForm({
         const fromProblem = fieldError(error.problem, "from_date");
         const toProblem = fieldError(error.problem, "to_date");
         if (values.dates === "date" || values.dates === "range") {
-          if (fromProblem) setError("fromDate", { message: fromProblem });
           if (toProblem) {
             // With a single date, one field holds both ends of the range.
-            setError(values.dates === "range" ? "toDate" : "fromDate", {
-              message: toProblem,
-            });
+            setError(
+              values.dates === "range" ? "toDate" : "fromDate",
+              { message: toProblem },
+              { shouldFocus: true },
+            );
+          }
+          // Set last, so that the earlier field gets the cursor.
+          if (fromProblem) {
+            setError(
+              "fromDate",
+              { message: fromProblem },
+              { shouldFocus: true },
+            );
           }
           if (fromProblem ?? toProblem) return;
         }

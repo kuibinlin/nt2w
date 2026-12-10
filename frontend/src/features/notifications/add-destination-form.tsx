@@ -125,7 +125,7 @@ export function AddDestinationForm({
           const path = name === "name" ? "name" : `fields.${name}`;
           const message = fieldError(error.problem, path);
           if (message) {
-            setError(name, { message });
+            setError(name, { message }, { shouldFocus: !shownByField });
             shownByField = true;
           }
         }

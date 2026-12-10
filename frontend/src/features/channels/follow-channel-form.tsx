@@ -52,9 +52,11 @@ export function FollowChannelForm({
       onFollowed(subscription);
       await queryClient.invalidateQueries({ queryKey: subscriptionsKey });
     } catch (error) {
-      setError("channel", {
-        message: failureMessage(error, "Following this channel"),
-      });
+      setError(
+        "channel",
+        { message: failureMessage(error, "Following this channel") },
+        { shouldFocus: true },
+      );
     }
   }
 

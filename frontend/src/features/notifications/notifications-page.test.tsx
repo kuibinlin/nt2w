@@ -269,6 +269,7 @@ describe("adding a destination", () => {
     expect(
       screen.getByLabelText("Webhook URL").getAttribute("aria-invalid"),
     ).toBe("true");
+    expect(document.activeElement).toBe(screen.getByLabelText("Webhook URL"));
   });
 
   it("says so when the server has no notification key", async () => {
