@@ -115,7 +115,7 @@ class Settings(BaseSettings):
     An IANA name. Their first syncs, check times and dates are in it (FR-04, FR-05).
     """
 
-    # Scheduled and manual synchronisation (FR-05, FR-06, spec §17.4; WI-019).
+    # Scheduled and manual synchronisation (FR-05, FR-06, spec §17.4).
     schedule_default_times: list[time] = [time(8), time(12), time(20)]
     """Everyone's check times until they choose their own, in their time zone; a JSON list such as ["08:00","20:00"]."""
 
@@ -134,12 +134,12 @@ class Settings(BaseSettings):
     manual_syncs_per_hour: int = Field(default=10, ge=1, le=1000)
     """Checks one user may ask for by hand in an hour."""
 
-    # Quotas and per-client request limits (ADR-0020, WI-029).
+    # Quotas and per-client request limits (ADR-0020).
     channels_per_user: int = Field(default=200, ge=1, le=10_000)
     """The most channels one user may follow, paused ones included; four times the most the specification expects (§17.9)."""
 
     redis_url: SecretStr | None = None
-    """For example redis://:password@redis:6379/0. The API counts per-client requests there; the job processes carry job messages.
+    """Where the job processes carry job messages and the API counts requests per client, such as redis://:password@redis:6379/0.
 
     Required by the API (`main.create_app_from_environment`) and the job
     processes. An application built without it, as tests not about the limits
@@ -170,7 +170,7 @@ class Settings(BaseSettings):
 
     search_account_window_minutes: int = Field(default=1, ge=1, le=1440)
 
-    # Notification destinations (FR-15, spec §17.7, WI-016).
+    # Notification destinations (FR-15, spec §17.7).
     notification_key: SecretStr | None = None
     """Encrypts destinations' tokens and webhook URLs in the database. Without it none can be saved or used.
 
@@ -185,9 +185,9 @@ class Settings(BaseSettings):
     notification_tests_per_hour: int = Field(default=10, ge=1, le=100)
     """Test messages one user may send in an hour, across all their destinations."""
 
-    # Search (FR-12, spec §17.6, WI-020).
+    # Search (FR-12, spec §17.6).
     search_timeout_ms: int = Field(default=5000, ge=100, le=60_000)
-    """How long each database statement of a search may run before the search is stopped and the user asked to narrow it.
+    """How long each database statement of a search may run before the search is stopped and the user is asked to narrow it.
 
     A search runs up to three statements (the videos, their segments, their
     summaries), so it can take up to three times this in all.
@@ -203,7 +203,7 @@ class Settings(BaseSettings):
     notification links to YouTube only.
     """
 
-    # Operations (spec §17.8, ADR-0021; WI-026).
+    # Operations (spec §17.8, ADR-0021).
     metrics_token: SecretStr | None = None
     """Lets a Prometheus read GET /metrics with `Authorization: Bearer <token>`. Unset, only administrators' sessions may.
 
@@ -272,7 +272,7 @@ class Settings(BaseSettings):
         try:
             key = base64.urlsafe_b64decode(value.get_secret_value().encode("ascii"))
         except ValueError:
-            # Not chained, and not quoted: the value is the key.
+            # Neither chained nor quoted: the rejected value is the key itself.
             raise ValueError("is not a key: 32 random bytes in URL-safe base64") from None
         if len(key) != 32:
             raise ValueError("is not a key: 32 random bytes in URL-safe base64")
@@ -338,8 +338,8 @@ class JobSettings(Settings):
     """Settings of the processes that run jobs: the dispatcher and the workers.
 
     The API writes jobs to PostgreSQL only, so it needs none of these. The
-    defaults and their reasons are in ADR-0005 (OD-11). The sign-in settings
-    come along with the database address and keep their defaults unused here.
+    defaults and their reasons are in ADR-0005 (OD-11). The API's settings are
+    inherited too; those for sign-in go unused here.
     """
 
     redis_url: SecretStr
@@ -441,7 +441,7 @@ class JobSettings(Settings):
     transcription_decode_timeout_seconds: int = Field(default=600, ge=10, le=2 * 60 * 60)
     """How long FFmpeg may take to decode one video's audio for the models."""
 
-    # Notifications (FR-16, spec §17.7; WI-022). The worker sends them, with the
+    # Notifications (FR-16, spec §17.7). The worker sends them, with the
     # notification key and timeout of the settings above.
     notify_initial_sync: bool = True
     """Notify about videos found by a channel's first sync, published in the three dates before it was followed (ADR-0018)."""
@@ -490,7 +490,7 @@ def load_job_settings() -> JobSettings:
 
 
 def _load[SettingsType: Settings](settings_type: type[SettingsType]) -> SettingsType:
-    """Read settings of the given type.
+    """Read settings of the given type, naming each invalid one without its value.
 
     Pydantic's own error repeats the rejected value, which for a database or
     Redis address includes the password, so it is replaced by a message that

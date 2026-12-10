@@ -15,8 +15,8 @@ check is two steps:
 A notice is claimed before it is sent, so it is sent at most once per claim:
 a scheduler that stops between the two steps loses that message, which the
 repeat interval sends again, and the alert is on the Admin jobs page all the
-while. Marking it after sending would need the lock held across the sends, a
-transaction open around HTTP calls, or else two schedulers could both send it.
+while. Marking it after sending would mean either holding the lock, and so a
+transaction, open across the HTTP calls, or letting two schedulers both send it.
 A notice that no destination took, while one failed for a reason that may
 pass, is given back, so that the next check tries again.
 
@@ -51,8 +51,8 @@ from nt2w.operations.tables import Alert
 
 logger = structlog.stdlib.get_logger(__name__)
 
-# The advisory lock only one health check holds at a time: "NTW" and "ALT" in
-# ASCII, apart from the scheduler tick's own.
+# The advisory lock that lets only one health check run at a time: "NTW" and
+# "ALT" in ASCII, distinct from the scheduler tick's lock.
 HEALTH_CHECK_LOCK_KEY = 0x4E5457_414C54
 
 ADMIN_JOBS_PATH = "/admin/jobs"

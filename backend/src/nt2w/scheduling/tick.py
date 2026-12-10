@@ -198,18 +198,20 @@ async def _start_runs(
     timezones: dict[uuid.UUID, ZoneInfo],
     tick_start: datetime,
 ) -> None:
-    """Write one request per user and one run per subscription, with one discovery job per window.
+    """Write one request per user and one run per subscription, with one discovery job per channel and window.
 
-    Runs of different users on one channel with the same window share a job,
-    so YouTube is asked once for all of them (FR-05: coalesce overlapping
-    channel discovery). Checks on time all have the three-date lookback, so
-    users whose local dates begin at the same moment share. A catch-up after
-    an outage starts at its watermark, and shares only with runs that start
-    there too. Runs share a job only when their users' three-date lookbacks
-    also start at the same moment: a catch-up too long to list falls back to
-    that lookback (`channels/sync_job.py`), which is then right for each of
-    them, and no user's window shows another's local midnight (FR-02). Each
-    run marks its own subscription.
+    Runs of different users on one channel share a job when their windows
+    start at the same moment, so YouTube is asked once for all of them (FR-05:
+    coalesce overlapping channel discovery). A check on time starts at the
+    three-date lookback, so users whose local dates begin at the same moment
+    share; a catch-up after an outage starts at its watermark, and shares only
+    with runs that start there too.
+
+    Runs share a job only if their users' three-date lookbacks also start at
+    the same moment: a catch-up too long to list falls back to that lookback
+    (`channels/sync_job.py`), which must then be right for every run sharing
+    the job, so that no user's window shows another's local midnight (FR-02).
+    Each run marks its own subscription.
     """
     jobs: dict[tuple[uuid.UUID, datetime, datetime], uuid.UUID] = {}
     requests: dict[uuid.UUID, SyncRequest] = {}

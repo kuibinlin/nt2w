@@ -43,8 +43,8 @@ class Upload:
     """None when the upload is not a stream, or the source does not say.
 
     The RSS feed never says, so a scheduled stream it lists is saved and
-    queued like any upload; the processing stage must treat "not yet
-    available" as worth retrying later (WI-015 follow-up for M3 slice 7).
+    queued like any upload; the processing stage postpones a stream that is
+    not yet recorded (`DownloadFailed.available_later`).
     """
 
 

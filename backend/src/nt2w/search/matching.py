@@ -6,8 +6,9 @@ case; see `search/expressions.py`). Occurrences are found in the compared
 form and highlighted in the shown one.
 
 A transcript is searched as one text: its segments joined by the rule that
-made its full text (WI-007), so that a phrase spoken across two segments is
-found, and each occurrence is mapped back to the segments it touches.
+made its full text (`transcription/joining.py`), so that a phrase spoken
+across two segments is found, and each occurrence is mapped back to the
+segments it touches.
 """
 
 from bisect import bisect_right

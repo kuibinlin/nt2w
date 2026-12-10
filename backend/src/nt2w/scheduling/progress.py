@@ -3,7 +3,7 @@
 Progress is never stored apart from the runs and jobs it comes from, so that
 it cannot disagree with them. A run still marked pending whose job has ended
 is shown as failed: its worker was killed, or its save failed, on the job's
-last attempt (WI-015), and nothing will finish it.
+last attempt, and nothing will finish it.
 
 Every query names the user, so another user's request is not found, exactly
 as a missing one.

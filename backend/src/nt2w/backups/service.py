@@ -1,4 +1,4 @@
-"""What other features may ask about backups: the latest run and the latest success (WI-027)."""
+"""What other features may ask about backups: the latest run and the latest success."""
 
 from dataclasses import dataclass
 from datetime import datetime

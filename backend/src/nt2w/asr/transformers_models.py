@@ -3,8 +3,8 @@
 Ported from Dongle's `qwen_torch.py` (spec §19.4, §19.5). PyTorch, transformers
 and numpy are installed only in the `asr/` environment (spec §18.2), and are
 imported when the models are loaded, so that the API and the other workers
-never load them. Recognition and alignment need the weights and are checked on
-real audio in M3 slice 7; the choices around them are plain functions, tested here.
+never load them. Recognition and alignment need the weights, so unit tests
+cannot run them; the choices around them are plain functions, tested on their own.
 """
 
 import importlib.util

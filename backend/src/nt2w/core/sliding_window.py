@@ -1,7 +1,7 @@
 """A limit on how often something may happen per key, within a sliding window.
 
-Used for sign-in attempts per username (spec section 17.2, WI-006), requests
-for an account under one key (WI-010) and test messages per user (WI-016).
+Used for sign-in attempts per username (spec section 17.2), requests for an
+account (all under one key) and test messages per user.
 
 An attempt counts from the moment it is admitted, before the work it guards is
 done, so that many attempts sent at once cannot all slip in while the first are
@@ -26,7 +26,7 @@ class SlidingWindowLimit:
         self._attempts: dict[str, deque[float]] = {}
 
     def admit(self, key: str) -> int:
-        """Count an attempt for this key and return 0, or return the seconds until it may try."""
+        """Count an attempt for this key and return 0, or return the seconds until it may try again."""
         self._forget_old_attempts()
         attempts = self._attempts.setdefault(key, deque())
         if len(attempts) >= self._limit:

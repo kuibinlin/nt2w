@@ -3,16 +3,17 @@
 A worker process runs the stages it is given (`serve_stages`);
 `nt2w.worker_main` says which work each stage does and which process runs
 it. Each stage has its own stream and its own limit on the jobs it runs at
-once, so a worker never receives a job of a stage it does not run. For each
-message the worker claims the job in PostgreSQL, does the work while a
-heartbeat keeps the lease, and commits the outcome, with the work's result,
-only while the lease is still its own; a save PostgreSQL refuses for a moment,
-during a restart, is tried again for as long as the lease may hold. Taskiq
-acknowledges the message after that commit, so a worker that dies before it
-leaves the message pending. A
-message for a job that is finished, running elsewhere or not yet due is
-acknowledged and dropped: the job's row, not the message, says when it must
-run again, and the dispatcher sends a new message then.
+once, so a worker never receives a job of a stage it does not run.
+
+For each message the worker claims the job in PostgreSQL, does the work while
+a heartbeat keeps the lease, and commits the outcome, with the work's result,
+only while the lease is still its own. A save that PostgreSQL refuses for a
+moment, during a restart, is tried again for as long as the lease may hold.
+Taskiq acknowledges the message only after that commit, so if the worker
+dies before committing, the message stays pending. A message for a job that
+is finished, running elsewhere or not yet due is acknowledged and dropped:
+the job's row, not the message, says when it must run again, and the
+dispatcher sends a new message then.
 
 On SIGTERM a worker takes no new jobs and gives back the ones it is running,
 without using up their attempts (spec §19.9, AC-31): finishing them first
@@ -97,7 +98,7 @@ logger = structlog.stdlib.get_logger(__name__)
 
 
 async def do_nothing(lease: Lease) -> SaveResult | None:
-    """The work of a no-op job (WI-008): none. The job is still claimed, leased and completed."""
+    """The work of a no-op job: none. The job is still claimed, leased and completed."""
     return None
 
 

@@ -2,10 +2,11 @@
 
 Discovery itself queues `process_video` for a video without a transcript. A
 transcribed video without a summary gets its summary job again, for example
-after the model server was down long enough for the last one to fail; that is
-bounded, as `process_video` is, because scheduled checks find the same videos
-again and again. Every video gets the deliveries it lacks, such as those of a
-user who followed its channel since it was summarised.
+after the model server was down long enough for the last one to fail. As for
+`process_video`, the number of tries is bounded, because scheduled checks find
+the same videos again and again. A summarised video gets the deliveries it
+lacks, such as those of a user who followed its channel since it was
+summarised.
 """
 
 import uuid
@@ -25,7 +26,7 @@ MAX_FAILED_SUMMARY_JOBS = 3
 
 
 async def queue_what_is_missing(session: AsyncSession, video_id: uuid.UUID) -> None:
-    """Queue the video's summary job if it is transcribed and has none, and its missing deliveries."""
+    """Queue the summary job of a transcribed video that has no summary, or else the deliveries it lacks."""
     video = await read_video(session, video_id)
     if video is None or not video.transcript_complete:
         return

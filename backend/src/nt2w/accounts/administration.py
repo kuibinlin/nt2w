@@ -50,8 +50,11 @@ class LastAdministrator(Exception):
 
 
 class OwnPassword(Exception):
-    """An administrator may not reset their own password: the reset would end
-    their own session, and its temporary password with it. They change it instead."""
+    """An administrator may not reset their own password; they change it instead.
+
+    The reset would end their own session, and the temporary password would be
+    lost with it.
+    """
 
 
 class StatusChange(StrEnum):
@@ -165,7 +168,8 @@ async def change_status(
         previous_status = account.status
         account.status = move.to
         if move.to != UserStatus.ACTIVE:
-            # Revoked, not only refused, so that reactivation does not revive them.
+            # Sessions are revoked, not just refused while inactive, so that
+            # reactivation does not revive them.
             await revoke_sessions(session, account.id)
         record_audit_event(
             session, administrator, move.recorded_as, account.id, {"from": previous_status}
@@ -235,7 +239,7 @@ async def _lock_accounts_as(session: AsyncSession, administrator: User) -> None:
 
 
 def require_administrator(user: User) -> None:
-    """Refuse anyone but an active administrator, as last read: `NotPermitted`."""
+    """Raise `NotPermitted` unless the user, as last read, is an active administrator."""
     if user.role != UserRole.ADMIN or user.status != UserStatus.ACTIVE:
         raise NotPermitted
 

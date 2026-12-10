@@ -145,7 +145,7 @@ def _remove_attempt_folder(folder: Path) -> None:
     except OSError as error:
         logger.error("job folder not removed", job_folder=folder.parent.name, error=str(error))
         return
-    # Fails while another attempt of this job is still using it, or left files for the sweep.
+    # Fails while another attempt of this job still uses the folder, or left files there for the sweep.
     with contextlib.suppress(OSError):
         folder.parent.rmdir()
 

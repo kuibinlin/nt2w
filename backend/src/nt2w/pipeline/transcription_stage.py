@@ -7,7 +7,8 @@ block of `downloaded_audio` runs, and is removed when it ends.
 Downloading and inference block, so they run in a thread while the job's
 heartbeat keeps its lease on the event loop (spec §19.9). When the job is
 cancelled, because its lease was lost or its worker is stopping, the thread is
-told to stop and does so before its next model call.
+told to stop, and does so at its next download progress report or before its
+next model call.
 
 Every line logged in that thread names the video and the job, so that the
 worker's log shows a long job's progress: the download, then each chunk.
@@ -81,7 +82,7 @@ Blocking. It gives up with `TranscriptionStopped` when the third argument, `shou
 
 
 def youtube_audio(settings: JobSettings, source: AudioSource) -> AudioFor:
-    """Audio downloaded from YouTube into the job's own folder, removed when the block ends (WI-011)."""
+    """Audio downloaded from YouTube into the job's own folder, removed when the block ends."""
 
     def audio_for(
         job_input: TranscriptionInput, job_id: uuid.UUID, should_stop: Callable[[], bool]
@@ -102,8 +103,9 @@ def youtube_audio(settings: JobSettings, source: AudioSource) -> AudioFor:
 async def queue_summary(session: AsyncSession, video_id: uuid.UUID) -> None:
     """Queue the video's summary job, in the caller's transaction; nothing if one is active already.
 
-    Nor for a video with no speech: it has nothing to summarise, so it is done
-    once its empty transcript is stored, and gets no summary and no delivery.
+    Nothing is queued for a video with no speech either: it has nothing to
+    summarise, so it is done once its empty transcript is stored, and gets no
+    summary and no delivery.
     """
     if not await has_speech(session, video_id):
         return

@@ -1,4 +1,4 @@
-"""The operations tables: when each background service last showed it was alive, and the alerts raised (WI-026, ADR-0021)."""
+"""The operations tables: when each background service last showed it was alive, and the alerts raised (ADR-0021)."""
 
 import uuid
 from datetime import datetime

@@ -1,1 +1,1 @@
-"""NT2W backend: the API, and later the scheduler, dispatcher and workers."""
+"""NT2W backend: the API, the scheduler, the dispatcher and the workers."""

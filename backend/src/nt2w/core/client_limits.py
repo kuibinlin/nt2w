@@ -1,4 +1,4 @@
-"""Request limits on sign-in, registration and search, counted in Redis (ADR-0020, WI-029).
+"""Request limits on sign-in, registration and search, counted in Redis (ADR-0020).
 
 Sign-in and registration are counted per client, by network address
 (`client_address.py`); search, which needs an account, is counted per signed-in
@@ -9,9 +9,9 @@ restart, an eviction), which lets requests through rather than refusing them;
 for the same reason, a Redis that cannot be reached admits the request and
 logs a warning.
 
-These limits come on top of the per-username sign-in limit (WI-006) and the
-limit on all requests for an account together (WI-010), which stay in the
-API's memory.
+These limits come on top of the per-username sign-in limit and the limit on
+all requests for an account together, which are kept in the API's memory
+(`sliding_window.py`).
 """
 
 import math
@@ -125,7 +125,8 @@ def limited_per_client(kind: LimitedRequest) -> Any:
     the frontend, and one counter for everybody would let one person lock
     everyone else out. The per-username and overall limits still hold.
 
-    `Any`: what `Depends` returns is meant for a route's `dependencies` list.
+    Typed `Any`, as `Depends` itself is: the result goes in a route's
+    `dependencies` list.
     """
 
     async def admit(request: Request, settings: AppSettings) -> None:
@@ -150,7 +151,7 @@ async def refuse_past_limit(
     """
     counter: ClientRequestCounter | None = request.app.state.client_request_counter
     if counter is None:
-        return  # built without Redis, as tests not about the limits are
+        return  # no Redis, as in tests not about the limits
     limit = client_limit(kind, settings)
     wait_seconds = await counter.admit(kind, client, limit)
     if wait_seconds:

@@ -8,7 +8,8 @@ from pydantic import BaseModel, Field
 from nt2w.accounts.service import MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 from nt2w.accounts.tables import UserRole, UserStatus
 
-# Room for any valid username (32) in any case; the service checks the pattern.
+# Generous: a valid username has at most 32 characters, and the service checks
+# the pattern.
 MAX_USERNAME_LENGTH = 64
 
 

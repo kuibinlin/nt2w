@@ -1,8 +1,8 @@
 """Combine what the models returned for each chunk into one transcript (spec §19.2 step 7, §19.7).
 
 The recogniser runs with no language, so it detects one per chunk; a mixed video
-can have English chunks and Mandarin chunks. Not yet run on real audio (OD-17;
-validated in M3 slice 7).
+can have English chunks and Mandarin chunks. Not yet validated on real audio
+(OD-17).
 """
 
 from collections.abc import Sequence
@@ -14,8 +14,8 @@ from nt2w.transcription.reconciliation import TimedToken, is_spoken
 from nt2w.transcription.segments import DEFAULT_MAX_SEGMENT_MS, Segment, build_segments
 
 # The recogniser's names for the two languages NT2W supports, and the codes
-# stored for a video. Dongle saw only "Chinese", which it forced; what the model
-# reports for English or for mixed speech is not yet seen (M3 slice 4).
+# stored for a video. Dongle forced Chinese, so it saw only "Chinese"; the names
+# the model reports for English and for mixed speech are not yet confirmed (OD-17).
 LANGUAGE_CODES = {"English": "en", "Chinese": "zh"}
 
 

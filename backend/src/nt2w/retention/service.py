@@ -103,7 +103,7 @@ async def purge_channel(session: AsyncSession, administrator: User, channel_id: 
     """
     async with session.begin():
         await _check_administrator_again(session, administrator)
-        # The order of the module's docstring: the jobs, the channel, then the check.
+        # Locks in the order the module docstring explains: the jobs, the channel, then the check.
         videos = select(Video.id).where(Video.channel_id == channel_id)
         runs = select(SyncRun.job_id).where(SyncRun.channel_id == channel_id)
         lock_jobs = (

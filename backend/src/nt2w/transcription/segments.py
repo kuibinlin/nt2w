@@ -20,19 +20,21 @@ SEGMENT_ENDINGS = frozenset("。？！?!")
 # The ASCII full stop ends a segment only where the text leaves it: before
 # whitespace or the end, perhaps after closing punctuation. So "3.5",
 # "example.com", "U.S.'s" and the inner dots of "U.S.A." do not, and "Dr. Smith"
-# is cut early, which search tolerates (FR-12). Not yet run on real English audio
-# (OD-17; M3 slice 7).
+# is cut early, which search tolerates (FR-12). Not yet validated on real English
+# audio (OD-17).
 FULL_STOP = "."
 
 # ASCII quotes have no opening or closing form: after whitespace one opens what
 # follows; elsewhere it closes what came before.
 ASCII_QUOTES = frozenset("\"'")
 
-# A segment longer than this is cut (spec §19.7). The default of the setting that
-# the transcription worker passes in (M3 slice 4). Not yet run on real audio.
+# A segment longer than this is cut (spec §19.7). The worker passes its own
+# setting, `transcription_max_segment_seconds`, whose default is also 30 s.
+# Not yet validated on real audio (OD-17).
 DEFAULT_MAX_SEGMENT_MS = 30_000
 
-# A long segment is cut after one of these if it has one. Not yet run on real audio.
+# A long segment is cut after one of these if it has one. Not yet validated on real
+# audio (OD-17).
 COMMAS = frozenset(",，")
 
 

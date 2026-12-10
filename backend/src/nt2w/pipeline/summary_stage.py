@@ -40,10 +40,10 @@ def summary_work(sessions: async_sessionmaker[AsyncSession], chat_model: ChatMod
     """The work of a `summarise_video` job, for the queue's worker (`jobs.worker.run_job`).
 
     A stored summary is reused without calling the model (AC-07); only the
-    deliveries it lacks are queued (FR-08). A model the
-    server does not have postpones the job and is logged as an error for the
-    operator; a reply that is unusable, or a transcript that cannot be
-    summarised, fails the job at once; a model that cannot be reached is retried.
+    deliveries it lacks are queued (FR-08). A model the server does not have
+    postpones the job and is logged as an error for the operator; a reply that
+    is unusable, or a transcript that cannot be summarised, fails the job at
+    once; a model that cannot be reached is retried.
     """
 
     async def summarise_job(lease: Lease) -> SaveResult | None:
@@ -79,7 +79,7 @@ def summary_work(sessions: async_sessionmaker[AsyncSession], chat_model: ChatMod
 
 
 async def next_after_summary(session: AsyncSession, video_id: uuid.UUID) -> None:
-    """What follows a video's summary, in the caller's transaction: its deliveries (WI-022)."""
+    """What follows a video's summary, in the caller's transaction: its deliveries."""
     await enqueue_deliveries(session, video_id)
 
 

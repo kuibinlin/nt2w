@@ -152,6 +152,7 @@ async def find_videos(
     """
     try:
         async with session.begin():
+            # is_local=True: the timeout ends with this transaction.
             await session.execute(
                 select(func.set_config("statement_timeout", str(timeout_ms), True))
             )

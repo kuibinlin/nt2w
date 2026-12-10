@@ -33,7 +33,7 @@ PROMPT_ALLOWANCE_TOKENS = 1024
 # The model's tokeniser is not at hand, so tokens are estimated high on purpose:
 # a wide character (Han, kana, full-width punctuation) as one token, any other
 # character as a third of one. Common tokenisers take English at about four
-# characters a token. An assumption, not a measurement (OD-12, M3 slice 7).
+# characters a token. An assumption, not a measurement (OD-12).
 NARROW_CHARACTERS_PER_TOKEN = 3
 
 

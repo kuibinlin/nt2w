@@ -31,7 +31,7 @@ class Place(BaseModel):
     start_ms: int
     end_ms: int
     playback_url: str
-    """YouTube from the user's lead-in before `start_ms` (FR-14)."""
+    """The YouTube link, starting the user's lead-in before `start_ms` (FR-14)."""
     text: list[Run]
 
 

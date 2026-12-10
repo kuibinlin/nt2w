@@ -28,7 +28,8 @@ from nt2w.core.problems import FieldError, ProblemCode, ProblemError
 
 router = APIRouter(tags=["accounts"])
 
-# Every request for an account counts against one limit, as well as its client's own (WI-029).
+# The key under which every request for an account is counted: registrations are
+# limited in total, as well as per client.
 EVERY_REGISTRATION = "every registration"
 
 

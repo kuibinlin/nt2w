@@ -42,7 +42,7 @@ class Notifier(Protocol):
     """The only host this notifier may send to."""
 
     max_message_length: int
-    """The longest message the platform takes, in UTF-16 code units (Telegram counts so; the others are given less than their limits)."""
+    """The longest message the platform accepts, in UTF-16 code units: Telegram counts that way, and the other platforms are given a value below their own limits."""
 
     def credentials(self) -> dict[str, str]:
         """The fields that are encrypted at rest; `from_fields` rebuilds this notifier from them."""
