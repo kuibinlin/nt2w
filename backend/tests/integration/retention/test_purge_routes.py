@@ -1,7 +1,4 @@
-"""WI-029 C3, C5, C6 through the API: `/admin/unreferenced-channels`, for administrators only.
-
-The refusals (C3) were written before the routes.
-"""
+"""WI-029 C1, C3, C5 and C6 through the API: `/admin/unreferenced-channels`, for administrators only."""
 
 from http import HTTPStatus
 
@@ -82,7 +79,7 @@ async def test_c3_a_purge_sent_from_another_site_is_refused(
     assert await rows_of(sessions, unfollowed) == before
 
 
-# C5, C6: the list and the purge
+# C1, C5, C6: the list and the purge
 
 
 async def test_c6_an_administrator_lists_only_the_channels_no_one_follows(

@@ -1,8 +1,8 @@
 """WI-029 C4, C5: work running for a channel when it is purged saves nothing and brings no row back.
 
-Written before the purge. Each job runs through the worker's own `run_job`,
-with its real stage code and a fake at YouTube's or the model's edge that
-holds its answer until the purge has committed.
+Each job runs through the worker's own `run_job`, with its real stage code
+and a fake at YouTube's or the model's edge that holds its answer until the
+purge has committed.
 """
 
 import asyncio

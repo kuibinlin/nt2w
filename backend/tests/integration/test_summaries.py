@@ -1,9 +1,9 @@
 """WI-012: a video is summarised once per language and configuration, against a real PostgreSQL.
 
 The chat model is a fake at its seam; the table, its constraint and the
-transactions are real. `summarise` runs the three steps as the summary job will
-(find, write outside any transaction, store); the job's own lease and outbox
-come in M3 slice 7.
+transactions are real. `summarise` runs the three steps as the summary stage
+does (find, write outside any transaction, store), without the job's lease and
+outbox.
 """
 
 import asyncio

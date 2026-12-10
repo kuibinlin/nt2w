@@ -1,7 +1,7 @@
 """WI-029 C7: one user follows at most `NT2W_CHANNELS_PER_USER` channels (ADR-0020).
 
-Written before the quota. Through the API with a quota of two, and the race
-for the last place through the service with two sessions at once.
+Tested through the API with a quota of two; the race for the last place is
+tested through the service, with two sessions at once.
 """
 
 import asyncio

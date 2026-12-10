@@ -1,8 +1,7 @@
 """WI-016: each user's own notification destinations, stored encrypted, and their test message (FR-15, AC-24).
 
-The cross-user tests (C1) were written before the code they test (a risky work
-item). Every test drives the real API against a migrated PostgreSQL database;
-the chat platforms are `FakePlatforms` from conftest.py, so nothing is sent.
+Every test drives the real API against a migrated PostgreSQL database; the
+chat platforms are `FakePlatforms` from conftest.py, so nothing is sent.
 """
 
 import uuid

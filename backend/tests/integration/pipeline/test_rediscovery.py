@@ -1,4 +1,4 @@
-"""A video discovery finds again gets its summary job back, within a bound (WI-017 review; FR-08 row 3).
+"""A video that discovery finds again gets its summary job back, within a bound (FR-08 row 3).
 
 A summary job fails for good after a long enough model outage. The video
 keeps its transcript; the next check that finds the video queues the summary

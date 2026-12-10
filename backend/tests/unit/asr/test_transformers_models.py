@@ -1,7 +1,7 @@
 """The transformers adapter's parts that need no model (WI-014 C7, C8, AC-29; Dongle's qwen_torch tests).
 
 Recognition and alignment themselves need the weights and the asr/ environment;
-they are checked on real audio in M3 slice 7.
+they are checked by hand on real videos (AC-09, WI-017).
 """
 
 import subprocess
@@ -52,7 +52,7 @@ def test_the_settings_names_map_to_the_transformers_checkpoints(name: str, check
     [
         ("auto", ["cuda"], "cuda"),
         ("auto", [], "cpu"),
-        # A Mac's GPU when there is no CUDA one (WI-023).
+        # A Mac's GPU when there is no CUDA one.
         ("auto", ["mps"], "mps"),
         ("auto", ["cuda", "mps"], "cuda"),
         ("cpu", ["cuda"], "cpu"),

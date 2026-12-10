@@ -15,7 +15,7 @@ from nt2w.scheduling.progress import Progress, RequestProgress, RunProgress, run
         (SyncStatus.PENDING, JobStatus.QUEUED, Progress.PENDING),
         (SyncStatus.PENDING, JobStatus.RETRY_WAIT, Progress.PENDING),
         (SyncStatus.PENDING, JobStatus.RUNNING, Progress.RUNNING),
-        # The job ended and nothing marked the run: it will never finish (WI-015 follow-up).
+        # The job ended and nothing marked the run: it will never finish.
         (SyncStatus.PENDING, JobStatus.FAILED, Progress.FAILED),
         (SyncStatus.SUCCEEDED, JobStatus.SUCCEEDED, Progress.SUCCEEDED),
         (SyncStatus.FAILED, JobStatus.FAILED, Progress.FAILED),

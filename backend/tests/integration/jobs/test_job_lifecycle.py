@@ -1,4 +1,5 @@
-"""WI-008 C1, C2, C3 and C5, WI-014's release and permanent failure, WI-017's postponement: a job's life in PostgreSQL.
+"""A job's life in PostgreSQL: WI-008 C1 to C5, WI-014's release and permanent failure,
+WI-017's postponement, WI-022's wait asked for by a platform, and WI-026's error class.
 
 These tests call the service functions directly, with real PostgreSQL; the
 tests in test_queue_gate.py run the same rules through Redis and Taskiq.
@@ -462,7 +463,7 @@ async def test_wi017_c4_a_job_postponed_for_longer_than_the_limit_fails_for_good
 async def test_wi017_c4_a_job_that_was_queued_long_ago_may_still_wait_from_its_first_postponement(
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
-    """Reliability review: a long queue (one transcription at a time) does not use up the wait."""
+    """A long queue (one transcription at a time) does not use up the time a job may stay postponed."""
     settings = job_settings.model_copy(update={"job_postpone_max_hours": 24})
     job_id = await enqueue_noop_job(sessions)
     async with sessions.begin() as session:

@@ -1,7 +1,6 @@
 """WI-006: the first administrator, signing in and out, and who a session lets through.
 
-These were written before the code they test (a risky work item). Each test
-drives the real application against a migrated PostgreSQL database.
+Each test drives the real application against a migrated PostgreSQL database.
 """
 
 import asyncio

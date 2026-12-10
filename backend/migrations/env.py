@@ -13,9 +13,9 @@ from sqlalchemy import create_engine
 from nt2w.all_tables import metadata
 from nt2w.core.settings import Settings, load_settings
 
+config = context.config
 # Tests set configure_logger to False: fileConfig would replace the logging
 # handlers that pytest uses to capture output.
-config = context.config
 if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name)
 

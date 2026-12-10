@@ -1,6 +1,5 @@
 """WI-019 AC-04, C5 to C9: checks asked for by hand, their limits, their progress, and keeping them each user's own.
 
-The cross-user, duplicate and refusal tests were written before the routes.
 Every test drives the real API against a migrated PostgreSQL database; the
 discovery jobs' work runs directly, with fake sources at YouTube's edge.
 """

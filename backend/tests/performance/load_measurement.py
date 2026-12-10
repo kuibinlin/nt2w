@@ -54,7 +54,7 @@ FRONTEND_URL = "http://frontend:3000"
 CONCURRENCY_LEVELS = (10, 50, 100)
 SECONDS_PER_LEVEL = 60
 PAGE_SIZE = 20
-"""As the pages ask (frontend/src/features/library/library-api.ts, search-api.ts)."""
+"""As the pages ask (frontend/src/features/library/library-api.ts and features/search/search-api.ts)."""
 REQUEST_TIMEOUT_SECONDS = 60
 QUEUE_BURST_JOBS = 5_000
 """One per subscription: what a check of everyone's channels at the shared default time could queue."""
@@ -142,8 +142,8 @@ class LoadClient:
     async def probe(self) -> None:
         """Ask for a channel this user may not see, and for one of its own.
 
-        The channel it may not see is, half the time each, one it never
-        followed and, where it has any, one whose subscription it paused.
+        The hidden channel is one the user never followed or, half the time
+        when the user has paused any, one whose subscription is paused.
         """
         self.measurements.probes += 1
         paused = self.library.paused_channels[self.username]
@@ -237,7 +237,7 @@ def seed(connection: psycopg.Connection[Any], settings: Settings) -> tuple[Libra
     seeded_at = datetime.now(UTC)
     library = seed_library(connection, password_hash, seeded_at)
     connection.autocommit = True
-    # A database in use has been analysed; a freshly loaded one not yet.
+    # Give the planner the statistics a database in use would already have.
     connection.execute("VACUUM ANALYZE")
     seconds = time.monotonic() - started
     counts = connection.execute(
@@ -281,7 +281,7 @@ async def measure_requests(library: Library) -> list[str]:
     measurements = Measurements()
     clients = [LoadClient(username, library, measurements) for username in library.usernames]
     try:
-        for client in clients:  # one at a time: each sign-in hashes on purpose
+        for client in clients:  # one at a time: password hashing is slow by design
             await client.sign_in()
         print("## Requests\n")
         print(

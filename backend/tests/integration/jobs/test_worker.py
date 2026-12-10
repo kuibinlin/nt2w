@@ -177,7 +177,7 @@ async def test_wi014_c3_a_result_that_cannot_be_saved_fails_the_attempt_and_noth
 async def test_wi017_a_save_ended_by_a_deadlock_is_tried_again_without_redoing_the_work(
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
-    """Reliability review: a finished transcription is not thrown away for a passing database error."""
+    """A finished transcription is not thrown away for a passing database error."""
     saves: list[int] = []
     works: list[int] = []
 
@@ -201,7 +201,7 @@ async def test_wi017_a_save_ended_by_a_deadlock_is_tried_again_without_redoing_t
 async def test_a_save_that_keeps_failing_is_given_up_after_one_lease_term(
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
-    """Saving is tried while the lease may hold, never forever (WI-025 follow-up)."""
+    """Saving is tried while the lease may hold, never forever."""
     # A lease of three seconds, shorter than an operator may set, keeps the test short.
     short_lease = job_settings.model_copy(update={"job_lease_seconds": 3})
     saves: list[int] = []
@@ -266,7 +266,7 @@ async def test_wi014_ac31_a_stopping_worker_claims_no_new_job(
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
     job_id = await enqueue_noop_job(sessions)
-    await age_publication(sessions, job_id)  # its message was sent, and is this one
+    await age_publication(sessions, job_id)  # its message was sent: the one this call handles
     work = BlockingWork()
     stop = asyncio.Event()
     stop.set()
@@ -276,7 +276,8 @@ async def test_wi014_ac31_a_stopping_worker_claims_no_new_job(
     assert not work.started.is_set()
     job = await load_job(sessions, job_id)
     assert (job.status, job.attempts, job.fencing_token) == (JobStatus.QUEUED, 0, 0)
-    # The message is acknowledged on return, so another worker gets a new one at once.
+    # The outbox event is rearmed: this message is acknowledged on return, and a new one
+    # reaches another worker at once.
     assert (await load_outbox_event(sessions, job_id)).published_at is None
 
 

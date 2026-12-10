@@ -25,6 +25,7 @@ from nt2w.jobs.worker import SaveResult, StageWorker, work_until_stopped
 
 async def block_a_thread_until_stopped(lease: Lease) -> SaveResult | None:
     told_to_stop = threading.Event()
+    # Cancelling the awaiting task does not stop the thread; setting the event does.
     try:
         await asyncio.to_thread(told_to_stop.wait)
     finally:

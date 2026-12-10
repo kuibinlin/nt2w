@@ -87,7 +87,7 @@ def test_out_of_bounds_account_setting_names_the_variable(
 def test_hashing_that_could_exceed_its_memory_budget_names_both_variables(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """WI-006, security review: concurrent hashes must fit in the API container."""
+    """Concurrent hashes must fit in the API container's memory (WI-006)."""
     monkeypatch.setenv(VARIABLE, "postgresql+psycopg://nt2w@postgres:5432/nt2w")
     monkeypatch.setenv("NT2W_PASSWORD_HASH_MEMORY_KIB", "262144")
     monkeypatch.setenv("NT2W_PASSWORD_HASH_CONCURRENCY", "2")

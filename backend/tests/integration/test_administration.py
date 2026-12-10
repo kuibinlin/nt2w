@@ -1,8 +1,8 @@
 """WI-010: administrators manage accounts; everyone else is refused; every change is audited.
 
-These were written before the code they test (a risky work item). Each test
-drives the real application against a migrated PostgreSQL database, with two
-or more people signed in at once, each holding their own session token.
+Each test drives the real application against a migrated PostgreSQL
+database, with two or more people signed in at once, each holding their own
+session token.
 """
 
 import asyncio
@@ -312,9 +312,10 @@ def test_a_password_reset_ends_every_session_and_the_old_password(
 def test_the_last_active_administrator_cannot_be_suspended_or_demoted(
     settings: Settings, client: TestClient
 ) -> None:
-    # While they are the last, only they could try; "by anyone" is the race
-    # below, and the case with a second administrator. A suspended
-    # administrator does not count: they cannot administer.
+    # While root is the last active administrator, only root can try. The
+    # criterion's "by anyone" is covered by the race test below and by the
+    # test with a second administrator. A suspended administrator does not
+    # count: they cannot administer.
     add_user(settings, "dormant", UserStatus.SUSPENDED, UserRole.ADMIN)
     root = session_of(client, "root")
 

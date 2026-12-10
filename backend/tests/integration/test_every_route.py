@@ -23,8 +23,9 @@ classify a new route, add one line:
 Every other promise follows from the class: C2 (no session, 401), C3 (not an
 administrator, 403; a password still to change, 403), C4 (every POST, PUT,
 PATCH and DELETE refuses another site) and C5 (someone else's is answered as
-missing, and no list, search or setting read shows it). A route whose protection is deliberately different (a bearer token,
-say) needs a class of its own here, with the test of its promise.
+missing, and no list, search or setting read shows it). A route whose
+protection is deliberately different (a bearer token, say) needs a class of
+its own here, with the test of its promise.
 """
 
 import re
@@ -70,7 +71,7 @@ class Access(Enum):
     USER = auto()
     ADMIN = auto()
     ADMIN_OR_TOKEN = auto()
-    """An administrator's session, or `Authorization: Bearer <NT2W_METRICS_TOKEN>` when it is set (WI-026)."""
+    """An administrator's session, or `Authorization: Bearer <NT2W_METRICS_TOKEN>` when it is set."""
 
 
 PUBLIC, SIGNED_IN, USER, ADMIN = Access.PUBLIC, Access.SIGNED_IN, Access.USER, Access.ADMIN
@@ -164,7 +165,7 @@ ROUTES: dict[tuple[str, str], Route] = {
     ("GET", "/admin/jobs"): Route(ADMIN),
     # Operations: Prometheus scrapes with the operator's token.
     ("GET", "/metrics"): Route(ADMIN_OR_TOKEN),
-    # Shared content no one follows any more (WI-029).
+    # Shared content no one follows any more.
     ("GET", "/admin/unreferenced-channels"): Route(ADMIN),
     ("DELETE", "/admin/unreferenced-channels/{channel_id}"): Route(ADMIN),
 }
@@ -541,7 +542,7 @@ def test_c5_every_route_answers_another_users_id_exactly_as_one_that_names_nothi
 
     for (method, path), names in naming_routes:
         assert names is not None
-        if method == "GET":  # the owner's own answer is not empty, so the line can fail
+        if method == "GET":  # the owner's answer holds something, so holds_nothing can fail
             mine = send(api_client, method, path, things[names], owner.session_token)
             assert mine.status_code == HTTPStatus.OK, (method, path, mine.text)
             assert not holds_nothing(mine), (method, path)

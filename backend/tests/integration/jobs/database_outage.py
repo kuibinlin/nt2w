@@ -1,10 +1,9 @@
-"""A way to PostgreSQL that a test can cut, to play a database restart under a running worker.
+"""A path to PostgreSQL that a test can cut, to simulate a database restart under a running worker.
 
 The worker under test connects through a small TCP relay on this machine.
-While the relay is cut, it closes every connection through it, those already
-open and every new one, as a restarting PostgreSQL does; the driver sees the
-same errors it would see then. The test's own sessions go straight to the
-database and keep working.
+While cut, the relay closes every connection through it, open or new, as a
+restarting PostgreSQL does, so the driver sees the same errors. The test's own
+sessions go straight to the database and keep working.
 """
 
 import asyncio

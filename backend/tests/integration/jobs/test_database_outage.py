@@ -1,5 +1,5 @@
 """A worker rides out a PostgreSQL restart: it claims once the database is back, and saves the
-result it finished meanwhile without running the work again (WI-025 follow-ups, spec §17.3).
+result it finished meanwhile without running the work again (spec §17.3).
 
 The worker connects through a relay that the test cuts (database_outage.py), so
 the driver meets the errors of a real restart: open connections dropped and new
@@ -33,8 +33,8 @@ from tests.integration.jobs.harness import (
 
 Sessions = async_sessionmaker[AsyncSession]
 
-# About as long as PostgreSQL takes to restart, and five times the one second
-# a save used to be tried for. The outage's length is what these tests are about.
+# About as long as PostgreSQL takes to restart, and well beyond a retry of a
+# second or so. The outage's length is what these tests are about.
 OUTAGE_SECONDS = 5
 
 
@@ -61,7 +61,7 @@ async def wait_for_a_refused_connection(database: InterruptibleDatabase) -> None
 async def test_a_result_finished_while_postgresql_is_away_is_saved_once_it_returns(
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
-    """The fault: the save gave up after a second, the job stayed running, and its work ran again."""
+    """A save that gave up during the outage would leave the job running, and its work would run again."""
     works: list[int] = []
     saves: list[int] = []
 
@@ -132,7 +132,7 @@ async def test_the_heartbeat_keeps_the_lease_while_a_save_is_tried_again(
 
     async def save(session: AsyncSession) -> None:
         saves.append(1)
-        if len(saves) < 4:  # three deadlocks: some seconds of retries, several heartbeats
+        if len(saves) < 4:  # three deadlocks: retries that span several heartbeats
             raise OperationalError("UPDATE videos ...", {}, DeadlockDetected("deadlock detected"))
         lease_when_saved.append((await load_job(sessions, job_id)).lease_expires_at)
 
@@ -152,7 +152,7 @@ async def test_the_heartbeat_keeps_the_lease_while_a_save_is_tried_again(
 async def test_a_claim_made_while_postgresql_is_away_is_tried_again_until_it_returns(
     sessions: Sessions, job_settings: JobSettings
 ) -> None:
-    """The fault: the failed claim dropped the message, and the job waited 15 minutes for another."""
+    """A claim that failed at once would drop the message, and the job would wait 15 minutes for another."""
     works: list[int] = []
 
     async def work(lease: Lease) -> None:

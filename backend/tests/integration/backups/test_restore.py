@@ -79,7 +79,8 @@ def database_contents(database_url: str) -> dict[str, Any]:
                     " WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1"
                 )
             ).all()
-            # The source's row for the backup itself is written after its dump.
+            # Skipped: the source records the backup in backup_runs after its dump,
+            # so the restored copy cannot have that row.
             for table in tables:
                 if table == "backup_runs":
                     continue

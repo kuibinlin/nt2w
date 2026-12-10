@@ -1,8 +1,7 @@
 """WI-029 C1 to C3, C5, C6: an administrator purges a channel no one follows, and only such a channel (ADR-0019).
 
-The failure cases (C1 to C3) were written before the purge. The races are
-real: two sessions on one PostgreSQL, one held at a lock while the other
-acts, waiting on PostgreSQL's own lock table rather than on time.
+The races are real: two sessions on one PostgreSQL, one held at a lock while
+the other acts, waiting on PostgreSQL's own lock table rather than on time.
 """
 
 import asyncio

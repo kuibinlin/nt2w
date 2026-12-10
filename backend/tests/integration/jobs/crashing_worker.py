@@ -26,7 +26,7 @@ from nt2w.jobs.worker import StageWorker, Work, do_nothing, receive_jobs, regist
 
 
 class WaitForeverBeforeAcknowledging(TaskiqMiddleware):
-    """Taskiq calls this after the task returned and before it acknowledges the message."""
+    """Hang after the task has returned and before Taskiq acknowledges its message."""
 
     async def post_execute(self, message: TaskiqMessage, result: TaskiqResult[Any]) -> None:
         await asyncio.Event().wait()

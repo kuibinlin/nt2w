@@ -11,7 +11,7 @@ specification's capacity model (§17.9) and are explained in the work item:
 - 20 videos per channel over the last 40 days (0.5 uploads a day). 90% have a
   transcript and a summary, 5% a transcript only, 5% wait for their job.
   Half are English and half Mandarin, 150 segments each, from the vocabulary
-  of WI-020's plan measurement, so that the two corpora are alike.
+  of `search_query_plans.py`, so that the two corpora are alike.
 - The job history 40 days of the queue leave behind: a `process_video` and a
   `summarise_video` job per video, three discovery checks a day per channel,
   a delivery per follower of each summarised video, each with its outbox event.

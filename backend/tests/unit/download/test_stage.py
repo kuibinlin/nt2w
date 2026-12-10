@@ -221,7 +221,7 @@ def test_c5_two_jobs_for_one_video_have_their_own_folders(settings: JobSettings)
 
 
 def test_c5_a_download_folder_others_can_write_to_is_refused(settings: JobSettings) -> None:
-    """Another local user could swap a job's audio for their own (security review)."""
+    """Another local user could swap a job's audio for their own."""
     settings.download_folder.mkdir(mode=0o700)
     settings.download_folder.chmod(0o777)
 

@@ -1,7 +1,6 @@
 """WI-013: a video's transcript is stored whole or not at all, in order, and read back unchanged.
 
-Written before the code they test (writing transcript timestamps is a risky
-area). Each test runs against a migrated PostgreSQL database of its own. The
+Each test runs against a migrated PostgreSQL database of its own. The
 transcripts are synthetic.
 """
 

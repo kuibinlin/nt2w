@@ -1,4 +1,4 @@
-"""WI-015 C5, C7 and C10: jobs for a video, a lease held while work writes its result, and work per stage (on a stream per stage since WI-017)."""
+"""WI-015 C5, C7 and C10: jobs for a video, a lease held while work writes its result, and work per stage."""
 
 import asyncio
 import uuid
@@ -175,7 +175,7 @@ async def test_c10_a_job_runs_with_the_work_of_its_stage(
 async def test_c10_a_job_of_a_stage_the_worker_has_no_work_for_is_left_queued_and_unclaimed(
     sessions: Sessions, job_settings: JobSettings, stream_prefix: str
 ) -> None:
-    """Since WI-017 each stage has its own stream: a worker never receives another stage's job."""
+    """Each stage has its own stream, so a worker never receives another stage's job."""
     video_id = await _add_video(sessions)
     job_id = await _enqueue_processing(sessions, video_id)
     assert job_id is not None
@@ -185,7 +185,8 @@ async def test_c10_a_job_of_a_stage_the_worker_has_no_work_for_is_left_queued_an
         if lease.job_id == job_id:
             raise AssertionError("a process_video job ran as a no-op")
 
-    # Once the no-op job, published in the same pass, has run, so would the other have.
+    # Both jobs are published in the same pass: had this worker received the other, it would
+    # have run by the time the no-op job has.
     await _serve_briefly(
         sessions,
         job_settings,

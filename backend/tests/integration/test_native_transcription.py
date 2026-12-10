@@ -76,9 +76,9 @@ NT2W_LOG_LEVEL=DEBUG
 # The stand-ins for uv. The first records the environment it was given and
 # ends. The second does that too, then behaves like the worker: it says it has
 # started and runs until SIGTERM, noting that it was stopped that way. (`wait`
-# lets the trap run at once; a plain `sleep 1` would hold it back until the
-# second is up.) The third fails at once, as `uv run --locked` does when the
-# lockfile is out of date.
+# lets the trap run at once; a plain `sleep 1` would hold it back until that
+# second has passed.) The third fails at once, as `uv run --locked` does when
+# the lockfile is out of date.
 UV_RECORDS_ITS_ENVIRONMENT = 'env > "$(dirname "$0")/../environment"\n'
 UV_RUNS_UNTIL_STOPPED = (
     'trap \'echo stopped > "$(dirname "$0")/../stopped"; exit 0\' TERM\n'
@@ -273,7 +273,7 @@ def test_c5_make_up_leaves_the_worker_alone_unless_env_chooses_it(tmp_path: Path
     prepare(tmp_path, ENV_FILE, uv=UV_RUNS_UNTIL_STOPPED)
 
     result = run_script(tmp_path, "start")
-    run_script(tmp_path, "stop")  # should there be one, not to leave it running
+    run_script(tmp_path, "stop")  # in case one started: leave nothing running
 
     assert result.returncode == 0, result.stderr
     assert not (tmp_path / "state").exists()
