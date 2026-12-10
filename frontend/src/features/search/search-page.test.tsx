@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -663,6 +664,36 @@ describe("Search page, while typing", () => {
     window.history.back();
     await waitFor(() => expect(window.location.search).toBe(""));
     expect(searchBox().value).toBe("");
+  });
+
+  it("WI-032 C6: Enter after a typed search keeps the places shown in full, for when the person comes back", async () => {
+    const places = Array.from({ length: 20 }, (_, index) => ({
+      segment_index: index,
+      start_ms: index * 10_000,
+      end_ms: index * 10_000 + 9000,
+      playback_url: `https://www.youtube.com/watch?v=manyPlaces1&t=${index * 10}s`,
+      text: [run("sing", true)],
+    }));
+    serve(() => results([video("manyPlaces1", { places, more_places: true })]));
+    renderPage();
+    type("sing");
+    await wait(310);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Show the first 20 places in this video",
+      }),
+    );
+    fireEvent.submit(screen.getByRole("search"));
+
+    // Back from a video renders the page afresh from this history entry.
+    cleanup();
+    renderPage();
+    await wait(10);
+    expect(
+      within(screen.getByRole("article")).getAllByRole("link", {
+        name: /Play from/,
+      }),
+    ).toHaveLength(20);
   });
 
   it("adds no step back when Enter asks for the search a copied link already shows", () => {

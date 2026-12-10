@@ -60,7 +60,13 @@ export function useSearchAddress() {
     // from a render that may since have passed.
     if (nextAddress === currentAddress()) {
       if (!whileTyping && entryIsTyped) {
-        window.history.replaceState(entry, "", nextAddress);
+        // Keep what else the entry holds, such as the places shown in full.
+        const state: unknown = window.history.state;
+        window.history.replaceState(
+          { ...(typeof state === "object" ? state : {}), ...entry },
+          "",
+          nextAddress,
+        );
       }
       return;
     }
