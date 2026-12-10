@@ -116,7 +116,7 @@ All on 2026-12-10, on the developer's Mac (arm64, Docker 29.9.2).
 ## Follow-ups
 
 - **Owner's decisions before a public release** (`docs/release/licence-review.md`):
-  - confirm ADR-0022 (AGPL-3.0-only), and decide on a contributor licence agreement before outside contributions;
+  - ~~confirm ADR-0022 (AGPL-3.0-only)~~ confirmed by the owner on 2026-12-10; decide on a contributor licence agreement before outside contributions;
   - whether NT2W will ever publish images: if so, each image's copyleft components (Debian's GPL packages, FFmpeg's GPL build, sharp's LGPL libvips, psycopg's LGPL) need their licence texts and a source offer;
   - the review of YouTube's terms and content rights that spec §12 and §16 ask for: not a licence question, and not done.
 - **Pin the model revisions** (spec §18.4): a tested commit of `Qwen/Qwen3-ASR-0.6B-hf`, `-1.7B-hf` and `Qwen/Qwen3-ForcedAligner-0.6B-hf` in the dependency baseline, through `/dependency`. Today each operator chooses one. The newest commits on 2026-12-10 were `7f1569a4…`, `bcd2b5b7…` and `c07281df…` (Hugging Face API); not tested here.

@@ -1,8 +1,8 @@
 # ADR-0022: NT2W is licensed under the GNU AGPL-3.0
 
-- **Status:** Accepted under delegation, 2026-12-09 — owner to confirm before the first public release
+- **Status:** Accepted; confirmed by the owner on 2026-12-10
 - **Date:** 2026-12-09
-- **Decided by:** the agent, at the owner's request ("help me choose one that is protecting myself; I am fine to open source everything if I keep the freedom to decide")
+- **Decided by:** owner (2026-12-10), on the agent's recommendation made at the owner's request ("help me choose one that is protecting myself; I am fine to open source everything if I keep the freedom to decide")
 - **Closes:** OD-25 for NT2W's own licence; the third-party review is the release-documents work item
 - **Spec sections affected:** §16, §18.5
 
