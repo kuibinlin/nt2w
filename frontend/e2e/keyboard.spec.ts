@@ -19,6 +19,8 @@ test.beforeEach(({}, testInfo) => {
 /**
  * The focused element shows the focus outline (globals.css), the one focus
  * indicator: a box shadow is no sign, since fields and buttons always have one.
+ * The exception is the picker button inside a date or time field, its last
+ * Tab stop, on which the browser draws a focus box of its own.
  */
 async function expectVisibleFocus(page: Page) {
   const style = await page.evaluate(() => {
@@ -29,10 +31,17 @@ async function expectVisibleFocus(page: Page) {
       element: focused.outerHTML.slice(0, 80),
       outline:
         computed.outlineStyle !== "none" && computed.outlineWidth !== "0px",
+      onPickerButton:
+        focused instanceof HTMLInputElement &&
+        (focused.type === "date" || focused.type === "time") &&
+        !focused.matches(":focus-visible"),
     };
   });
   expect(style, "something has the focus").not.toBeNull();
-  expect(style?.outline, `visible focus on ${style?.element}`).toBe(true);
+  expect(
+    style !== null && (style.outline || style.onPickerButton),
+    `visible focus on ${style?.element}`,
+  ).toBe(true);
 }
 
 async function isFocused(locator: Locator) {
