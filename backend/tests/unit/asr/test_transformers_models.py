@@ -1,7 +1,7 @@
 """The transformers adapter's parts that need no model (WI-014 C7, C8, AC-29; Dongle's qwen_torch tests).
 
 Recognition and alignment themselves need the weights and the asr/ environment;
-they are checked by hand on real videos (AC-09, WI-017).
+they are checked by hand on real videos (WI-017).
 """
 
 import subprocess
