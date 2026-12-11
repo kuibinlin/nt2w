@@ -48,7 +48,7 @@ ADR-0026. uv dependency groups `cpu` (default) and `cuda`, declared as conflicti
 
 ## Progress
 
-2026-12-11: built on `wi-035-nvidia-gpu`, from main while WI-034 (PR #8) waits; to be rebased on main once that is merged (ADR-0025 and `docs/operations/benchmark.md` come from it). After the rebase, the setup guide's NVIDIA paragraph should point to `docs/operations/benchmark.md` for timing videos on the host (left out until then, because the release-documents test checks that every file the guide names exists).
+2026-12-11: built on `wi-035-nvidia-gpu`, from main while WI-034 (PR #8) waits; to be rebased on main once that is merged (ADR-0025 and `docs/operations/benchmark.md` come from it). Rebased on main after PR #8 was merged (2026-12-11); the setup guide's NVIDIA paragraph then gained its pointer to `docs/operations/benchmark.md`.
 
 ## Done checklist
 
