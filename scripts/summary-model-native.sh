@@ -35,10 +35,7 @@ fail() {
   exit 1
 }
 
-# One value from the env file, without printing it.
-env_value() {
-  sed -n "s/^$1=//p" "$env_file" | tail -n 1
-}
+. scripts/env-file.sh # env_value
 
 # Whether this process is the server. A process ID is reused once its process
 # has ended.
@@ -127,8 +124,9 @@ warn() {
   echo "$1 Summaries wait until it is fixed and make up is run again." >&2
   exit 0
 }
+# Unset, the setting's default (DEFAULT_SUMMARY_MODEL in backend/src/nt2w/core/settings.py).
 model=${NT2W_SUMMARY_MODEL:-$(env_value NT2W_SUMMARY_MODEL)}
-[ -n "$model" ] || warn "NT2W_SUMMARY_MODEL is not set in $env_file."
+model=${model:-qwen3:4b-instruct}
 # The name goes into JSON below: an Ollama name never needs quoting.
 case "$model" in
   *[!A-Za-z0-9._:/-]*) warn "NT2W_SUMMARY_MODEL in $env_file is not an Ollama model name." ;;

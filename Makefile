@@ -90,9 +90,11 @@ transcription-worker-native: ## Run the transcription worker on this machine in 
 	scripts/transcription-worker-native.sh
 
 transcription-log: ## Follow the log of the transcription worker make up started on this machine
+	@[ -f .local/transcription-worker.log ] || { echo "No log here: make up starts a transcription worker on this machine only when COMPOSE_FILE in .env names compose.native-transcription.yaml. One in its container logs to: docker compose logs -f transcription-worker"; exit 1; }
 	tail -n 40 -f .local/transcription-worker.log
 
 summary-model-log: ## Follow the log of the summary model's server make up started on this machine
+	@[ -f .local/summary-model.log ] || { echo "No log here: make up starts the summary model's server on this machine only when COMPOSE_FILE in .env names compose.native-summary-model.yaml. One in its container logs to: docker compose logs -f ollama"; exit 1; }
 	tail -n 40 -f .local/summary-model.log
 
 create-admin: ## Create the first administrator: make create-admin ADMIN_USERNAME=name ADMIN_EMAIL=address
