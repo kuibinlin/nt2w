@@ -53,7 +53,13 @@ async def purge(sessions: Sessions, administrator: User, channel: SeededChannel)
 async def follow(sessions: Sessions, user: User, youtube_channel_id: str) -> Subscription:
     async with sessions() as session:
         return await channels.follow_channel(
-            session, NoYouTube(), user.id, youtube_channel_id, SINGAPORE, channel_limit=10
+            session,
+            NoYouTube(),
+            user.id,
+            youtube_channel_id,
+            SINGAPORE,
+            channel_limit=10,
+            follows_per_hour=10,
         )
 
 

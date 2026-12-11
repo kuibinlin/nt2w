@@ -13,6 +13,7 @@ its WHERE clause.
 """
 
 import uuid
+from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import ColumnElement, delete, func, select, tuple_, update
@@ -23,7 +24,7 @@ from sqlalchemy.orm import QueryableAttribute, joinedload
 from nt2w.accounts.tables import User, UserStatus
 from nt2w.channels.links import ChannelPage, parse_channel_link
 from nt2w.channels.sync import start_initial_sync
-from nt2w.channels.tables import Channel, Subscription
+from nt2w.channels.tables import Channel, Subscription, SyncRequest, SyncTrigger
 from nt2w.channels.youtube import ChannelResolver, FoundChannel
 from nt2w.core.pagination import ListPosition
 
@@ -42,6 +43,17 @@ class ChannelLimitReached(Exception):
     def __init__(self, channel_limit: int) -> None:
         super().__init__(f"a user may follow at most {channel_limit} channels")
         self.channel_limit = channel_limit
+
+
+class TooManyFollows(Exception):
+    """The user followed (or resumed) as many channels in the last hour as one user may (ADR-0020)."""
+
+    def __init__(self, retry_after_seconds: int) -> None:
+        super().__init__(f"try again in {retry_after_seconds} seconds")
+        self.retry_after_seconds = retry_after_seconds
+
+
+FOLLOW_LIMIT_PERIOD = timedelta(hours=1)
 
 
 def video_is_visible_to(
@@ -83,10 +95,12 @@ async def follow_channel(
     user_timezone: ZoneInfo,
     *,
     channel_limit: int,
+    follows_per_hour: int,
 ) -> Subscription:
     """Subscribe the user to the channel that the pasted text names, and queue its initial sync.
 
-    A user may follow at most `channel_limit` channels, paused ones included.
+    A user may follow at most `channel_limit` channels, paused ones included,
+    and start following at most `follows_per_hour` in an hour.
 
     Raises:
         InvalidChannelLink: the text is not a channel ID, a handle or a channel link.
@@ -94,6 +108,7 @@ async def follow_channel(
         YouTubeUnavailable: YouTube could not be asked.
         AlreadySubscribed: the user follows this channel already.
         ChannelLimitReached: the user follows `channel_limit` channels already.
+        TooManyFollows: the user started following `follows_per_hour` channels in the last hour.
     """
     reference = parse_channel_link(link)
     if isinstance(reference, ChannelPage):
@@ -117,16 +132,44 @@ async def follow_channel(
         )
         if subscription_id is None:
             raise AlreadySubscribed
-        # Counted after the insert, so that following a channel twice is
-        # answered as such even at the limit; a refusal undoes the insert.
+        # Both limits are checked after the insert, so that following a channel
+        # twice is answered as such even at a limit; a refusal undoes the
+        # insert. The quota first: waiting would not free a place.
         followed = (
             await session.execute(select(func.count()).where(Subscription.user_id == user_id))
         ).scalar_one()
         if followed > channel_limit:
             raise ChannelLimitReached(channel_limit)
+        await _check_hourly_follows(session, user_id, follows_per_hour)
         subscription = await _subscription(session, user_id, subscription_id)
         await start_initial_sync(session, subscription, user_timezone)
     return subscription
+
+
+async def _check_hourly_follows(
+    session: AsyncSession, user_id: uuid.UUID, follows_per_hour: int
+) -> None:
+    # Counted from the initial syncs, which outlive a removed subscription, so
+    # that removing a channel and following it again does not reset the count.
+    # Resuming a channel whose first sync never finished starts one too, and
+    # asks YouTube as a follow does, so it counts.
+    now = (await session.execute(select(func.now()))).scalar_one()
+    recent = list(
+        await session.scalars(
+            select(SyncRequest.created_at)
+            .where(
+                SyncRequest.user_id == user_id,
+                SyncRequest.trigger_type == SyncTrigger.INITIAL,
+                SyncRequest.created_at > now - FOLLOW_LIMIT_PERIOD,
+            )
+            .order_by(SyncRequest.created_at)
+        )
+    )
+    if len(recent) >= follows_per_hour:
+        # Free again once the oldest of them is an hour old.
+        oldest_counted = recent[-follows_per_hour]
+        wait = oldest_counted + FOLLOW_LIMIT_PERIOD - now
+        raise TooManyFollows(max(1, int(wait.total_seconds()) + 1))
 
 
 async def list_subscriptions(

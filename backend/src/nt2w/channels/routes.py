@@ -4,6 +4,7 @@ Every route takes the signed-in user from the session; a subscription that is
 someone else's is answered exactly as one that does not exist.
 """
 
+import math
 from http import HTTPStatus
 from typing import Annotated
 
@@ -84,6 +85,7 @@ async def follow_channel(
             body.channel,
             user_timezone(user, settings.default_timezone),
             channel_limit=settings.channels_per_user,
+            follows_per_hour=settings.follows_per_hour,
         )
     except InvalidChannelLink as refusal:
         raise ProblemError(
@@ -113,6 +115,15 @@ async def follow_channel(
             ProblemCode.CHANNEL_LIMIT_REACHED,
             f"You follow {refusal.channel_limit} channels, the most one person may follow "
             "here. Remove one you no longer need to follow another.",
+        ) from None
+    except service.TooManyFollows as refusal:
+        minutes = math.ceil(refusal.retry_after_seconds / 60)
+        raise ProblemError(
+            HTTPStatus.TOO_MANY_REQUESTS,
+            ProblemCode.TOO_MANY_FOLLOWS,
+            f"You have followed or resumed {settings.follows_per_hour} channels in the last "
+            f"hour. Try again in {minutes} minute{'s' if minutes != 1 else ''}.",
+            headers={"Retry-After": str(refusal.retry_after_seconds)},
         ) from None
     return SubscriptionResponse.of(subscription)
 

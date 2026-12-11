@@ -110,7 +110,13 @@ async def test_c4_a_discovery_whose_answer_comes_after_the_purge_saves_no_video_
     user = await add_account(sessions, "user")
     async with sessions() as session:
         subscription = await channels.follow_channel(
-            session, NoYouTube(), user.id, UNFOLLOWED_CHANNEL, SINGAPORE, channel_limit=10
+            session,
+            NoYouTube(),
+            user.id,
+            UNFOLLOWED_CHANNEL,
+            SINGAPORE,
+            channel_limit=10,
+            follows_per_hour=10,
         )
     async with sessions() as session:
         job_id = await session.scalar(

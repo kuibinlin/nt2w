@@ -241,6 +241,7 @@ def test_c4_two_users_adding_a_new_channel_at_the_same_moment_make_one_channel(
                         CHANNEL_ID,
                         TIMEZONE,
                         channel_limit=10,
+                        follows_per_hour=10,
                     ),
                     service.follow_channel(
                         other,
@@ -249,6 +250,7 @@ def test_c4_two_users_adding_a_new_channel_at_the_same_moment_make_one_channel(
                         CHANNEL_ID,
                         TIMEZONE,
                         channel_limit=10,
+                        follows_per_hour=10,
                     ),
                 )
         finally:

@@ -54,6 +54,7 @@ class ProblemCode(StrEnum):
     TOO_MANY_SYNCS = "too_many_syncs"
     CHANNEL_FOLLOWED = "channel_followed"
     CHANNEL_LIMIT_REACHED = "channel_limit_reached"
+    TOO_MANY_FOLLOWS = "too_many_follows"
     TOO_MANY_REQUESTS = "too_many_requests"
     BAD_REQUEST = "bad_request"
     VALIDATION_FAILED = "validation_failed"

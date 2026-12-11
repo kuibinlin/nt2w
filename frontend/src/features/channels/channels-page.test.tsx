@@ -303,6 +303,25 @@ describe("following a channel", () => {
     ).toBe("@onemore");
   });
 
+  it("says when to try again after following too many channels in an hour", async () => {
+    serve([]);
+    renderPage();
+    await screen.findByText("No channels yet");
+    const detail =
+      "You have followed or resumed 20 channels in the last hour. Try again in 12 minutes.";
+    fetchMock.mockResolvedValueOnce(
+      json(429, { code: "too_many_follows", detail }),
+    );
+
+    follow("@onemore");
+
+    expect((await screen.findByRole("alert")).textContent).toBe(detail);
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Channel link, handle or ID")
+        .value,
+    ).toBe("@onemore");
+  });
+
   it("says when NT2W cannot be reached", async () => {
     serve([]);
     renderPage();

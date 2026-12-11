@@ -88,6 +88,7 @@ def test_c11_the_defaults_are_generous() -> None:
     settings = load_settings()
 
     assert settings.channels_per_user == 200
+    assert settings.follows_per_hour == 20
     assert settings.trusted_proxy_hops == 0
     assert (settings.sign_in_client_limit, settings.sign_in_client_window_minutes) == (30, 15)
     assert (
