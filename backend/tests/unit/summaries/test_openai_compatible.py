@@ -91,14 +91,31 @@ def test_c6_the_timeout_setting_bounds_the_reply() -> None:
 
 @pytest.mark.parametrize(
     "error",
-    [httpx2.ConnectError("refused"), httpx2.ReadTimeout("slow")],
-    ids=["refused", "timeout"],
+    [httpx2.ReadTimeout("slow"), httpx2.RemoteProtocolError("broken off")],
+    ids=["timeout", "broken-off"],
 )
-def test_c6_an_unreachable_or_slow_server_is_unavailable(error: Exception) -> None:
+def test_c6_a_slow_server_or_a_broken_reply_is_unavailable(error: Exception) -> None:
     def answer(request: httpx2.Request) -> httpx2.Response:
         raise error
 
-    with pytest.raises(ChatModelUnavailable):
+    with pytest.raises(ChatModelUnavailable) as raised:
+        complete_against(answer)
+
+    assert not isinstance(raised.value, ChatModelNotReady)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [httpx2.ConnectError("refused"), httpx2.ConnectTimeout("no answer")],
+    ids=["refused", "connect-timeout"],
+)
+def test_c6_a_server_that_cannot_be_reached_is_not_ready(error: Exception) -> None:
+    """Ollama not started, with the default model set: summaries wait instead of failing for good."""
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        raise error
+
+    with pytest.raises(ChatModelNotReady, match="could not be reached"):
         complete_against(answer)
 
 
