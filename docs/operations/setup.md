@@ -165,7 +165,7 @@ The `backup` service dumps the database every `NT2W_BACKUP_INTERVAL_HOURS` and k
 
 1. `make backup`, and note the dump's name and the current commit (`git rev-parse --short HEAD`).
 2. Get the new release: `git pull`, or `git checkout <tag>`.
-3. Read `.env.example` for new settings (`git diff <previous> -- .env.example`); add those you want to `.env`.
+3. Read `.env.example` for new settings (`git diff <previous> -- .env.example`); add those you want to `.env`. From ADR-0028 on, the model settings have defaults: if your `.env` left `NT2W_SUMMARY_MODEL` unset to keep summaries off, set it empty (`NT2W_SUMMARY_MODEL=`) now, or the upgraded worker runs summaries with `qwen3:4b-instruct`.
 4. `make up`. It rebuilds the images; the `migrate` job applies any new migration revision once, before the API and the workers start. If it fails, nothing new starts, and `docker compose logs migrate` says why.
 
    **Until the first release whose data is kept**, the schema is one migration revision edited in place (ADR-0004). Its revision number does not change, so `migrate` sees nothing to do and an existing database keeps the old schema. The dispatcher and scheduler then fail on every pass and never report healthy. Rebuild the database with `make db-reset`, which deletes its data, then `make create-admin` again. The first kept release replaces ADR-0004 with one new revision per schema change, and from then on this step needs nothing extra.

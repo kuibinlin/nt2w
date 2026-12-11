@@ -187,8 +187,7 @@ services:
 
   # Runs discovery, no-op, summary and delivery jobs
   # (backend/src/nt2w/worker_main.py, role "general"). Summaries wait while
-  # NT2W_SUMMARY_MODEL is set empty, or while its server cannot be reached
-  # (ADR-0028). It sends notifications, so it holds the key
+  # NT2W_SUMMARY_MODEL is set empty (ADR-0028). It sends notifications, so it holds the key
   # that reads destinations' credentials; it handles no downloaded media,
   # which the transcription worker does (spec §17.7).
   worker:

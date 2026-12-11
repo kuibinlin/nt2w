@@ -39,7 +39,7 @@ def test_c10_the_general_worker_runs_noop_discovery_and_summaries_and_no_process
 
 
 def test_wi017_c6_the_general_worker_runs_summaries_one_at_a_time_with_the_default_model() -> None:
-    """ADR-0028: summaries need no setting; their jobs wait while the model's server is away."""
+    """ADR-0028: summaries need no setting."""
     stages = general_stages(async_sessionmaker(), SETTINGS)
 
     [summaries] = [stage for stage in stages if stage.stage == JobStage.SUMMARISE_VIDEO]

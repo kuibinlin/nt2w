@@ -69,8 +69,7 @@ def general_stages(
     """The general worker's stages: no-op, discovery, and deliveries and summaries when configured.
 
     Deliveries need the notification key (spec §17.7). Summaries run unless the
-    operator switches them off; while their model's server cannot be reached,
-    they wait (ADR-0013, ADR-0028). A video discovery finds again gets what it lacks: its summary
+    operator switches them off (ADR-0028). A video discovery finds again gets what it lacks: its summary
     job, or its deliveries (`pipeline.rediscovery`, FR-08).
     """
     discover = partial(
