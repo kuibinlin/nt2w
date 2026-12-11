@@ -60,6 +60,6 @@ A feature has only the files it needs: `health/` has a `routes.py` and nothing e
 
 A change regularly touches three or more features at once, or the import contracts need exceptions to let ordinary work through: then a feature boundary is in the wrong place.
 
-## Amendment (2026-12-08, WI-013; under the owner's delegation, owner to confirm)
+## Amendment (2026-12-08, WI-013; under the owner's delegation, confirmed by the owner on 2026-12-11)
 
 Pure logic that several features build on has a layer of its own, below the features and above `accounts` and `core`. The first is `transcription` (chunking, reconciliation, segment building, the joining rule): transcript storage (`videos`) needs its segment type, its order check and its joining rule now, and the transcription worker and search (FR-12) will need them later. Such a package imports nothing from the database, the web or the queue, which its purity test checks, so features may import any of its modules. The rule above, that a feature imports no other feature's modules but its `service.py`, still holds between features. Code that touches the database or a model, such as the transcription worker of M3 slice 4, is a feature, not part of `transcription`.
