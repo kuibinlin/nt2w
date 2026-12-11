@@ -1,6 +1,6 @@
 # WI-035: An operator with an NVIDIA GPU runs transcription and summaries on it
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M6
 - **Requirements:** §12 (performance), §17.1, §17.5, §18.1
 - **Spec sections:** §16, §17.1, §18.1, §19.10, §19.11
@@ -52,18 +52,20 @@ ADR-0026. uv dependency groups `cpu` (default) and `cuda`, declared as conflicti
 
 ## Done checklist
 
-- [ ] Every criterion has a passing test (or a dated manual check)
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] Dependencies added are pinned and recorded; nothing unlisted was added without asking
-- [ ] No secret, credential or transcript text in logs, fixtures or commits
-- [ ] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done; findings handled
-- [ ] What was not verified is stated
+- [x] Every criterion has a passing test (or a dated manual check)
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [x] Dependencies added are pinned and recorded; nothing unlisted was added without asking
+- [x] No secret, credential or transcript text in logs, fixtures or commits
+- [x] Specification, ADRs, open decisions and code agree
+- [x] Independent review done; findings handled
+- [x] What was not verified is stated
 
 ## Evidence
 
 All on 2026-12-11, on the owner's Mac (arm64, Rancher Desktop).
+
+- **`make check`**, after the last change: format, lint, strict types, backend 1652 passed, frontend 252 passed, API types and version manifest current.
 
 - **C1.** `cd asr && uv lock --check`: resolved 109 packages. `uv export --locked` (default groups): `torch==2.15.0 ; sys_platform != 'linux'`, `torch==2.15.0+cpu ; sys_platform == 'linux'`, and no `nvidia-`, `cuda-` or `triton` package. `uv sync --locked --dry-run`: "Would make no changes". `tests/unit/asr/test_torch_builds.py`: 3 passed; with `default-groups = ["cuda"]` the first fails.
 - **C2.** `uv export --no-default-groups --group cuda`: `torch==2.15.0+cu132`, cuda-toolkit 13.2.2, 15 `nvidia-*` packages, triton 3.9.0. `uv sync --locked --no-dev --no-default-groups --group cuda` in a container of the pinned `python:3.15.2-slim-trixie` base: `2.15.0+cu132 13.2 False` (`torch.__version__`, `torch.version.cuda`, `torch.cuda.is_available()`; no GPU here), environment 5.6 GB. A BuildKit build of `backend/Dockerfile` with `TORCH_BUILD=cuda` ran every step of the `asr-build` stage (`+ torch==2.15.0+cu132`, then nt2w), and failed at the last step, the copy into the `asr` stage: "no space left on device" (the Docker VM's 98 GB disk, mostly other projects' images). The 12 GB layer it left was removed, and the running stack checked healthy afterwards. **The finished CUDA image was not produced, and the image was not started.** Two environment problems met on the way, neither from this change: builds on this machine resolve DNS slowly (about 4 s a name inside a build, so uv's downloads time out; the unchanged CPU build failed the same way), worked around for these runs with `--add-host` for the package hosts; and the disk.
