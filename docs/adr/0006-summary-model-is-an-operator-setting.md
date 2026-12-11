@@ -1,6 +1,6 @@
 # ADR-0006: The summary model is an operator setting with no default, reached through the OpenAI-compatible API with httpx2; a summary is kept per model, context, prompt revision and transcript
 
-- **Status:** Accepted under delegation, 2026-12-08 — owner to confirm
+- **Status:** Accepted under delegation, 2026-12-08; confirmed by the owner on 2026-12-11. The model it left to choose is chosen in ADR-0027
 - **Date:** 2026-12-08
 - **Decided by:** the agent, under the owner's delegation (WI-012)
 - **Closes:** none. OD-12 stays Open for the choice of model, context length and quantisation, which needs a benchmark on the deployment host (OD-01); this records only what the summary stage needed to be built

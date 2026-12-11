@@ -1,6 +1,6 @@
 # ADR-0008: The transcription job downloads its own audio; an alignment failure fails it at once, with no text-only transcript; Qwen3-ASR's size is a setting, 0.6B by default
 
-- **Status:** Accepted under delegation, 2026-12-08 — owner to confirm
+- **Status:** Accepted under delegation, 2026-12-08; confirmed by the owner on 2026-12-11
 - **Date:** 2026-12-08
 - **Decided by:** owner (delegated to the agent's judgement in the WI-014 session)
 - **Closes:** OD-14; OD-35 (decided by the coordinating session under the owner's delegation); OD-03 for the default only (the benchmark FR-09 asks for is still to run, M3 slice 7, on the OD-01 host)
@@ -85,7 +85,7 @@ Sections 17.3 and 18.3 list a separate download queue and worker. FR-07 and §19
 
 ### Decision
 
-The job that transcribes a video, stage `process_video`, also downloads its audio, inside the same attempt and worker process. Its message carries the job ID; the job identifies the video (`videos.id`), whose YouTube ID the worker reads from the `videos` table. A refused download (private, members only, too long and the like) fails the job at once; a transient one is retried. The summary is chained after it (M3 slice 7). Decided by the coordinating session under the owner's delegation, 2026-12-08; owner to confirm.
+The job that transcribes a video, stage `process_video`, also downloads its audio, inside the same attempt and worker process. Its message carries the job ID; the job identifies the video (`videos.id`), whose YouTube ID the worker reads from the `videos` table. A refused download (private, members only, too long and the like) fails the job at once; a transient one is retried. The summary is chained after it (M3 slice 7). Decided by the coordinating session under the owner's delegation, 2026-12-08; confirmed by the owner on 2026-12-11.
 
 ### Consequences
 

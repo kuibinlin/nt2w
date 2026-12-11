@@ -1,6 +1,6 @@
 # ADR-0011: A video known only by its publication date counts as inside a sync window when that date, in any time zone, touches the window
 
-- **Status:** Accepted under delegation, 2026-12-08 — owner to confirm
+- **Status:** Accepted under delegation, 2026-12-08; confirmed by the owner on 2026-12-11
 - **Date:** 2026-12-08
 - **Decided by:** the agent building WI-015, under the owner's delegation ("use your own judgement"); the owner confirms at hand-over
 - **Closes:** OD-10

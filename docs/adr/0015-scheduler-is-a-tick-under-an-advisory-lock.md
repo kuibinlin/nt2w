@@ -1,6 +1,6 @@
 # ADR-0015: The scheduler is a small process whose tick runs under a PostgreSQL advisory lock, with schedules as rows; no APScheduler
 
-- **Status:** Accepted under delegation, 2026-12-08 — owner to confirm
+- **Status:** Accepted under delegation, 2026-12-08; confirmed by the owner on 2026-12-11
 - **Date:** 2026-12-08
 - **Decided by:** the agent building WI-019, under the owner's delegation ("use your own judgement"); the owner confirms at hand-over
 - **Closes:** OD-06
