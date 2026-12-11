@@ -11,8 +11,11 @@
 # The images are the backend and frontend built from this tree, under tags of
 # their own so that the tags a running stack uses are left alone, and the
 # PostgreSQL and Redis images compose.yaml pins. Images named as arguments are
-# added from the local Docker engine: the transcription image and Ollama, which
-# the default stack never builds or pulls, are scanned that way by hand.
+# added from the local Docker engine: the transcription image
+# (nt2w-transcription:local, or nt2w-transcription-cuda:local for the NVIDIA
+# build) and Ollama, which the default stack never builds or pulls, are scanned
+# that way by hand. NVIDIA's own advisories, for the driver and the CUDA
+# libraries, are published as NVIDIA security bulletins, not to Trivy.
 #
 # The scanner is a third party's program, so it sees as little as possible: it
 # downloads its vulnerability database with nothing else mounted, then scans

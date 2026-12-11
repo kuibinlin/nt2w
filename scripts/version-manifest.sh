@@ -180,7 +180,7 @@ docker_value() {
 }
 
 # The GPUs the transcription worker could use (spec section 18.5): NVIDIA's,
-# for a container given Docker's nvidia runtime (OD-18), or a Mac's, which the
+# for a container given the GPU by compose.nvidia.yaml (ADR-0026), or a Mac's, which the
 # worker reaches only when run natively (mps).
 gpu_runtime() {
   if command -v nvidia-smi >/dev/null; then

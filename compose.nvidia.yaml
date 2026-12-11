@@ -9,13 +9,17 @@
 # The transcription image is built with PyTorch's CUDA build rather than its
 # CPU build, under a name of its own, and the worker's `auto` device then finds
 # the GPU. Ollama's image needs no change: it finds the GPU when it is given
-# one. Setup: docs/operations/setup.md, "A host with an NVIDIA GPU".
+# one. Setup: docs/operations/setup.md, section 4.
 services:
   transcription-worker:
     build:
       args:
         TORCH_BUILD: cuda
     image: nt2w-transcription-cuda:local
+    # It reads downloaded media and, here, reaches the NVIDIA driver, so it is
+    # held as Ollama is: it runs as an ordinary user and needs no capabilities.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     deploy:
       resources:
         reservations:

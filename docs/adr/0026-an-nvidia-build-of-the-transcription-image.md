@@ -4,7 +4,7 @@
 - **Date:** 2026-12-11
 - **Decided by:** owner (that NT2W offers a CUDA build for hosts with an NVIDIA GPU); how it is built, under the owner's delegation
 - **Closes:** OD-18
-- **Spec sections affected:** §16, §17.1, §18.1, §19.10, §19.11
+- **Spec sections affected:** §16, §17.1, §19.10, §19.11
 
 ## Context
 
@@ -16,7 +16,7 @@ PyTorch 2.15.0 publishes CUDA builds for CPython 3.15 on Linux, for x86_64 and a
 
 | Option | For | Against |
 |---|---|---|
-| A. Two dependency groups in `asr/pyproject.toml`, `cpu` (the default) and `cuda`, which uv will not install together; one lockfile holds both; a build argument chooses the group, and `compose.nvidia.yaml` sets it and gives the GPU to the containers | One lockfile, so both builds are pinned and scanned; every existing `uv sync` and `uv run`, the Mac's native worker included, still gets the CPU build; an operator chooses with `COMPOSE_FILE`, as for the native workers | The lockfile holds 17 more packages, which only the CUDA build installs |
+| A. Two dependency groups in `asr/pyproject.toml`, `cpu` (the default) and `cuda`, which uv will not install together; one lockfile holds both; a build argument chooses the group, and `compose.nvidia.yaml` sets it and gives the GPU to the containers | One lockfile, so both builds are pinned, and `make scan` reads both (Trivy lists the `cuda` group's packages, checked 2026-12-11); every existing `uv sync` and `uv run`, the Mac's native worker included, still gets the CPU build; an operator chooses with `COMPOSE_FILE`, as for the native workers | The lockfile holds 17 more packages, which only the CUDA build installs |
 | B. A second project, `asr-cuda/`, with its own lockfile | The CPU lockfile does not change | Two copies of the same pins to keep in step |
 | C. PyPI's default Linux wheel for every Linux build | Simplest | Every CPU image grows by several GB of libraries it cannot use (§19.10) |
 | D. Leave it to the operator | No work | An operator with a GPU would have to edit the Dockerfile and the lockfile |
@@ -31,8 +31,8 @@ The `asr/` project puts PyTorch 2.15.0 in two conflicting dependency groups: `cp
 
 - An operator with an NVIDIA GPU and the NVIDIA Container Toolkit adds the file to `COMPOSE_FILE` and runs `make up`; nothing else changes. The setup guide says how.
 - The CUDA image is several GB larger than the CPU one. It holds NVIDIA's CUDA libraries, which PyTorch installs from PyPI under NVIDIA's own licence. NT2W publishes no images; the operator's build downloads them (licence review).
-- The NVIDIA driver must support CUDA 13.2. With an older driver PyTorch finds no GPU: under `auto` the worker runs on the CPU, and under `cuda` it refuses to start.
-- It has not run on a GPU: the image is built and PyTorch in it reports a CUDA 13.2 build, but speed, memory and the bfloat16 branch are unmeasured (spec §19.11). The first operator with a GPU should run the benchmark (`docs/operations/benchmark.md`) and re-measure the 60-second chunk limit (§19.10).
+- The NVIDIA driver must support CUDA 13.2. With an older driver PyTorch finds no GPU: under `auto` the worker runs on the CPU; under `cuda` each transcription fails, and is retried, from the first job on (the models, and so the device, are loaded then, not at start-up).
+- It has not run on a GPU. On the owner's Mac (arm64) the build ran every step that installs the environment, and PyTorch installed the same way in the same base reports a CUDA 13.2 build; the finished image was not produced there, for lack of disk (WI-035). Speed, memory and the bfloat16 branch are unmeasured (spec §19.11). The first operator with a GPU should run the benchmark (`docs/operations/benchmark.md`) and re-measure the 60-second chunk limit (§19.10).
 - The two models sharing one GPU are not limited against each other; each runs one job at a time by default (§17.3).
 
 ## How we will know it was wrong
