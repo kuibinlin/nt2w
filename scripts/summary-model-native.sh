@@ -80,6 +80,22 @@ case "${COMPOSE_FILE:-$(env_value COMPOSE_FILE)}" in
   *compose.native-summary-model.yaml*) ;;
   *) exit 0 ;; # this installation runs the model's server in a container, or elsewhere
 esac
+
+# The model, read as the worker reads NT2W_SUMMARY_MODEL: unset, the setting's
+# default (DEFAULT_SUMMARY_MODEL in backend/src/nt2w/core/settings.py); empty,
+# summaries are switched off, and no server is needed.
+if [ -n "${NT2W_SUMMARY_MODEL+set}" ]; then
+  model=$NT2W_SUMMARY_MODEL
+elif grep -q '^NT2W_SUMMARY_MODEL=' "$env_file"; then
+  model=$(env_value NT2W_SUMMARY_MODEL)
+else
+  model=qwen3:4b-instruct
+fi
+if [ -z "$model" ]; then
+  echo "Summaries are switched off (NT2W_SUMMARY_MODEL is empty), so the summary model's server is not started."
+  exit 0
+fi
+
 command -v ollama >/dev/null || fail "Ollama is not installed on this machine: https://ollama.com/download"
 
 export OLLAMA_HOST="127.0.0.1:$PORT" # for the server, and for the ollama commands below
@@ -124,9 +140,6 @@ warn() {
   echo "$1 Summaries wait until it is fixed and make up is run again." >&2
   exit 0
 }
-# Unset, the setting's default (DEFAULT_SUMMARY_MODEL in backend/src/nt2w/core/settings.py).
-model=${NT2W_SUMMARY_MODEL:-$(env_value NT2W_SUMMARY_MODEL)}
-model=${model:-qwen3:4b-instruct}
 # The name goes into JSON below: an Ollama name never needs quoting.
 case "$model" in
   *[!A-Za-z0-9._:/-]*) warn "NT2W_SUMMARY_MODEL in $env_file is not an Ollama model name." ;;

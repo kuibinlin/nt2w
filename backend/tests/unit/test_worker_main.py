@@ -46,6 +46,16 @@ def test_wi017_c6_the_general_worker_runs_summaries_one_at_a_time_with_the_defau
     assert summaries.concurrent_jobs == 1
 
 
+def test_wi017_c6_with_summaries_switched_off_the_general_worker_takes_no_summary_job() -> None:
+    switched_off = JobSettings(
+        database_url=SETTINGS.database_url, redis_url=SETTINGS.redis_url, summary_model=""
+    )
+
+    stages = general_stages(async_sessionmaker(), switched_off)
+
+    assert [stage.stage for stage in stages] == [JobStage.NOOP, JobStage.DISCOVERY]
+
+
 def test_wi022_a_worker_with_the_notification_key_also_sends_deliveries() -> None:
     with_key = SETTINGS.model_copy(
         update={"notification_key": SecretStr(Fernet.generate_key().decode())}

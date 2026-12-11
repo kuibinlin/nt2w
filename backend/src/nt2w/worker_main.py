@@ -66,10 +66,11 @@ class WorkerCannotStart(Exception):
 def general_stages(
     sessions: async_sessionmaker[AsyncSession], settings: JobSettings
 ) -> list[StageWorker]:
-    """The general worker's stages: no-op, discovery, summaries, and deliveries once configured.
+    """The general worker's stages: no-op, discovery, and deliveries and summaries when configured.
 
-    Deliveries need the notification key (spec §17.7). Summaries always run;
-    while their model's server cannot be reached they wait (ADR-0013, ADR-0028). A video discovery finds again gets what it lacks: its summary
+    Deliveries need the notification key (spec §17.7). Summaries run unless the
+    operator switches them off; while their model's server cannot be reached,
+    they wait (ADR-0013, ADR-0028). A video discovery finds again gets what it lacks: its summary
     job, or its deliveries (`pipeline.rediscovery`, FR-08).
     """
     discover = partial(
@@ -85,10 +86,16 @@ def general_stages(
         stages.append(StageWorker(JobStage.DELIVERY, partial(deliver, sessions, settings, cipher)))
     else:
         logger.warning("deliveries wait: NT2W_NOTIFICATION_KEY is not set")
+    chat_model = chat_model_from_settings(settings)
+    if chat_model is None:
+        # The jobs wait, attempts untouched, until summaries are switched on and
+        # the worker restarted (ADR-0013).
+        logger.warning("summaries wait: NT2W_SUMMARY_MODEL is empty, which switches them off")
+        return stages
     stages.append(
         StageWorker(
             JobStage.SUMMARISE_VIDEO,
-            summary_work(sessions, chat_model_from_settings(settings)),
+            summary_work(sessions, chat_model),
             settings.summary_concurrent_jobs,
         )
     )

@@ -218,6 +218,17 @@ def test_c2_with_no_model_set_the_default_is_pulled_and_loaded(tmp_path: Path) -
         run_script(tmp_path, "stop")
 
 
+def test_c2_with_summaries_switched_off_no_server_is_started(tmp_path: Path) -> None:
+    prepare(tmp_path, "NT2W_SUMMARY_MODEL=\n" + CHOSEN)
+
+    started = run_script(tmp_path, "start")
+
+    assert started.returncode == 0, started.stderr
+    assert "Summaries are switched off" in started.stdout
+    assert not (tmp_path / "state").exists()
+    assert not (tmp_path / "environment").exists()  # the stand-in server never ran
+
+
 def test_c2_a_quoted_model_name_is_read_as_docker_compose_reads_it(tmp_path: Path) -> None:
     prepare(tmp_path, 'NT2W_SUMMARY_MODEL="summary-model:placeholder"  # chosen\n' + CHOSEN)
 

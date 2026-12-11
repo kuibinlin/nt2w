@@ -103,8 +103,8 @@ class Settings(BaseSettings):
     # The summary model (FR-11, ADR-0006): a local Ollama through its
     # OpenAI-compatible API.
     summary_base_url: HttpUrl = HttpUrl("http://ollama:11434/v1")
-    summary_model: str = Field(default=DEFAULT_SUMMARY_MODEL, min_length=1)
-    """The model's name on the server, quantisation included (an Ollama tag)."""
+    summary_model: str | None = Field(default=DEFAULT_SUMMARY_MODEL, min_length=1)
+    """The model's name on the server, quantisation included (an Ollama tag); set empty, summaries are switched off."""
 
     summary_context_tokens: int = Field(default=8192, ge=8192, le=1_048_576)
     """The context the server gives the model; prompts are sized to fit it.
@@ -249,10 +249,11 @@ class Settings(BaseSettings):
 
     alert_failure_window_minutes: int = Field(default=60, ge=5, le=24 * 60)
 
-    @field_validator("public_url", "metrics_token", mode="before")
+    @field_validator("public_url", "metrics_token", "summary_model", mode="before")
     @classmethod
     def _empty_means_not_set(cls, value: object) -> object:
-        # Compose passes an unset variable as an empty string.
+        # Compose passes an unset variable as an empty string; for the summary
+        # model, which has a default, an empty value is how summaries are switched off.
         return None if value == "" else value
 
     @field_validator("public_url")

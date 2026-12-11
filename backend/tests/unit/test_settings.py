@@ -118,7 +118,6 @@ def test_summary_settings_default_to_a_local_server_and_the_chosen_model(
     [
         ("NT2W_SUMMARY_BASE_URL", "ollama:11434"),
         ("NT2W_SUMMARY_BASE_URL", "file:///etc/passwd"),
-        ("NT2W_SUMMARY_MODEL", ""),
         ("NT2W_SUMMARY_CONTEXT_TOKENS", "8191"),
         ("NT2W_SUMMARY_TIMEOUT_SECONDS", "0"),
     ],
@@ -171,3 +170,11 @@ def test_notifications_wait_for_a_key_and_accept_a_fernet_key(
 
     assert notification_key is not None
     assert notification_key.get_secret_value() == key
+
+
+def test_an_empty_summary_model_switches_summaries_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ADR-0028: summaries are on by default; `NT2W_SUMMARY_MODEL=` in .env switches them off."""
+    monkeypatch.setenv(VARIABLE, "postgresql+psycopg://nt2w@postgres:5432/nt2w")
+    monkeypatch.setenv("NT2W_SUMMARY_MODEL", "")
+
+    assert load_settings().summary_model is None

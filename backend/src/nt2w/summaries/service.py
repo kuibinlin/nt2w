@@ -52,8 +52,10 @@ class StoredSummary:
     created_at: datetime
 
 
-def chat_model_from_settings(settings: Settings) -> ChatModel:
-    """The configured chat model. The one place a summary provider is chosen (ADR-0006)."""
+def chat_model_from_settings(settings: Settings) -> ChatModel | None:
+    """The configured chat model, or None when summaries are switched off. The one place a summary provider is chosen (ADR-0006)."""
+    if settings.summary_model is None:
+        return None
     return OpenAICompatibleChatModel(
         base_url=str(settings.summary_base_url),
         name=settings.summary_model,
