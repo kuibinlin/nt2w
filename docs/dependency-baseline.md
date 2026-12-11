@@ -104,6 +104,14 @@ Added in WI-004 (page shell). Checked on registry.npmjs.org on 2026-12-07. Compa
 | @playwright/test | 1.65.2 (dev) | Browser tests and screenshots (`frontend/e2e/`), run inside the Playwright image below | Apache-2.0 | npm registry, 2026-12-07 (released 2026-12-01) | As above | Spec §18.1. Must match the image tag; change both together. No browser is installed on the host |
 | @axe-core/playwright | 4.14.1 (dev) | Accessibility check in `e2e/accessibility.spec.ts` (WCAG 2.0 to 2.2 A and AA, target size included) | MPL-2.0 | npm registry, 2026-12-07 (released 2026-11-24) | As above | Named in `docs/process/sdlc.md`. Brings axe-core 4.14.1 (MPL-2.0); used unmodified, a note for the licence review (OD-25) |
 
+## Summary model
+
+Pulled by the operator into Ollama (`docker compose exec ollama ollama pull`, or the native Ollama on a Mac), never shipped with NT2W. A registry tag can move: `ollama list` shows the ID to compare.
+
+| Component | Version | Where it is used | Licence | Source checked and date | Compatibility evidence | Notes and known limits |
+|---|---|---|---|---|---|---|
+| qwen3:4b-instruct | Ollama ID `0edcdef34593`; weights `sha256:85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9` (4.0B parameters, Q4_K_M, 2.5 GB) | `NT2W_SUMMARY_MODEL`, the default (ADR-0027) | Apache-2.0 | `ollama list`, `ollama show` and `ollama show --license` on the owner's Mac (Ollama 0.40.21), 2026-12-11; the registry's licence layer, 2026-12-10 | Every summary of WI-024 and WI-034, in English and Mandarin, in the `ollama` container (8 GB, prompt cache off) and natively; about 10 s a call on the Mac's GPU | Context 8,192 tokens (`NT2W_SUMMARY_CONTEXT_TOKENS`). No other model compared |
+
 ## Images
 
 | Component | Version | Where it is used | Licence | Source checked and date | Compatibility evidence | Notes and known limits |

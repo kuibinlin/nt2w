@@ -147,6 +147,14 @@ baseline_licence() {
   ' docs/dependency-baseline.md
 }
 
+# The default summary model (ADR-0027), named on a line of .env.example left
+# commented out (scripts/version-manifest.sh reads it the same way).
+summary_model=$(sed -n 's/^# NT2W_SUMMARY_MODEL=//p' .env.example)
+[ "$(printf '%s\n' "$summary_model" | grep -c .)" -eq 1 ] || {
+  echo ".env.example must name the default summary model on one line: # NT2W_SUMMARY_MODEL=<model>:<tag>" >&2
+  exit 1
+}
+
 stack_images=$(grep -ho '^ *image: [a-z][^@ ]*@sha256\|^FROM [a-z][^@ ]*@sha256' compose.yaml backend/Dockerfile frontend/Dockerfile backup/Dockerfile |
   sed 's/^ *image: //; s/^FROM //; s/@sha256$//' | sort -u)
 
@@ -198,7 +206,7 @@ Downloaded on first use by the operator's instance, never shipped with NT2W.
 | Model | Licence |
 |---|---|
 | Speech recognition and forced alignment: $(awk -F ' \\| ' 'index($1, "| Qwen/") == 1 { sub(/^\| /, "", $1); print $1 " | " $4 }' docs/dependency-baseline.md) |
-| The summary model (\`NT2W_SUMMARY_MODEL\`) | The operator's choice, under its own licence; \`ollama show --license <model>\` prints it |
+| The summary model (\`NT2W_SUMMARY_MODEL\`): $summary_model by default (ADR-0027) | $(baseline_licence "Summary model" "$summary_model" | grep . || echo "not recorded in the baseline"); another model under its own licence, which \`ollama show --license <model>\` prints |
 
 ## Python packages in the backend image
 

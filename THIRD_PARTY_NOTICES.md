@@ -92,7 +92,7 @@ Downloaded on first use by the operator's instance, never shipped with NT2W.
 | Model | Licence |
 |---|---|
 | Speech recognition and forced alignment: Qwen/Qwen3-ASR-0.6B-hf, Qwen/Qwen3-ASR-1.7B-hf, Qwen/Qwen3-ForcedAligner-0.6B-hf | Apache-2.0 (each repository's declared licence) |
-| The summary model (`NT2W_SUMMARY_MODEL`) | The operator's choice, under its own licence; `ollama show --license <model>` prints it |
+| The summary model (`NT2W_SUMMARY_MODEL`): qwen3:4b-instruct by default (ADR-0027) | Apache-2.0; another model under its own licence, which `ollama show --license <model>` prints |
 
 ## Python packages in the backend image
 

@@ -95,7 +95,8 @@ class Settings(BaseSettings):
     """How long to wait on YouTube for each step of finding a channel from its handle."""
 
     # The summary model (FR-11, ADR-0006): a local Ollama through its
-    # OpenAI-compatible API. No model is chosen until it is measured (OD-12).
+    # OpenAI-compatible API. No default here: summaries run once the operator sets
+    # the model, which the documents give as qwen3:4b-instruct (ADR-0027).
     summary_base_url: HttpUrl = HttpUrl("http://ollama:11434/v1")
     summary_model: str | None = Field(default=None, min_length=1)
     """The model's name on the server, quantisation included (an Ollama tag). Summaries wait until it is set."""
