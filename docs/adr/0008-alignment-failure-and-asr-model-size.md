@@ -1,6 +1,6 @@
 # ADR-0008: The transcription job downloads its own audio; an alignment failure fails it at once, with no text-only transcript; Qwen3-ASR's size is a setting, 0.6B by default
 
-- **Status:** Accepted under delegation, 2026-12-08 — owner to confirm
+- **Status:** Accepted under delegation, 2026-12-08; OD-14 and the 0.6B default confirmed by the owner on 2026-12-11; OD-35 still for the owner to confirm
 - **Date:** 2026-12-08
 - **Decided by:** owner (delegated to the agent's judgement in the WI-014 session)
 - **Closes:** OD-14; OD-35 (decided by the coordinating session under the owner's delegation); OD-03 for the default only (the benchmark FR-09 asks for is still to run, M3 slice 7, on the OD-01 host)

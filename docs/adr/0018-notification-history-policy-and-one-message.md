@@ -1,6 +1,6 @@
 # ADR-0018: Tell users about new and first-sync videos, not historical ones, in one message each
 
-- **Status:** Accepted under delegation, 2026-12-08 — owner to confirm
+- **Status:** Accepted under delegation, 2026-12-08; confirmed by the owner on 2026-12-11
 - **Date:** 2026-12-08
 - **Decided by:** the agent building WI-022, under the owner's delegation ("use your own judgement"); the owner confirms at hand-over
 - **Closes:** OD-22
