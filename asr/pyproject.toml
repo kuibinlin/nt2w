@@ -1,8 +1,10 @@
 # The transcription worker's environment (spec §18.2, ADR-0001): the backend's
 # code with PyTorch, transformers and numpy, which only this worker needs. Its
-# own lockfile keeps the ML pins apart from the backend's. On Linux PyTorch comes
-# from its CPU-only index, as in Dongle (spec §19.10): the default Linux wheels
-# pull in several GB of CUDA libraries. A CUDA build is OD-18.
+# own lockfile keeps the ML pins apart from the backend's. PyTorch is in one of
+# two groups, which cannot be installed together (ADR-0026): `cpu`, the default,
+# takes it on Linux from the CPU-only index, as in Dongle (spec §19.10), since the
+# default Linux wheels pull in several GB of CUDA libraries; `cuda` takes the
+# CUDA 13.2 build, for a host with an NVIDIA GPU (`--no-default-groups --group cuda`).
 [project]
 name = "nt2w-asr"
 version = "0.1.0"
@@ -11,20 +13,37 @@ requires-python = "==3.15.*"
 dependencies = [
     "nt2w",
     "numpy==2.5.5",
-    "torch==2.15.0",
     "transformers==5.26.0",
+]
+
+[dependency-groups]
+cpu = [
+    "torch==2.15.0",
+]
+cuda = [
+    "torch==2.15.0",
 ]
 
 [tool.uv]
 package = false
+default-groups = ["cpu"]
+conflicts = [[{ group = "cpu" }, { group = "cuda" }]]
 # As in the backend: resolve nothing published less than a day ago.
 exclude-newer = "1 day"
 
 [tool.uv.sources]
 nt2w = { path = "../backend" }
-torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+torch = [
+    { index = "pytorch-cpu", group = "cpu", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cu132", group = "cuda", marker = "sys_platform == 'linux'" },
+]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
 explicit = true
