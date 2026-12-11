@@ -42,5 +42,5 @@ The owner can tag a release: every decision the first release needs is taken, ev
 
 ## Follow-ups
 
-- The owner confirms, or revisits, the twelve decisions taken under delegation. On 2026-12-11 the owner confirmed six: OD-06, OD-09, OD-13 (the current rule: the language heard over the most audio), OD-14, OD-15 and OD-22. Still to confirm: OD-10, OD-16, OD-19, OD-20, OD-21, OD-35.
+- The owner confirms, or revisits, the twelve decisions taken under delegation. On 2026-12-11 the owner confirmed all twelve as built; OD-13 keeps the current rule (the language heard over the most audio).
 - A flaky test, found by `make check` on 2026-12-11 (passed 8 runs of 8 afterwards): `tests/integration/backups/test_notification_key_backup.py::test_c6_a_wrong_passphrase_leaves_the_env_file_as_it_was` expects "could not be decrypted", but about one wrong passphrase in 256 decrypts with valid padding by chance and `scripts/notification-key.sh` then says "does not hold a notification key" instead. The file is left unchanged either way. A fix: one message for both, naming a wrong passphrase. Its own fix, with the backup script's reviewer.

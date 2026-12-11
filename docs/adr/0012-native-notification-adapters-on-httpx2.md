@@ -1,6 +1,6 @@
 # ADR-0012: Send notifications through three small native adapters on httpx2, not Apprise
 
-- **Status:** Accepted under delegation, 2026-12-08 — owner to confirm
+- **Status:** Accepted under delegation, 2026-12-08; confirmed by the owner on 2026-12-11
 - **Date:** 2026-12-08
 - **Decided by:** the agent building WI-016, under the owner's delegation ("use your own judgement"); the owner confirms at hand-over
 - **Closes:** OD-21
