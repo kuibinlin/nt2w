@@ -51,7 +51,7 @@ An operator can read, in one page, how fast NT2W is on the host it runs on (tran
 
 ## Progress
 
-2026-12-11: the owner asked for the benchmark ("if you can do it just go ahead"). Built on `wi-034-benchmark-and-slos`. Surprise: the same Mac served about a third fewer requests than on 2026-12-09, for old and new code alike, so the SLOs are set from the slower day. The pipeline figures needed no new download: the owner's stack had processed eight videos, one of them a 33-minute Mandarin video.
+2026-12-11: the owner asked for the benchmark ("if you can do it just go ahead"). Built on `wi-034-benchmark-and-slos`. Surprise: the same Mac served about a third fewer requests than on 2026-12-09, for old and new code alike; the cause was not found, so the SLOs are set from the slower day. The pipeline figures needed no new download: the owner's stack had processed eight videos, one of them a 33-minute Mandarin video.
 
 ## Done checklist
 
@@ -69,6 +69,8 @@ An operator can read, in one page, how fast NT2W is on the host it runs on (tran
 - **C2 (2026-12-11).** `make pipeline-timings` against the owner's running stack printed eight videos (date, language, model, lengths and seconds; no title, transcript or account), as in `docs/operations/benchmark.md`.
 - **C3, C4.** `docs/operations/benchmark.md`: each figure with its date and source (the jobs table, WI-023, WI-024, the load test); "Not measured" lists what is missing; each SLO S1 to S7 names its measurement and the command that checks it. S7 for an hour-long video is stated as partly an estimate.
 - **C5.** ADR-0025 closes OD-01; the spec's §2, §16, §17.9 and revision history (`31abaaa`); OD-24's row; the roadmap's slice 5; the load-test gate row in `docs/traceability.md`; CLAUDE.md's state line and commands.
+
+- **Review (change-reviewer, 2026-12-11).** Every figure checked against its source, with no invented number; `make pipeline-timings` re-run, identical. Seven findings, all fixed in `5cefba5`: the benchmark gate row in `docs/traceability.md` still said "not yet"; the page called the day-to-day drop a property of the Mac, where the cause was not found (now stated, with the one known difference: the owner's stack ran beside the test); S6 rested on one video but started at 10 minutes (now 30, where it was measured); the SQL could repeat a video with a second summary job or summary (now one row per job); S1 named the video page, timed only as a `404`; the Mandarin video's 162 s wait was unexplained (the worker's log shows a worker restart, and gives its download, 13.6 s, and its transcription alone, about 16×); small wording.
 
 ## Follow-ups
 
