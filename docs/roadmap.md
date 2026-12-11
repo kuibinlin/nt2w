@@ -62,7 +62,7 @@ Goal: a discovered video becomes an aligned transcript and a summary, once.
 | 4 | Transcription worker | Models loaded once, heartbeat during inference, SIGTERM release, truncation flag, alignment failure handling (FR-09; AC-10, AC-23, AC-29, AC-31) | OD-01, OD-03, OD-14, OD-18 | Done (WI-014) |
 | 5 | Transcript storage | Canonical segments, derived full text, atomic replacement (FR-10; AC-11) | OD-16 | Done (WI-013) |
 | 6 | Summary stage | Local model through the OpenAI-compatible API, chunk and consolidate, variant key, transcript treated as untrusted text (FR-11; AC-08) | OD-12, OD-13 | Done (WI-012) |
-| 7 | Pipeline end to end | Stage chaining through the queue, idempotent repeats (AC-07), evaluation on real English and Mandarin videos (AC-09), first benchmark | OD-01 | Done (WI-017): chaining, repeats and containers built; AC-09 checked by hand for English only, and the benchmark not verified |
+| 7 | Pipeline end to end | Stage chaining through the queue, idempotent repeats (AC-07), evaluation on real English and Mandarin videos (AC-09), first benchmark | OD-01 | Done (WI-017): chaining, repeats and containers built; AC-09 checked by hand in English (2026-12-08) and Mandarin (2026-12-11); the benchmark in WI-034 |
 
 Exit gate: AC-07 to AC-11, AC-23, AC-25 to AC-31.
 
@@ -98,7 +98,7 @@ Exit gate: AC-19, AC-20, AC-22, AC-24, AC-32; the webhook SSRF gate check.
 | 3 | Backup and restore | Automated dumps, key backup, a rehearsed restore, migration rollback notes | | Done (WI-027) |
 | 4 | Security pass | Full IDOR, CSRF, SSRF and role tests; dependency and image scans; SBOM | | Done (WI-028) |
 | 4a | Experience pass | Every key task in `docs/ux/design-brief.md` walked at phone and desktop widths; keyboard and screen-reader pass on search and forms; open severity 3 and 4 findings cleared; three to five people watched using it | | Done (WI-032); watching people, with `docs/ux/usability-session.md`, remains |
-| 5 | Load and benchmark | 100 accounts and 5,000 subscriptions on synthetic data; ASR, summary, search and queue measurements; SLOs set from them | OD-01, OD-24 | Done (WI-030): the load on synthetic data; the benchmark and SLOs wait for OD-01 |
+| 5 | Load and benchmark | 100 accounts and 5,000 subscriptions on synthetic data; ASR, summary, search and queue measurements; SLOs set from them | OD-01, OD-24 | Done (WI-030): the load on synthetic data. In review (WI-034): the benchmark on the owner's Mac (ADR-0025) and provisional SLOs |
 | 6 | Retention and limits | Purge of unreferenced content by an administrator (ADR-0019), quotas and per-client rate limits as settings (ADR-0020) | | Done (WI-029) |
 | 7 | Release documents | Setup guide, version manifest, third-party notices, licence review (NT2W is AGPL-3.0, ADR-0022) | | Done (WI-031) |
 | 8 | Native transcription worker | The worker run outside Docker on a Mac, on every core or its GPU (`mps`), against the stack in Docker (spec §19.10) | | Done (WI-023) |

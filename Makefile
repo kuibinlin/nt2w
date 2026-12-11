@@ -17,7 +17,7 @@ FRONTEND := cd frontend && $(FNM) pnpm --silent
 export DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE ?= /var/run/docker.sock
 
-.PHONY: help install check format format-check lint types test api-types up down transcription-worker-native transcription-log summary-model-log create-admin db-reset stack-test load-test criteria
+.PHONY: help install check format format-check lint types test api-types up down transcription-worker-native transcription-log summary-model-log create-admin db-reset stack-test load-test criteria pipeline-timings
 
 help: ## List the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-13s %s\n", $$1, $$2}'
@@ -115,6 +115,9 @@ load-test: ## Synthetic library of 100 accounts and 5,000 subscriptions in a thr
 
 criteria: ## List acceptance criteria that no test names
 	scripts/untested-criteria.sh
+
+pipeline-timings: ## How long each video took to download, transcribe and summarise on this host, from the running stack's jobs (docs/operations/benchmark.md)
+	docker compose exec -T postgres psql --username=nt2w --dbname=nt2w < scripts/pipeline-timings.sql
 
 .PHONY: scan sbom
 
