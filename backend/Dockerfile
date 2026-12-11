@@ -5,6 +5,9 @@
 #       code in the asr/ environment (PyTorch, transformers, numpy; spec §18.2),
 #       with FFmpeg. Built only by `docker compose --profile asr`, which passes
 #       the repository's asr/ folder as the build context named `asr-project`.
+#       The build argument TORCH_BUILD chooses PyTorch's build: `cpu`, the
+#       default, or `cuda` for a host with an NVIDIA GPU (compose.nvidia.yaml,
+#       ADR-0026).
 
 FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
 
@@ -29,13 +32,14 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
     UV_PROJECT_ENVIRONMENT=/app/.venv
+ARG TORCH_BUILD=cpu
 WORKDIR /src/asr
 COPY --from=asr-project pyproject.toml uv.lock .python-version ./
 COPY pyproject.toml uv.lock .python-version /src/backend/
 # The model libraries first, so that a code change does not reinstall PyTorch.
-RUN uv sync --locked --no-dev --no-install-package nt2w
+RUN uv sync --locked --no-dev --no-default-groups --group "$TORCH_BUILD" --no-install-package nt2w
 COPY src /src/backend/src
-RUN uv sync --locked --no-dev --no-editable
+RUN uv sync --locked --no-dev --no-default-groups --group "$TORCH_BUILD" --no-editable
 
 FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS asr
 # FFmpeg converts the download and decodes it for the models (spec §18.1).

@@ -11,6 +11,8 @@ import importlib.util
 from collections.abc import Collection, Sequence
 from typing import Any
 
+import structlog
+
 from nt2w.asr.speech_models import (
     AlignedWord,
     AlignmentFailed,
@@ -22,6 +24,8 @@ from nt2w.asr.speech_models import (
 from nt2w.core.settings import ENVIRONMENT_PREFIX, JobSettings
 from nt2w.transcription.chunk_transcripts import LANGUAGE_CODES
 from nt2w.transcription.chunking import SAMPLE_RATE
+
+logger = structlog.stdlib.get_logger(__name__)
 
 ALIGNER_MODEL = "Qwen/Qwen3-ForcedAligner-0.6B"
 
@@ -146,7 +150,10 @@ class TransformersSpeechModels:
         if torch.backends.mps.is_available():
             gpus.append("mps")
         self._device = choose_device(device, gpus=gpus)
-        dtype = getattr(torch, choose_dtype(self._device))
+        dtype_name = choose_dtype(self._device)
+        dtype = getattr(torch, dtype_name)
+        # How an operator sees that the worker found the GPU (ADR-0026).
+        logger.info("speech models loading", device=self._device, dtype=dtype_name)
 
         checkpoint = transformers_checkpoint(model)
         self._processor: Any = transformers.AutoProcessor.from_pretrained(

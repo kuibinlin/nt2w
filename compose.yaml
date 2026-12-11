@@ -264,7 +264,8 @@ services:
   # The summary model's server (spec §17.5, ADR-0006), for an installation
   # that runs it here rather than elsewhere: only with `--profile ollama`. The
   # operator pulls the model named by NT2W_SUMMARY_MODEL once, with
-  # `docker compose exec ollama ollama pull <model>:<tag>`. CPU only (GPU: OD-18).
+  # `docker compose exec ollama ollama pull <model>:<tag>`. On the CPU, or on an
+  # NVIDIA GPU with compose.nvidia.yaml (ADR-0026).
   # Its API has no login, so it is on a network of its own that only `worker`
   # joins: not the transcription worker, which handles downloaded media.
   ollama:
