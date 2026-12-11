@@ -128,7 +128,7 @@ The weights are downloaded on first use, not shipped. A revision is a 40-charact
 |---|---|---|
 | Speech recognition (\`NT2W_TRANSCRIPTION_MODEL\`) | $(env_example_value NT2W_TRANSCRIPTION_MODEL), loaded as its \`-hf\` checkpoint | \`NT2W_TRANSCRIPTION_MODEL_REVISION\`: $(env_example_value NT2W_TRANSCRIPTION_MODEL_REVISION | grep . || echo "no default; the operator sets it") |
 | Forced alignment | $(sed -n 's/^ALIGNER_MODEL = "\(.*\)"$/\1/p' backend/src/nt2w/asr/transformers_models.py), loaded as its \`-hf\` checkpoint | \`NT2W_TRANSCRIPTION_ALIGNER_REVISION\`: $(env_example_value NT2W_TRANSCRIPTION_ALIGNER_REVISION | grep . || echo "no default; the operator sets it") |
-| Summaries (\`NT2W_SUMMARY_MODEL\`, an Ollama tag) | $(env_example_value NT2W_SUMMARY_MODEL | grep . || echo "none (OD-12): the operator chooses it") | The tag's digest, shown by \`ollama list\` on the server that runs it |
+| Summaries (\`NT2W_SUMMARY_MODEL\`, an Ollama tag) | $(sed -n 's/^# NT2W_SUMMARY_MODEL=//p' .env.example) by default (ADR-0027), set by the operator: \`.env.example\` leaves it commented out | The tag's ID, shown by \`ollama list\` on the server that runs it; the default's is in \`docs/dependency-baseline.md\` |
 
 ## Direct packages
 

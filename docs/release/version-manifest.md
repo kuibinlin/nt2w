@@ -73,7 +73,7 @@ The weights are downloaded on first use, not shipped. A revision is a 40-charact
 |---|---|---|
 | Speech recognition (`NT2W_TRANSCRIPTION_MODEL`) | Qwen/Qwen3-ASR-0.6B, loaded as its `-hf` checkpoint | `NT2W_TRANSCRIPTION_MODEL_REVISION`: no default; the operator sets it |
 | Forced alignment | Qwen/Qwen3-ForcedAligner-0.6B, loaded as its `-hf` checkpoint | `NT2W_TRANSCRIPTION_ALIGNER_REVISION`: no default; the operator sets it |
-| Summaries (`NT2W_SUMMARY_MODEL`, an Ollama tag) | none (OD-12): the operator chooses it | The tag's digest, shown by `ollama list` on the server that runs it |
+| Summaries (`NT2W_SUMMARY_MODEL`, an Ollama tag) | qwen3:4b-instruct by default (ADR-0027), set by the operator: `.env.example` leaves it commented out | The tag's ID, shown by `ollama list` on the server that runs it; the default's is in `docs/dependency-baseline.md` |
 
 ## Direct packages
 

@@ -198,7 +198,7 @@ Downloaded on first use by the operator's instance, never shipped with NT2W.
 | Model | Licence |
 |---|---|
 | Speech recognition and forced alignment: $(awk -F ' \\| ' 'index($1, "| Qwen/") == 1 { sub(/^\| /, "", $1); print $1 " | " $4 }' docs/dependency-baseline.md) |
-| The summary model (\`NT2W_SUMMARY_MODEL\`) | The operator's choice, under its own licence; \`ollama show --license <model>\` prints it |
+| The summary model (\`NT2W_SUMMARY_MODEL\`): qwen3:4b-instruct by default (ADR-0027) | $(baseline_licence "Summary model" qwen3:4b-instruct); another model under its own licence, which \`ollama show --license <model>\` prints |
 
 ## Python packages in the backend image
 
