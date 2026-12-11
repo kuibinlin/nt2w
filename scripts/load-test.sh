@@ -33,6 +33,9 @@ export NT2W_DATABASE_URL  # for the harness, which seeds and reads the database 
 # limit (60 a minute by default) is raised to its highest: each client searches
 # without pause. Sign-in is not limited per client without a trusted proxy.
 export NT2W_SEARCH_ACCOUNT_LIMIT=10000
+# Summaries switched off (ADR-0028): the seeded summary jobs wait, untouched,
+# instead of the worker asking a model server that this stack does not run.
+export NT2W_SUMMARY_MODEL=
 
 # Not the operator's .env: every setting at its default but those set above, so
 # that nothing in it (a summary model on a server elsewhere, say) turns on a
@@ -49,7 +52,7 @@ trap clean_up EXIT
 echo "Starting a stack of its own ($COMPOSE_PROJECT_NAME)"
 # Everything but the scheduler, whose checks would queue discovery jobs that
 # ask YouTube about made-up channels. The worker runs the burst's no-op jobs;
-# with no summary model set, it leaves the seeded summary jobs waiting.
+# with summaries switched off, it leaves the seeded summary jobs waiting.
 if ! compose up --build --detach --wait frontend api dispatcher worker >/dev/null 2>&1; then
   compose logs --tail 40 >&2
   echo "load-test FAILED: the stack did not start" >&2

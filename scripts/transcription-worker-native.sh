@@ -39,10 +39,7 @@ fail() {
   exit 1
 }
 
-# One value from the env file, without printing it.
-env_value() {
-  sed -n "s/^$1=//p" "$env_file" | tail -n 1
-}
+. scripts/env-file.sh # env_value
 
 # Whether this process is the worker. A process ID is reused once its process
 # has ended, and one that has ended but not been collected yet no longer shows
@@ -90,7 +87,13 @@ esac
 if [ "$mode" = start ]; then
   case "${COMPOSE_FILE:-$(env_value COMPOSE_FILE)}" in
     *compose.native-transcription.yaml*) ;;
-    *) exit 0 ;; # this installation keeps the worker in its container, or has none
+    *)
+      case ",${COMPOSE_PROFILES:-$(env_value COMPOSE_PROFILES)}," in
+        *,asr,*) ;; # the worker runs in its container
+        *) echo "No transcription worker runs on this machine, so videos wait to be transcribed: choose where it runs in $env_file (section 2 of .env.example)." ;;
+      esac
+      exit 0
+      ;;
   esac
 fi
 if [ -n "$(running_worker)" ]; then

@@ -28,20 +28,32 @@ SETTINGS = JobSettings(
 REVISION = "0123456789abcdef0123456789abcdef01234567"
 
 
-def test_c10_the_general_worker_runs_noop_and_discovery_and_no_processing() -> None:
+def test_c10_the_general_worker_runs_noop_discovery_and_summaries_and_no_processing() -> None:
     stages = general_stages(async_sessionmaker(), SETTINGS)
 
-    assert [stage.stage for stage in stages] == [JobStage.NOOP, JobStage.DISCOVERY]
+    assert [stage.stage for stage in stages] == [
+        JobStage.NOOP,
+        JobStage.DISCOVERY,
+        JobStage.SUMMARISE_VIDEO,
+    ]
 
 
-def test_wi017_c6_with_a_summary_model_the_general_worker_runs_summaries_one_at_a_time() -> None:
-    settings = SETTINGS.model_copy(update={"summary_model": "some-model:8b"})
-
-    stages = general_stages(async_sessionmaker(), settings)
+def test_wi017_c6_the_general_worker_runs_summaries_one_at_a_time_with_the_default_model() -> None:
+    """ADR-0028: summaries need no setting."""
+    stages = general_stages(async_sessionmaker(), SETTINGS)
 
     [summaries] = [stage for stage in stages if stage.stage == JobStage.SUMMARISE_VIDEO]
     assert summaries.concurrent_jobs == 1
-    assert JobStage.PROCESS_VIDEO not in [stage.stage for stage in stages]
+
+
+def test_wi017_c6_with_summaries_switched_off_the_general_worker_takes_no_summary_job() -> None:
+    switched_off = JobSettings(
+        database_url=SETTINGS.database_url, redis_url=SETTINGS.redis_url, summary_model=""
+    )
+
+    stages = general_stages(async_sessionmaker(), switched_off)
+
+    assert [stage.stage for stage in stages] == [JobStage.NOOP, JobStage.DISCOVERY]
 
 
 def test_wi022_a_worker_with_the_notification_key_also_sends_deliveries() -> None:
@@ -55,6 +67,7 @@ def test_wi022_a_worker_with_the_notification_key_also_sends_deliveries() -> Non
         JobStage.NOOP,
         JobStage.DISCOVERY,
         JobStage.DELIVERY,
+        JobStage.SUMMARISE_VIDEO,
     ]
 
 
@@ -82,16 +95,30 @@ def test_wi017_c6_the_transcription_worker_names_everything_it_lacks(
     monkeypatch.setattr(shutil, "which", lambda name: None)
     monkeypatch.setattr("nt2w.worker_main.missing_model_libraries", lambda: ["torch"])
 
-    problems = transcription_problems(SETTINGS)
+    # The 1.7B model has no tested commit to fall back on (ADR-0028).
+    untested_model = JobSettings(
+        database_url=SETTINGS.database_url,
+        redis_url=SETTINGS.redis_url,
+        transcription_model="Qwen/Qwen3-ASR-1.7B",
+    )
+
+    problems = transcription_problems(untested_model)
 
     assert problems == [
-        "NT2W_TRANSCRIPTION_MODEL_REVISION is not set",
-        "NT2W_TRANSCRIPTION_ALIGNER_REVISION is not set",
+        "NT2W_TRANSCRIPTION_MODEL_REVISION is not set, and Qwen/Qwen3-ASR-1.7B has no "
+        "tested commit to use instead",
         "torch not installed: run the worker in the asr/ environment",
         "ffmpeg is not installed",
     ]
     with pytest.raises(WorkerCannotStart, match="TRANSCRIPTION_MODEL_REVISION is not set"):
-        transcription_stages(async_sessionmaker(), SETTINGS)
+        transcription_stages(async_sessionmaker(), untested_model)
+
+
+def test_wi017_c6_the_default_model_lacks_no_revision(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr("nt2w.worker_main.missing_model_libraries", lambda: [])
+
+    assert transcription_problems(SETTINGS) == []
 
 
 def test_wi017_c6_a_transcription_worker_with_everything_runs_process_video_one_at_a_time(

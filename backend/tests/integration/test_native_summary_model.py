@@ -20,6 +20,8 @@ import stat
 import subprocess
 from pathlib import Path
 
+from nt2w.core.settings import DEFAULT_SUMMARY_MODEL
+
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "summary-model-native.sh"
 
@@ -203,14 +205,37 @@ def test_c2_a_model_already_on_this_machine_is_not_pulled_and_the_context_defaul
         run_script(tmp_path, "stop")
 
 
-def test_c2_with_no_model_set_the_server_starts_and_says_summaries_wait(tmp_path: Path) -> None:
+def test_c2_with_no_model_set_the_default_is_pulled_and_loaded(tmp_path: Path) -> None:
+    """ADR-0028: the same default as the worker's, so that both use one model."""
     prepare(tmp_path, CHOSEN)
 
     try:
         started = run_script(tmp_path, "start")
         assert started.returncode == 0, started.stderr
-        assert "NT2W_SUMMARY_MODEL is not set" in started.stderr
-        assert not (tmp_path / "loaded").exists()
+        assert (tmp_path / "pulled").read_text() == f"{DEFAULT_SUMMARY_MODEL}\n"
+        assert (tmp_path / "loaded").exists()
+    finally:
+        run_script(tmp_path, "stop")
+
+
+def test_c2_with_summaries_switched_off_no_server_is_started(tmp_path: Path) -> None:
+    prepare(tmp_path, "NT2W_SUMMARY_MODEL=\n" + CHOSEN)
+
+    started = run_script(tmp_path, "start")
+
+    assert started.returncode == 0, started.stderr
+    assert "Summaries are switched off" in started.stdout
+    assert not (tmp_path / "state").exists()
+    assert not (tmp_path / "environment").exists()  # the stand-in server never ran
+
+
+def test_c2_a_quoted_model_name_is_read_as_docker_compose_reads_it(tmp_path: Path) -> None:
+    prepare(tmp_path, 'NT2W_SUMMARY_MODEL="summary-model:placeholder"  # chosen\n' + CHOSEN)
+
+    try:
+        started = run_script(tmp_path, "start")
+        assert started.returncode == 0, started.stderr
+        assert (tmp_path / "pulled").read_text() == "summary-model:placeholder\n"
     finally:
         run_script(tmp_path, "stop")
 

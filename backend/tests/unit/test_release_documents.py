@@ -14,6 +14,12 @@ import re
 import subprocess
 from pathlib import Path
 
+from nt2w.core.settings import (
+    DEFAULT_SUMMARY_MODEL,
+    TESTED_ALIGNER_REVISION,
+    TESTED_MODEL_REVISIONS,
+)
+
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "version-manifest.sh"
 SETUP_GUIDE = ROOT / "docs" / "operations" / "setup.md"
@@ -73,3 +79,14 @@ def test_c2_a_stale_manifest_fails_the_check_and_says_how_to_fix_it(tmp_path: Pa
 
     assert result.returncode == 1
     assert "run make version-manifest" in result.stderr
+
+
+def test_env_example_shows_the_model_defaults_the_code_holds() -> None:
+    """ADR-0028: the version manifest and the notices read them from .env.example."""
+    shown = set((ROOT / ".env.example").read_text().splitlines())
+
+    assert {
+        f"# NT2W_TRANSCRIPTION_MODEL_REVISION={TESTED_MODEL_REVISIONS['Qwen/Qwen3-ASR-0.6B']}",
+        f"# NT2W_TRANSCRIPTION_ALIGNER_REVISION={TESTED_ALIGNER_REVISION}",
+        f"# NT2W_SUMMARY_MODEL={DEFAULT_SUMMARY_MODEL}",
+    } <= shown

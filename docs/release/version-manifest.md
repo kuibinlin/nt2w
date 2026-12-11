@@ -67,13 +67,13 @@ For development and checks only, never part of the stack:
 
 ## Models
 
-The weights are downloaded on first use, not shipped. A revision is a 40-character commit of the model's repository; without one the transcription worker refuses to start.
+The weights are downloaded on first use, not shipped. A revision is a 40-character commit of the model's repository. The defaults are the versions NT2W was tested with (ADR-0028); `.env` may set others.
 
 | Model | Default | Revision |
 |---|---|---|
-| Speech recognition (`NT2W_TRANSCRIPTION_MODEL`) | Qwen/Qwen3-ASR-0.6B, loaded as its `-hf` checkpoint | `NT2W_TRANSCRIPTION_MODEL_REVISION`: no default; the operator sets it |
-| Forced alignment | Qwen/Qwen3-ForcedAligner-0.6B, loaded as its `-hf` checkpoint | `NT2W_TRANSCRIPTION_ALIGNER_REVISION`: no default; the operator sets it |
-| Summaries (`NT2W_SUMMARY_MODEL`, an Ollama tag) | qwen3:4b-instruct by default (ADR-0027), set by the operator: `.env.example` leaves it commented out | The tag's ID, shown by `ollama list` on the server that runs it; the default's is in `docs/dependency-baseline.md` |
+| Speech recognition (`NT2W_TRANSCRIPTION_MODEL`) | Qwen/Qwen3-ASR-0.6B, loaded as its `-hf` checkpoint | `NT2W_TRANSCRIPTION_MODEL_REVISION`: `7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c` |
+| Forced alignment | Qwen/Qwen3-ForcedAligner-0.6B, loaded as its `-hf` checkpoint | `NT2W_TRANSCRIPTION_ALIGNER_REVISION`: `c07281df297b9905d24a508279258cccf987a064` |
+| Summaries (`NT2W_SUMMARY_MODEL`, an Ollama tag) | qwen3:4b-instruct by default (ADR-0027, ADR-0028); empty switches summaries off | The tag's ID, shown by `ollama list` on the server that runs it; the default's is in `docs/dependency-baseline.md` |
 
 ## Direct packages
 

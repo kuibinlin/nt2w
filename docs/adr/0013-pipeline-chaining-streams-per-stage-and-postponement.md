@@ -1,6 +1,6 @@
 # ADR-0013: Pipeline stages chain in the transaction that completes a job, run on a stream per stage in two worker roles, and wait without spending attempts when the cause lies outside the video
 
-- **Status:** Accepted under delegation, 2026-12-08; confirmed by the owner on 2026-12-11. A GPU build for NVIDIA hosts was added later by ADR-0026
+- **Status:** Accepted under delegation, 2026-12-08; confirmed by the owner on 2026-12-11. A GPU build for NVIDIA hosts was added later by ADR-0026; the model revisions and the summary model have defaults since ADR-0028
 - **Date:** 2026-12-08
 - **Decided by:** the agent building WI-017, under the owner's delegation; the owner confirms at hand-over
 - **Closes:** none (builds on ADR-0005, ADR-0006 and ADR-0008; OD-01, OD-12 and OD-18 stay open)

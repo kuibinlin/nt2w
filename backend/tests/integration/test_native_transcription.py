@@ -172,7 +172,7 @@ def test_c3_the_worker_does_not_start_beside_the_containers_worker(tmp_path: Pat
     assert environment_seen(tmp_path) == {}
 
 
-@pytest.mark.parametrize("password", ["", '"quoted"', "has space", "a@b"])
+@pytest.mark.parametrize("password", ["", 'has"quote', "has space", "a@b"])
 def test_c3_a_password_that_cannot_go_into_a_url_is_refused_with_its_name(
     tmp_path: Path, password: str
 ) -> None:
@@ -270,14 +270,43 @@ def test_c5_a_worker_that_cannot_start_fails_make_up_with_the_end_of_its_log(
 
 
 def test_c5_make_up_leaves_the_worker_alone_unless_env_chooses_it(tmp_path: Path) -> None:
-    prepare(tmp_path, ENV_FILE, uv=UV_RUNS_UNTIL_STOPPED)
+    prepare(tmp_path, ENV_FILE + "COMPOSE_PROFILES=asr,ollama\n", uv=UV_RUNS_UNTIL_STOPPED)
 
     result = run_script(tmp_path, "start")
     run_script(tmp_path, "stop")  # in case one started: leave nothing running
 
     assert result.returncode == 0, result.stderr
+    assert result.stdout == ""  # the worker runs in its container
     assert not (tmp_path / "state").exists()
     assert environment_seen(tmp_path) == {}
+
+
+def test_c5_make_up_says_when_no_transcription_worker_is_chosen(tmp_path: Path) -> None:
+    prepare(tmp_path, ENV_FILE + "COMPOSE_PROFILES=ollama\n", uv=UV_RUNS_UNTIL_STOPPED)
+
+    result = run_script(tmp_path, "start")
+
+    assert result.returncode == 0, result.stderr
+    assert "No transcription worker runs on this machine" in result.stdout
+    assert environment_seen(tmp_path) == {}
+
+
+def test_c3_values_are_read_as_docker_compose_reads_them(tmp_path: Path) -> None:
+    """A native worker must get what a container would: no quotes, spaces or comment around a value."""
+    revision = "0123456789abcdef0123456789abcdef01234567"
+    written = ENV_FILE.replace(
+        f"NT2W_TRANSCRIPTION_MODEL_REVISION={revision}",
+        f'NT2W_TRANSCRIPTION_MODEL_REVISION="{revision}"  \r',
+    ).replace("NT2W_JOB_MAX_ATTEMPTS=3", "NT2W_JOB_MAX_ATTEMPTS=3  # fewer than usual")
+    prepare(tmp_path, written + "NT2W_TRANSCRIPTION_DEVICE= 'cpu'\n")
+
+    result = run_script(tmp_path)
+
+    seen = environment_seen(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert seen["NT2W_TRANSCRIPTION_MODEL_REVISION"] == revision
+    assert seen["NT2W_JOB_MAX_ATTEMPTS"] == "3"
+    assert seen["NT2W_TRANSCRIPTION_DEVICE"] == "cpu"  # the last line that sets it
 
 
 def test_c5_make_down_with_no_worker_running_does_nothing(tmp_path: Path) -> None:

@@ -186,8 +186,8 @@ services:
     command: ["python", "-m", "nt2w.jobs.dispatcher"]
 
   # Runs discovery, no-op, summary and delivery jobs
-  # (backend/src/nt2w/worker_main.py, role "general"). Summaries wait until
-  # NT2W_SUMMARY_MODEL is set. It sends notifications, so it holds the key
+  # (backend/src/nt2w/worker_main.py, role "general"). Summaries wait while
+  # NT2W_SUMMARY_MODEL is set empty (ADR-0028). It sends notifications, so it holds the key
   # that reads destinations' credentials; it handles no downloaded media,
   # which the transcription worker does (spec §17.7).
   worker:
@@ -208,7 +208,8 @@ services:
       NT2W_DISCOVERY_HISTORY_MAX_VIDEOS: ${NT2W_DISCOVERY_HISTORY_MAX_VIDEOS:-200}
       NT2W_DISCOVERY_HISTORY_CONCURRENT_WALKS: ${NT2W_DISCOVERY_HISTORY_CONCURRENT_WALKS:-2}
       NT2W_SUMMARY_BASE_URL: ${NT2W_SUMMARY_BASE_URL:-http://ollama:11434/v1}
-      # Unset in the container unless set in .env: empty would be refused.
+      # Unset in the container unless set in .env, so that the settings' default
+      # holds; set empty, it switches summaries off (ADR-0028).
       NT2W_SUMMARY_MODEL:
       NT2W_SUMMARY_CONTEXT_TOKENS: ${NT2W_SUMMARY_CONTEXT_TOKENS:-8192}
       NT2W_SUMMARY_TIMEOUT_SECONDS: ${NT2W_SUMMARY_TIMEOUT_SECONDS:-600}
@@ -223,8 +224,8 @@ services:
   # the speech models, in one process (ADR-0001, ADR-0008, ADR-0013). Only with
   # `--profile asr`: its image carries PyTorch, so `make up` neither builds nor
   # starts it, and process_video jobs wait in their stream until it runs. The
-  # operator sets the model revisions first; the worker refuses to start
-  # without them. The models are downloaded on the first job, into a volume.
+  # model revisions default to the tested ones (ADR-0028). The models are
+  # downloaded on the first job, into a volume.
   transcription-worker:
     <<: *jobs
     profiles: [asr]

@@ -47,17 +47,18 @@ MIN_NEW_TOKENS = 128
 
 
 def transformers_speech_models(settings: JobSettings) -> SpeechModelsOnce:
-    """The configured models, to be loaded on first use; refused unless both revisions are pinned.
+    """The configured models, to be loaded on first use; refused unless the model's revision is pinned.
 
     Raises:
-        TranscriptionError: a revision is not set, naming its variable.
+        TranscriptionError: the model's revision is not set, naming its variable.
     """
     model_revision = settings.transcription_model_revision
     aligner_revision = settings.transcription_aligner_revision
     if model_revision is None:
-        raise _not_pinned("TRANSCRIPTION_MODEL_REVISION")
-    if aligner_revision is None:
-        raise _not_pinned("TRANSCRIPTION_ALIGNER_REVISION")
+        raise TranscriptionError(
+            f"{ENVIRONMENT_PREFIX}TRANSCRIPTION_MODEL_REVISION is not set: "
+            "pin the model's commit before loading it"
+        )
     return SpeechModelsOnce(
         asr_model=f"{settings.transcription_model}@{model_revision}",
         aligner_model=f"{ALIGNER_MODEL}@{aligner_revision}",
@@ -73,12 +74,6 @@ def transformers_speech_models(settings: JobSettings) -> SpeechModelsOnce:
 def missing_model_libraries() -> list[str]:
     """The model libraries this environment lacks, found without importing them (they are heavy)."""
     return [name for name in MODEL_LIBRARIES if importlib.util.find_spec(name) is None]
-
-
-def _not_pinned(variable: str) -> TranscriptionError:
-    return TranscriptionError(
-        f"{ENVIRONMENT_PREFIX}{variable} is not set: pin the model's commit before loading it"
-    )
 
 
 def transformers_checkpoint(model: str) -> str:
