@@ -55,13 +55,13 @@ An operator can read, in one page, how fast NT2W is on the host it runs on (tran
 
 ## Done checklist
 
-- [ ] Every criterion has a passing test (or a dated manual check), recorded in `docs/traceability.md` for `AC-` criteria
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] Dependencies added are pinned and recorded; nothing unlisted was added without asking
-- [ ] No secret, credential or transcript text in logs, fixtures or commits
-- [ ] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done; findings handled
+- [x] Every criterion has a passing test (or a dated manual check), recorded in `docs/traceability.md` for `AC-` criteria
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [x] Dependencies added are pinned and recorded; nothing unlisted was added without asking
+- [x] No secret, credential or transcript text in logs, fixtures or commits
+- [x] Specification, ADRs, open decisions and code agree
+- [x] Independent review done; findings handled
 
 ## Evidence
 
@@ -70,6 +70,7 @@ An operator can read, in one page, how fast NT2W is on the host it runs on (tran
 - **C3, C4.** `docs/operations/benchmark.md`: each figure with its date and source (the jobs table, WI-023, WI-024, the load test); "Not measured" lists what is missing; each SLO S1 to S7 names its measurement and the command that checks it. S7 for an hour-long video is stated as partly an estimate.
 - **C5.** ADR-0025 closes OD-01; the spec's §2, §16, §17.9 and revision history (`31abaaa`); OD-24's row; the roadmap's slice 5; the load-test gate row in `docs/traceability.md`; CLAUDE.md's state line and commands.
 
+- **Checks (2026-12-11).** `make check`: backend 1647 passed, frontend 252 passed; format, lint, types and API types clean. After the review's fixes (documents and the SQL only): `make format-check` clean, `make pipeline-timings` prints the same eight rows.
 - **Review (change-reviewer, 2026-12-11).** Every figure checked against its source, with no invented number; `make pipeline-timings` re-run, identical. Seven findings, all fixed in `5cefba5`: the benchmark gate row in `docs/traceability.md` still said "not yet"; the page called the day-to-day drop a property of the Mac, where the cause was not found (now stated, with the one known difference: the owner's stack ran beside the test); S6 rested on one video but started at 10 minutes (now 30, where it was measured); the SQL could repeat a video with a second summary job or summary (now one row per job); S1 named the video page, timed only as a `404`; the Mandarin video's 162 s wait was unexplained (the worker's log shows a worker restart, and gives its download, 13.6 s, and its transcription alone, about 16×); small wording.
 
 ## Follow-ups
