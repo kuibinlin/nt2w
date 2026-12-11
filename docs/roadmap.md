@@ -62,7 +62,7 @@ Goal: a discovered video becomes an aligned transcript and a summary, once.
 | 4 | Transcription worker | Models loaded once, heartbeat during inference, SIGTERM release, truncation flag, alignment failure handling (FR-09; AC-10, AC-23, AC-29, AC-31) | OD-01, OD-03, OD-14, OD-18 | Done (WI-014) |
 | 5 | Transcript storage | Canonical segments, derived full text, atomic replacement (FR-10; AC-11) | OD-16 | Done (WI-013) |
 | 6 | Summary stage | Local model through the OpenAI-compatible API, chunk and consolidate, variant key, transcript treated as untrusted text (FR-11; AC-08) | OD-12, OD-13 | Done (WI-012) |
-| 7 | Pipeline end to end | Stage chaining through the queue, idempotent repeats (AC-07), evaluation on real English and Mandarin videos (AC-09), first benchmark | OD-01 | Done (WI-017): chaining, repeats and containers built; AC-09 checked by hand for English only, and the benchmark not verified |
+| 7 | Pipeline end to end | Stage chaining through the queue, idempotent repeats (AC-07), evaluation on real English and Mandarin videos (AC-09), first benchmark | OD-01 | Done (WI-017): chaining, repeats and containers built; AC-09 checked by hand in English (2026-12-08) and Mandarin (2026-12-11); the benchmark in WI-034 |
 
 Exit gate: AC-07 to AC-11, AC-23, AC-25 to AC-31.
 
