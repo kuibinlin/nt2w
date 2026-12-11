@@ -6,6 +6,18 @@ It runs with Docker Compose: a Next.js frontend, a FastAPI backend with its work
 
 ## Running it
 
+Quick start, on a Mac or Linux with Docker, git, make, openssl, jq, uv, fnm and pnpm:
+
+```sh
+git clone <repository address> nt2w && cd nt2w
+make install      # creates .env, with its secrets
+# In .env, choose where transcription and summaries run (section 2)
+make up
+make create-admin ADMIN_USERNAME=<name> ADMIN_EMAIL=<address>
+```
+
+Then sign in at http://127.0.0.1:3000. The top of [`.env.example`](.env.example) lists the same steps with the one or two that depend on your choice, and every setting with its default.
+
 [`docs/operations/setup.md`](docs/operations/setup.md) takes an operator from a clean host to a running instance: install, settings, transcription and summaries, the first administrator, HTTPS behind a reverse proxy, monitoring, backups and upgrades. Backups and restores: [`docs/operations/backup-and-restore.md`](docs/operations/backup-and-restore.md).
 
 ## Working on it
