@@ -5,8 +5,9 @@ exactly the image and digest of compose.yaml's postgres service. Docker Compose
 resolves the file as it would when the stack starts, here from the placeholder
 values in `.env.example`.
 
-That image declares a VOLUME the backup service never uses; the last test
-keeps each new backup container from leaving an empty unnamed volume behind.
+That image declares a VOLUME the backup service never uses;
+`test_every_volume_the_backup_image_declares_has_a_mount_of_its_own` keeps
+each new backup container from leaving an empty unnamed volume behind.
 """
 
 import json
@@ -87,7 +88,7 @@ def test_c7_the_dumps_go_to_a_named_volume_unless_a_host_folder_is_set() -> None
 def volumes_declared_by(image: str) -> set[str]:
     """The paths `image` declares as VOLUME, pulling it first if it is not here yet."""
     if subprocess.run(["docker", "image", "inspect", image], capture_output=True).returncode != 0:
-        subprocess.run(["docker", "pull", "--quiet", image], capture_output=True, check=True)
+        subprocess.run(["docker", "pull", "--quiet", image], check=True)
     inspected = subprocess.run(
         ["docker", "image", "inspect", "--format", "{{json .Config.Volumes}}", image],
         capture_output=True,
@@ -99,7 +100,10 @@ def volumes_declared_by(image: str) -> set[str]:
 
 def test_every_volume_the_backup_image_declares_has_a_mount_of_its_own() -> None:
     # Docker gives an unmounted declared path a new unnamed volume with every
-    # new container, and `docker compose down` leaves it behind.
+    # new container, and `docker compose down` leaves it behind. The backup
+    # image declares what its base declares, and
+    # test_c7_the_backup_image_is_built_on_the_databases_image keeps that base
+    # the postgres image.
     service = resolved_backup_service()
     mounted = {mount["target"] for mount in service["volumes"]}
     mounted |= {entry.split(":")[0] for entry in service.get("tmpfs", [])}
