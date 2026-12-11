@@ -113,7 +113,7 @@ Each holds for this Mac, at up to 10 people using NT2W at the same moment, a lib
 - Transcription and summaries running at the same moment on the GPU.
 - More than one transcription worker.
 - Discovery against YouTube at the scale of the capacity model.
-- Mandarin's accuracy and alignment (AC-09: the owner's check by hand).
+- Mandarin's alignment beyond the start of one video: the owner checked a time near the start of the Mandarin video above on 2026-12-11, and it landed on the words (AC-09).
 - Qwen3-ASR-1.7B: only 0.6B, the default, was measured (OD-03 compares them).
 
 ## Measuring again

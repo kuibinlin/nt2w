@@ -75,5 +75,6 @@ An operator can read, in one page, how fast NT2W is on the host it runs on (tran
 
 ## Follow-ups
 
-- **The owner confirms the SLOs** (OD-24 closes then) and, with the Mandarin check (AC-09), can add that video's times with `make pipeline-timings`.
+- **The owner confirms the SLOs** (OD-24 closes then).
+- **AC-09, Mandarin (2026-12-11, the owner):** in the Mandarin video of the benchmark, a time near the start of the Timestamped tab played on YouTube at the words shown; recorded in `docs/traceability.md`.
 - **Measure what is missing** when it happens on its own: an hour-long video from found to summary, and transcription and a summary at once on the GPU.
