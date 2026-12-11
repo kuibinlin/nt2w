@@ -1,6 +1,6 @@
 # WI-034: NT2W's speed on the owner's Mac is measured and written down, with provisional SLOs set from it
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M6 (slice 5, "Load and benchmark": the benchmark and the SLOs)
 - **Requirements:** §12 (measurable SLOs), §16 (benchmark on the deployment host), §17.8, §17.9; OD-24's open part
 - **Spec sections:** §12, §16, §17.8, §17.9; ADR-0020, ADR-0025
@@ -29,7 +29,7 @@ An operator can read, in one page, how fast NT2W is on the host it runs on (tran
 
 | Criterion | Statement | Test level | What the test does |
 |---|---|---|---|
-| C1 | The load test passes on the current code, with no error and no isolation violation, and its results are recorded with the date, the code and the machine | manual (`make load-test`) | Run it; replace the run recorded in `docs/operations/load-test-results.md` |
+| C1 | The load test passes on the current code, with no error and no isolation violation, and its results are recorded with the date, the code and the machine | manual (`make load-test`) | Run it; record it in `docs/operations/benchmark.md`, with a pointer from `load-test-results.md` |
 | C2 | Each real video's times on the host can be printed by one command, with no title, transcript or personal data in the output | manual | `make pipeline-timings` against the running stack; read the output |
 | C3 | `docs/operations/benchmark.md` gives every figure with its date and source, and says what was not measured | review | Read against the sources |
 | C4 | Each SLO is met by the measurement it comes from, with room to spare, and names how it is measured | review | Each SLO against its row in the benchmark |
@@ -51,7 +51,7 @@ An operator can read, in one page, how fast NT2W is on the host it runs on (tran
 
 ## Progress
 
-2026-12-11: the owner asked for the benchmark ("if you can do it just go ahead"). Started on `wi-034-benchmark-and-slos`.
+2026-12-11: the owner asked for the benchmark ("if you can do it just go ahead"). Built on `wi-034-benchmark-and-slos`. Surprise: the same Mac served about a third fewer requests than on 2026-12-09, for old and new code alike, so the SLOs are set from the slower day. The pipeline figures needed no new download: the owner's stack had processed eight videos, one of them a 33-minute Mandarin video.
 
 ## Done checklist
 
@@ -65,4 +65,12 @@ An operator can read, in one page, how fast NT2W is on the host it runs on (tran
 
 ## Evidence
 
+- **C1 (2026-12-11).** `make load-test`, 02:23 to 02:37 UTC, on `972f482`: every check passed; 79.7, 77.7 and 74.3 requests a second at 10, 50 and 100 clients; no error; 173,525 videos checked and 1,200 probes, 0 isolation violations; the burst of 5,000 jobs published within 55.3 s. To tell the code from the machine, the same test on the code before WI-032 (`5675355`, in a worktree, straight after): 69.8, 75.0 and 72.6 a second, 0 violations. Seeding took 509 s and 495 s, against 311 s on 2026-12-09.
+- **C2 (2026-12-11).** `make pipeline-timings` against the owner's running stack printed eight videos (date, language, model, lengths and seconds; no title, transcript or account), as in `docs/operations/benchmark.md`.
+- **C3, C4.** `docs/operations/benchmark.md`: each figure with its date and source (the jobs table, WI-023, WI-024, the load test); "Not measured" lists what is missing; each SLO S1 to S7 names its measurement and the command that checks it. S7 for an hour-long video is stated as partly an estimate.
+- **C5.** ADR-0025 closes OD-01; the spec's §2, §16, §17.9 and revision history (`31abaaa`); OD-24's row; the roadmap's slice 5; the load-test gate row in `docs/traceability.md`; CLAUDE.md's state line and commands.
+
 ## Follow-ups
+
+- **The owner confirms the SLOs** (OD-24 closes then) and, with the Mandarin check (AC-09), can add that video's times with `make pipeline-timings`.
+- **Measure what is missing** when it happens on its own: an hour-long video from found to summary, and transcription and a summary at once on the GPU.
