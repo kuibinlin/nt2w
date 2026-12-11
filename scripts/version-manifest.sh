@@ -53,21 +53,21 @@ pinned_images() {
     '
 }
 
-# The default of a setting as .env.example gives it, or nothing when it is
-# commented out (no default).
+# The value .env.example sets for a setting, or nothing when its line is
+# commented out.
 env_example_value() {
   sed -n "s/^$1=//p" .env.example
 }
 
-# The default summary model (ADR-0027): .env.example names it on a line left
-# commented out, since uncommented it would start summaries on every install.
-default_summary_model() {
-  model=$(sed -n 's/^# NT2W_SUMMARY_MODEL=//p' .env.example)
-  [ "$(printf '%s\n' "$model" | grep -c .)" -eq 1 ] || {
-    echo ".env.example must name the default summary model on one line: # NT2W_SUMMARY_MODEL=<model>:<tag>" >&2
+# A default the code holds, as .env.example shows it on a line left commented
+# out (the models of ADR-0028; a unit test keeps the two the same).
+code_default() {
+  value=$(sed -n "s/^# $1=//p" .env.example)
+  [ "$(printf '%s\n' "$value" | grep -c .)" -eq 1 ] || {
+    echo ".env.example must show the default of $1 on one line: # $1=<value>" >&2
     exit 1
   }
-  echo "$model"
+  echo "$value"
 }
 
 write_manifest() {
@@ -133,13 +133,13 @@ $(pinned_images scripts/*.sh .github/workflows/ci.yml)
 
 ## Models
 
-The weights are downloaded on first use, not shipped. A revision is a 40-character commit of the model's repository; without one the transcription worker refuses to start.
+The weights are downloaded on first use, not shipped. A revision is a 40-character commit of the model's repository. The defaults are the versions NT2W was tested with (ADR-0028); \`.env\` may set others.
 
 | Model | Default | Revision |
 |---|---|---|
-| Speech recognition (\`NT2W_TRANSCRIPTION_MODEL\`) | $(env_example_value NT2W_TRANSCRIPTION_MODEL), loaded as its \`-hf\` checkpoint | \`NT2W_TRANSCRIPTION_MODEL_REVISION\`: $(env_example_value NT2W_TRANSCRIPTION_MODEL_REVISION | grep . || echo "no default; the operator sets it") |
-| Forced alignment | $(sed -n 's/^ALIGNER_MODEL = "\(.*\)"$/\1/p' backend/src/nt2w/asr/transformers_models.py), loaded as its \`-hf\` checkpoint | \`NT2W_TRANSCRIPTION_ALIGNER_REVISION\`: $(env_example_value NT2W_TRANSCRIPTION_ALIGNER_REVISION | grep . || echo "no default; the operator sets it") |
-| Summaries (\`NT2W_SUMMARY_MODEL\`, an Ollama tag) | $summary_model by default (ADR-0027), set by the operator: \`.env.example\` leaves it commented out | The tag's ID, shown by \`ollama list\` on the server that runs it; the default's is in \`docs/dependency-baseline.md\` |
+| Speech recognition (\`NT2W_TRANSCRIPTION_MODEL\`) | $(env_example_value NT2W_TRANSCRIPTION_MODEL), loaded as its \`-hf\` checkpoint | \`NT2W_TRANSCRIPTION_MODEL_REVISION\`: \`$model_revision\` |
+| Forced alignment | $(sed -n 's/^ALIGNER_MODEL = "\(.*\)"$/\1/p' backend/src/nt2w/asr/transformers_models.py), loaded as its \`-hf\` checkpoint | \`NT2W_TRANSCRIPTION_ALIGNER_REVISION\`: \`$aligner_revision\` |
+| Summaries (\`NT2W_SUMMARY_MODEL\`, an Ollama tag) | $summary_model by default (ADR-0027, ADR-0028); empty switches summaries off | The tag's ID, shown by \`ollama list\` on the server that runs it; the default's is in \`docs/dependency-baseline.md\` |
 
 ## Direct packages
 
@@ -226,7 +226,9 @@ $(docker_value docker image ls --filter 'reference=nt2w-*' --format '| {{.Reposi
 EOF
 }
 
-summary_model=$(default_summary_model)
+summary_model=$(code_default NT2W_SUMMARY_MODEL)
+model_revision=$(code_default NT2W_TRANSCRIPTION_MODEL_REVISION)
+aligner_revision=$(code_default NT2W_TRANSCRIPTION_ALIGNER_REVISION)
 work=$(mktemp)
 trap 'rm -f "$work"' EXIT
 write_manifest >"$work"

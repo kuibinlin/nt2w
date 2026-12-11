@@ -147,8 +147,8 @@ baseline_licence() {
   ' docs/dependency-baseline.md
 }
 
-# The default summary model (ADR-0027), named on a line of .env.example left
-# commented out (scripts/version-manifest.sh reads it the same way).
+# The default summary model (ADR-0027, ADR-0028), shown on a line of
+# .env.example left commented out (scripts/version-manifest.sh reads it the same way).
 summary_model=$(sed -n 's/^# NT2W_SUMMARY_MODEL=//p' .env.example)
 [ "$(printf '%s\n' "$summary_model" | grep -c .)" -eq 1 ] || {
   echo ".env.example must name the default summary model on one line: # NT2W_SUMMARY_MODEL=<model>:<tag>" >&2

@@ -1,6 +1,6 @@
 # ADR-0027: qwen3:4b-instruct is the default summary model
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-0028, which makes the model the code's default
 - **Date:** 2026-12-11
 - **Decided by:** owner
 - **Closes:** OD-12

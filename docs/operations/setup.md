@@ -57,8 +57,8 @@ The default stack signs people in, follows channels and finds videos, but transc
 COMPOSE_PROFILES=asr,ollama
 ```
 
-- **Transcription** needs the two model revisions: the 40-character commits of `Qwen/Qwen3-ASR-0.6B-hf` and `Qwen/Qwen3-ForcedAligner-0.6B-hf` on Hugging Face. For the larger model, set `NT2W_TRANSCRIPTION_MODEL=Qwen/Qwen3-ASR-1.7B` and take its revision from `Qwen/Qwen3-ASR-1.7B-hf`. Without them the worker refuses to start. Each repository's page lists its commits; the newest is also `curl -s https://huggingface.co/api/models/Qwen/Qwen3-ASR-0.6B-hf | jq -r .sha`. Set `NT2W_TRANSCRIPTION_MODEL_REVISION` and `NT2W_TRANSCRIPTION_ALIGNER_REVISION`, and the CPU and memory limits `NT2W_TRANSCRIPTION_CPUS` and `NT2W_TRANSCRIPTION_MEMORY`. The models are downloaded on the first job, into the `model-cache` volume (about 3.5 GB for the default models, as `scripts/transcription-worker-native.sh` notes).
-- **Summaries** need a model: set `NT2W_SUMMARY_MODEL` to an Ollama tag, `qwen3:4b-instruct` by default (ADR-0027; `ollama list` should show the ID `0edcdef34593`), and `NT2W_SUMMARY_CONTEXT_TOKENS` to the context the worker sizes its prompts for. After `make up`, pull the model once: `docker compose exec ollama ollama pull <model>:<tag>`. Check its licence with `docker compose exec ollama ollama show --license <model>:<tag>`: model licences differ, and some forbid commercial use (`docs/release/licence-review.md`).
+- **Transcription** uses the model versions NT2W was tested with: the Qwen3-ASR-0.6B and forced-aligner commits that `NT2W_TRANSCRIPTION_MODEL_REVISION` and `NT2W_TRANSCRIPTION_ALIGNER_REVISION` default to (ADR-0028; `docs/release/version-manifest.md` lists them). Set them only to run other versions, and test those first. The larger model, `NT2W_TRANSCRIPTION_MODEL=Qwen/Qwen3-ASR-1.7B`, has no tested commit: set its revision to a commit of `Qwen/Qwen3-ASR-1.7B-hf`, such as the newest, `curl -s https://huggingface.co/api/models/Qwen/Qwen3-ASR-1.7B-hf | jq -r .sha`; without it the worker refuses to start and says why. In a container, set the CPU and memory limits `NT2W_TRANSCRIPTION_CPUS` and `NT2W_TRANSCRIPTION_MEMORY`. The models are downloaded on the first job, into the `model-cache` volume (about 3.5 GB for the default models, as `scripts/transcription-worker-native.sh` notes).
+- **Summaries** use `qwen3:4b-instruct` unless `NT2W_SUMMARY_MODEL` names another Ollama tag (ADR-0027, ADR-0028; `ollama list` should show the ID `0edcdef34593`); `NT2W_SUMMARY_MODEL=`, set empty, switches summaries off. `NT2W_SUMMARY_CONTEXT_TOKENS` is the context the worker sizes its prompts for. After `make up`, pull the model once: `docker compose exec ollama ollama pull qwen3:4b-instruct`, or the model you set; until then summaries wait. For another model, check its licence with `docker compose exec ollama ollama show --license <model>:<tag>`: model licences differ, and some forbid commercial use (`docs/release/licence-review.md`).
 
 **Natively on a Mac**, to use its GPU, which a container cannot reach: keep `asr` and `ollama` out of `COMPOSE_PROFILES` and name the native compose files instead (`.env.example` explains each):
 
@@ -189,7 +189,7 @@ The backend's logs are one JSON object per line (`NT2W_LOG_FORMAT=json`), with r
 - [ ] `make install`; `.env` exists and is readable by you only.
 - [ ] `make backup-key`, stored apart from the dumps, with its passphrase elsewhere.
 - [ ] `NT2W_SESSION_COOKIE_SECURE=true`, `NT2W_PUBLIC_URL`, `NT2W_TRUSTED_PROXY_HOPS=1` behind the proxy.
-- [ ] Transcription and summaries chosen, revisions and model set, the model's licence read.
+- [ ] Where transcription and summaries run chosen in `.env`; any model other than the defaults tested, and its licence read.
 - [ ] `make up`; `docker compose ps` shows every service healthy.
 - [ ] `make create-admin`; an administrator's destination added and tested.
 - [ ] HTTPS through the reverse proxy; nothing else exposed.
