@@ -23,17 +23,13 @@ from sqlalchemy import Select, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from nt2w.core.settings import ENVIRONMENT_PREFIX, Settings
+from nt2w.core.settings import Settings
 from nt2w.summaries.chat_model import ChatModel
 from nt2w.summaries.openai_compatible import OpenAICompatibleChatModel
 from nt2w.summaries.summarising import configuration_key, summarise
 from nt2w.summaries.tables import Summary
 
 logger = structlog.stdlib.get_logger(__name__)
-
-
-class SummaryModelNotConfigured(Exception):
-    """No summary model is set, so no summary can be written (OD-12)."""
 
 
 @dataclass(frozen=True)
@@ -58,10 +54,6 @@ class StoredSummary:
 
 def chat_model_from_settings(settings: Settings) -> ChatModel:
     """The configured chat model. The one place a summary provider is chosen (ADR-0006)."""
-    if settings.summary_model is None:
-        raise SummaryModelNotConfigured(
-            f"{ENVIRONMENT_PREFIX}SUMMARY_MODEL is not set: no summary model is chosen yet"
-        )
     return OpenAICompatibleChatModel(
         base_url=str(settings.summary_base_url),
         name=settings.summary_model,

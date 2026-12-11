@@ -47,6 +47,12 @@ MIN_METRICS_TOKEN_LENGTH = 32
 # A model revision is pinned to a git commit on Hugging Face, never a branch or tag.
 COMMIT_ID_PATTERN = r"^[0-9a-f]{40}$"
 
+# The models NT2W was tested with, used unless the operator sets others (ADR-0028).
+# The 1.7B speech model has no tested commit, so the operator must give one.
+TESTED_MODEL_REVISIONS = {"Qwen/Qwen3-ASR-0.6B": "7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c"}
+TESTED_ALIGNER_REVISION = "c07281df297b9905d24a508279258cccf987a064"
+DEFAULT_SUMMARY_MODEL = "qwen3:4b-instruct"  # ADR-0027
+
 
 class SettingsError(Exception):
     """The environment is missing a setting or holds an invalid one."""
@@ -95,11 +101,10 @@ class Settings(BaseSettings):
     """How long to wait on YouTube for each step of finding a channel from its handle."""
 
     # The summary model (FR-11, ADR-0006): a local Ollama through its
-    # OpenAI-compatible API. No default here: summaries run once the operator sets
-    # the model, which the documents give as qwen3:4b-instruct (ADR-0027).
+    # OpenAI-compatible API.
     summary_base_url: HttpUrl = HttpUrl("http://ollama:11434/v1")
-    summary_model: str | None = Field(default=None, min_length=1)
-    """The model's name on the server, quantisation included (an Ollama tag). Summaries wait until it is set."""
+    summary_model: str = Field(default=DEFAULT_SUMMARY_MODEL, min_length=1)
+    """The model's name on the server, quantisation included (an Ollama tag)."""
 
     summary_context_tokens: int = Field(default=8192, ge=8192, le=1_048_576)
     """The context the server gives the model; prompts are sized to fit it.
@@ -428,10 +433,12 @@ class JobSettings(Settings):
     """Qwen3-ASR's size: 0.6B until the benchmark on the deployment host (ADR-0008, OD-03)."""
 
     transcription_model_revision: str | None = Field(default=None, pattern=COMMIT_ID_PATTERN)
-    """The commit of the model's `-hf` checkpoint; the worker loads no model without it (spec §18.4)."""
+    """The commit of the model's `-hf` checkpoint (spec §18.4); unset, the tested one, if the model has one."""
 
-    transcription_aligner_revision: str | None = Field(default=None, pattern=COMMIT_ID_PATTERN)
-    """The commit of Qwen3-ForcedAligner-0.6B's `-hf` checkpoint; required like the model's."""
+    transcription_aligner_revision: str = Field(
+        default=TESTED_ALIGNER_REVISION, pattern=COMMIT_ID_PATTERN
+    )
+    """The commit of Qwen3-ForcedAligner-0.6B's `-hf` checkpoint."""
 
     transcription_device: Literal["auto", "cpu", "cuda", "mps"] = "auto"
     """Where the models run; auto takes a CUDA GPU when PyTorch can use one, else a Mac's GPU (mps, for a worker running natively there), else the CPU."""
@@ -452,6 +459,12 @@ class JobSettings(Settings):
 
     notify_historical: bool = False
     """Notify about older videos, found by a check of past dates (ADR-0018). Off, so that a backfill does not flood anyone."""
+
+    @model_validator(mode="after")
+    def _tested_model_revision_by_default(self) -> JobSettings:
+        if self.transcription_model_revision is None:
+            self.transcription_model_revision = TESTED_MODEL_REVISIONS.get(self.transcription_model)
+        return self
 
     @model_validator(mode="after")
     def _abandoned_folders_must_outlast_a_job(self) -> JobSettings:

@@ -99,16 +99,16 @@ def test_hashing_that_could_exceed_its_memory_budget_names_both_variables(
     assert "NT2W_PASSWORD_HASH_CONCURRENCY" in str(refused.value)
 
 
-def test_summary_settings_default_to_a_local_server_and_no_model(
+def test_summary_settings_default_to_a_local_server_and_the_chosen_model(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """WI-012 C7: the code chooses no model; the operator sets it (ADR-0006, ADR-0027)."""
+    """WI-012 C7: the default model is qwen3:4b-instruct; the operator may set another (ADR-0027, ADR-0028)."""
     monkeypatch.setenv(VARIABLE, "postgresql+psycopg://nt2w@postgres:5432/nt2w")
 
     settings = load_settings()
 
     assert str(settings.summary_base_url) == "http://ollama:11434/v1"
-    assert settings.summary_model is None
+    assert settings.summary_model == "qwen3:4b-instruct"
     assert settings.summary_context_tokens == 8192
     assert settings.summary_timeout_seconds == 600
 

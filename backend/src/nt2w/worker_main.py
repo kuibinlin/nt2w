@@ -46,7 +46,7 @@ from nt2w.notifications.deliveries import deliver
 from nt2w.pipeline.rediscovery import queue_what_is_missing
 from nt2w.pipeline.summary_stage import summary_work
 from nt2w.pipeline.transcription_stage import transcription_work, youtube_audio
-from nt2w.summaries.service import SummaryModelNotConfigured, chat_model_from_settings
+from nt2w.summaries.service import chat_model_from_settings
 
 # How often the transcription worker removes job folders a killed worker left behind (FR-07).
 SWEEP_EVERY_SECONDS = 3600
@@ -66,10 +66,10 @@ class WorkerCannotStart(Exception):
 def general_stages(
     sessions: async_sessionmaker[AsyncSession], settings: JobSettings
 ) -> list[StageWorker]:
-    """The general worker's stages: no-op, discovery, and deliveries and summaries once configured.
+    """The general worker's stages: no-op, discovery, summaries, and deliveries once configured.
 
-    Deliveries need the notification key (spec §17.7), summaries a summary model
-    (ADR-0006). A video discovery finds again gets what it lacks: its summary
+    Deliveries need the notification key (spec §17.7). Summaries always run;
+    while their model's server cannot be reached they wait (ADR-0013, ADR-0028). A video discovery finds again gets what it lacks: its summary
     job, or its deliveries (`pipeline.rediscovery`, FR-08).
     """
     discover = partial(
@@ -85,17 +85,10 @@ def general_stages(
         stages.append(StageWorker(JobStage.DELIVERY, partial(deliver, sessions, settings, cipher)))
     else:
         logger.warning("deliveries wait: NT2W_NOTIFICATION_KEY is not set")
-    try:
-        chat_model = chat_model_from_settings(settings)
-    except SummaryModelNotConfigured as error:
-        # The jobs wait, attempts untouched, until the model is set and the
-        # worker restarted (ADR-0013).
-        logger.warning("summaries wait: no summary model is configured", reason=str(error))
-        return stages
     stages.append(
         StageWorker(
             JobStage.SUMMARISE_VIDEO,
-            summary_work(sessions, chat_model),
+            summary_work(sessions, chat_model_from_settings(settings)),
             settings.summary_concurrent_jobs,
         )
     )
@@ -140,9 +133,10 @@ def transcription_problems(settings: JobSettings) -> list[str]:
     """What the transcription worker lacks to do its work, one line each; empty when it lacks nothing."""
     problems = []
     if settings.transcription_model_revision is None:
-        problems.append(f"{ENVIRONMENT_PREFIX}TRANSCRIPTION_MODEL_REVISION is not set")
-    if settings.transcription_aligner_revision is None:
-        problems.append(f"{ENVIRONMENT_PREFIX}TRANSCRIPTION_ALIGNER_REVISION is not set")
+        problems.append(
+            f"{ENVIRONMENT_PREFIX}TRANSCRIPTION_MODEL_REVISION is not set, and "
+            f"{settings.transcription_model} has no tested commit to use instead"
+        )
     missing = missing_model_libraries()
     if missing:
         problems.append(

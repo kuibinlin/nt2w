@@ -98,11 +98,9 @@ def test_ac29_a_chunk_is_truncated_when_it_used_its_budget_without_ending(
     assert stopped_at_token_limit(generated, limit=4, end_token_ids=[2, 3]) is truncated
 
 
-def test_c7_the_models_are_not_loaded_without_pinned_revisions() -> None:
+def test_c7_the_models_are_not_loaded_without_a_pinned_revision() -> None:
     with pytest.raises(TranscriptionError, match="NT2W_TRANSCRIPTION_MODEL_REVISION"):
-        transformers_speech_models(settings(transcription_aligner_revision=REVISION))
-    with pytest.raises(TranscriptionError, match="NT2W_TRANSCRIPTION_ALIGNER_REVISION"):
-        transformers_speech_models(settings(transcription_model_revision=REVISION))
+        transformers_speech_models(settings(transcription_model_revision=None))
 
 
 def test_c7_the_recorded_model_names_carry_their_revisions() -> None:
