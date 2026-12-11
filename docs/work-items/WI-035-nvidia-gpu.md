@@ -1,6 +1,6 @@
 # WI-035: An operator with an NVIDIA GPU runs transcription and summaries on it
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6
 - **Requirements:** §12 (performance), §17.1, §17.5, §18.1
 - **Spec sections:** §16, §17.1, §18.1, §19.10, §19.11

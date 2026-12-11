@@ -103,6 +103,7 @@ Exit gate: AC-19, AC-20, AC-22, AC-24, AC-32; the webhook SSRF gate check.
 | 7 | Release documents | Setup guide, version manifest, third-party notices, licence review (NT2W is AGPL-3.0, ADR-0022) | | Done (WI-031) |
 | 8 | Native transcription worker | The worker run outside Docker on a Mac, on every core or its GPU (`mps`), against the stack in Docker (spec §19.10) | | Done (WI-023) |
 | 9 | Native summary model | Ollama run outside Docker on a Mac, on its GPU, started and stopped with the stack | | Done (WI-024) |
-| 10 | NVIDIA GPU | The transcription image built with PyTorch's CUDA build, and the transcription worker and Ollama given the host's NVIDIA GPU, by one Compose file (ADR-0026) | | In review (WI-035) |
+| 10 | NVIDIA GPU | The transcription image built with PyTorch's CUDA build, and the transcription worker and Ollama given the host's NVIDIA GPU, by one Compose file (ADR-0026) | | Done (WI-035) |
+| 11 | Closing | The owner's last decisions recorded (SLOs, the speech model's size, the default summary model, ADR-0027); the exit gate checked | | In review (WI-036) |
 
 Exit gate: every row of `docs/traceability.md` has evidence; no Open decision remains that the first release needs.

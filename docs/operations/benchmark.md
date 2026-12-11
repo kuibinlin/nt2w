@@ -1,8 +1,8 @@
-# Benchmark on the host, and the provisional SLOs
+# Benchmark on the host, and the SLOs
 
 How fast NT2W is on the host it runs on, and the service levels it promises there (WI-034; spec §12, §16, §17.9). **The host is the owner's Mac for now (ADR-0025): every figure here holds for that machine only.** On another host, measure again with the commands at the end and set the SLOs again.
 
-**Status of the SLOs:** provisional, set on 2026-12-11 under the owner's delegation, to be confirmed by the owner.
+**Status of the SLOs:** set on 2026-12-11 under the owner's delegation, and confirmed by the owner the same day (OD-24). They hold for this Mac; another host sets its own.
 
 ## The host
 
@@ -88,7 +88,7 @@ The capacity model's example (§17.9): 750 videos a day of 20 minutes, 250 hours
 - **Both share the GPU.** How much each slows the other has not been measured.
 - **The owner and a few invited people** follow far fewer channels than the example. In the runs above, each check's videos were all summarised within 6 minutes of being found.
 
-## The provisional SLOs
+## The SLOs
 
 Each holds for this Mac, at up to 10 people using NT2W at the same moment, a library the size of the load test's, and queues empty when a video is found. Each is checked again with the command named.
 
