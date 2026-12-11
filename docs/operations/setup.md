@@ -7,7 +7,7 @@ How an operator goes from a clean host to a running NT2W that people reach over 
 - **Docker** with **Compose v2** (`docker compose`, not `docker-compose`). On Linux, Docker Engine started at boot, so that the stack comes back after a restart (every long-running service has `restart: unless-stopped`). On a Mac, Docker Desktop.
 - **git**, **make**, **openssl** and **jq**.
 - **uv**, **fnm** (with `fnm env --use-on-cd` in the shell) and **pnpm**. `make install` installs the backend's and frontend's locked development environments with them, and the native transcription worker on a Mac runs from uv's. The versions are in `docs/dependency-baseline.md` and `docs/release/version-manifest.md`.
-- **Memory and disk**: up to about 4 GB of memory for the default stack (the sum of its services' limits in `compose.yaml`). The transcription worker needs about 12 GB more while it runs (16 GB is its default limit), and the summary model what its size asks for. Models take a few GB of disk, backups grow with the library. Measured numbers are in `docs/operations/load-test-results.md`; the benchmark on a deployment host is still to be done (OD-01).
+- **Memory and disk**: up to about 4 GB of memory for the default stack (the sum of its services' limits in `compose.yaml`). The transcription worker needs about 12 GB more while it runs (16 GB is its default limit), and the summary model what its size asks for. Models take a few GB of disk, backups grow with the library. Measured numbers are in `docs/operations/load-test-results.md` and, for the owner's Mac, `docs/operations/benchmark.md`; measure again on another host.
 - A **domain name** and a **reverse proxy** that terminates TLS (section 6), when anyone but this machine's own user will use NT2W.
 
 ## 2. Install

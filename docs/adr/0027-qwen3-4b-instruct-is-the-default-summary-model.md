@@ -8,7 +8,7 @@
 
 ## Context
 
-ADR-0006 made the summary model an operator setting, `NT2W_SUMMARY_MODEL`, with no default, and left the choice to a benchmark on the host. The host is the owner's Mac for now (ADR-0025). There, `qwen3:4b-instruct` wrote every summary of WI-024 and WI-034: about 10 s a call on the Mac's GPU (`docs/operations/benchmark.md`), within the 8,192-token context the worker sizes its prompts for, and fitting the 8 GB limit of the `ollama` container once its prompt cache was off (WI-024). No other model was measured. Its licence layer in the Ollama registry is the Apache License 2.0 (read again on 2026-12-11 with `ollama show --license`).
+ADR-0006 made the summary model an operator setting, `NT2W_SUMMARY_MODEL`, with no default, and left the choice to a benchmark on the host. The host is the owner's Mac for now (ADR-0025). There, `qwen3:4b-instruct` wrote every summary of WI-024 and WI-034: about 10 s a call on the Mac's GPU (`docs/operations/benchmark.md`), within the 8,192-token context the worker sizes its prompts for, and fitting the 8 GB limit of the `ollama` container once its prompt cache was off (WI-024). No other model was measured. Its licence is the Apache License 2.0: the licence layer in the Ollama registry on 2026-12-10, and `ollama show --license` on the owner's Mac on 2026-12-11.
 
 ## Options considered
 
@@ -25,7 +25,7 @@ ADR-0006 made the summary model an operator setting, `NT2W_SUMMARY_MODEL`, with 
 ## Consequences
 
 - An operator copies one line; `docs/dependency-baseline.md` records the ID to compare with `ollama list`, since a registry tag can move.
-- Quality was judged only on the owner's videos, in English and Mandarin; no second model was compared.
+- Summary quality was not assessed beyond the owner's own use of the summaries, and no second model was compared.
 - A larger model, or another under its own licence, stays the operator's choice.
 
 ## How we will know it was wrong
