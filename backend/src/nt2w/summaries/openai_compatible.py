@@ -85,12 +85,6 @@ class OpenAICompatibleChatModel:
         ) as client:
             try:
                 response = await client.post(self._completions_url, json=request)
-            except (httpx2.ConnectError, httpx2.ConnectTimeout) as error:
-                # No server is listening there, such as Ollama not started:
-                # every request fails the same way until the operator starts it.
-                raise ChatModelNotReady(
-                    f"the model server could not be reached ({type(error).__name__})"
-                ) from error
             except httpx2.TransportError as error:
                 raise ChatModelUnavailable(
                     f"the model server did not answer ({type(error).__name__})"
