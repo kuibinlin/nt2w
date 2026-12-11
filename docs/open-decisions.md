@@ -14,7 +14,7 @@ Decisions the specification leaves open (marked TBD, proposed, recommended or "p
 
 | ID | Decision | Spec's current position | Spec refs | Needed before | Status |
 |---|---|---|---|---|---|
-| OD-01 | Deployment host: hardware, OS, GPU count and VRAM | Not chosen. Throughput cannot be promised until measured on it | §2, §16, §17.9 | M3 (benchmark), M6 | Open |
+| OD-01 | Deployment host: hardware, OS, GPU count and VRAM | Not chosen. Throughput cannot be promised until measured on it | §2, §16, §17.9 | M3 (benchmark), M6 | Decided (ADR-0025, 2026-12-10): the owner's Apple M4 Max Mac for now, with transcription and the summary model native on its GPU; reopened when a server is chosen |
 | OD-02 | ASR loading route: `qwen-asr` package on Python 3.12 in a separate environment, or transformers-native on the backend's Python | Transformers-native, in the separate `asr/` environment. Proven by Dongle on CPU and Apple Silicon only | §16, §18.4, §19.10 | M1 (decides whether the repository has a separate ASR environment) | Decided (ADR-0001) |
 | OD-03 | Qwen3-ASR model size: 0.6B or 1.7B | Benchmark both on the target hardware, in English and Mandarin | §2, §17.5, §19.10 | M3 | Decided (ADR-0008), default only: a setting, 0.6B by default (2026-12-08, under the owner's delegation; confirm at hand-over). The benchmark is still to run (M3 slice 7) |
 | OD-04 | Application Python version (3.15.2, fallback 3.14.10) and PostgreSQL version (19.0, fallback 18.7) | Candidates; pick the newest that passes the compatibility gate | §18 | M1 | Confirmed (2026-12-07) |
