@@ -35,3 +35,11 @@ The notification key is never in the database, so a dump cannot contain it. It i
 ## How we will know it was wrong
 
 A dump takes so long, or the database grows so large, that a daily full dump no longer fits the recovery point the owner needs: then WAL archiving or a physical backup tool replaces it.
+
+## Amendment (2026-12-11; the owner's decision in the session that found it)
+
+The `backup` service mounts a small `tmpfs` at `/var/lib/postgresql`. The postgres image declares that path a `VOLUME`, and the backup image inherits it; a Dockerfile cannot undo that. With nothing mounted there, each new backup container got an empty unnamed volume, and `make down` left it behind: 15 had gathered on the owner's Mac by 2026-12-11. `test_backup_compose.py` fails while any path the image declares has no mount of its own.
+
+A dedicated client image (Debian slim with `postgresql-client-19` from PGDG's apt repository) was weighed again and not chosen. On a host that runs the database, the backup image shares the postgres image's layers and adds only its two scripts (about 45 KB), and its known vulnerabilities are the database's own, so a slim image would save little. It would add a package source, a signing key and a pinned package version that PGDG may later remove from its main repository.
+
+Reopen this decision if the backup service runs on a different host from the database, so that the layers are no longer shared, or if the postgres image's known vulnerabilities make the scans of the backup image noisy.

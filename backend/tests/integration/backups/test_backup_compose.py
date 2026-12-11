@@ -4,6 +4,9 @@ pg_dump must be of the server's version, so `backup/Dockerfile` starts from
 exactly the image and digest of compose.yaml's postgres service. Docker Compose
 resolves the file as it would when the stack starts, here from the placeholder
 values in `.env.example`.
+
+That image declares a VOLUME the backup service never uses; the last test
+keeps each new backup container from leaving an empty unnamed volume behind.
 """
 
 import json
@@ -79,3 +82,28 @@ def test_c7_the_dumps_go_to_a_named_volume_unless_a_host_folder_is_set() -> None
         "/srv/nt2w-backups",
         "/backups",
     )
+
+
+def volumes_declared_by(image: str) -> set[str]:
+    """The paths `image` declares as VOLUME, pulling it first if it is not here yet."""
+    if subprocess.run(["docker", "image", "inspect", image], capture_output=True).returncode != 0:
+        subprocess.run(["docker", "pull", "--quiet", image], capture_output=True, check=True)
+    inspected = subprocess.run(
+        ["docker", "image", "inspect", "--format", "{{json .Config.Volumes}}", image],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return set(json.loads(inspected.stdout) or {})
+
+
+def test_every_volume_the_backup_image_declares_has_a_mount_of_its_own() -> None:
+    # Docker gives an unmounted declared path a new unnamed volume with every
+    # new container, and `docker compose down` leaves it behind.
+    service = resolved_backup_service()
+    mounted = {mount["target"] for mount in service["volumes"]}
+    mounted |= {entry.split(":")[0] for entry in service.get("tmpfs", [])}
+
+    unmounted = volumes_declared_by(compose_image("postgres")) - mounted
+
+    assert unmounted == set()

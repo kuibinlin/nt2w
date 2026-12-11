@@ -357,6 +357,11 @@ services:
       NT2W_BACKUP_KEEP: ${NT2W_BACKUP_KEEP:-7}
     volumes:
       - ${NT2W_BACKUP_FOLDER:-backups}:/backups
+    # The postgres base image declares this path a VOLUME; without a mount of its
+    # own, each new container would leave an empty unnamed volume behind. It is
+    # the postgres user's home, owned by it as in the image; nothing is kept there.
+    tmpfs:
+      - /var/lib/postgresql:size=1m,uid=999,gid=999
     logging: *logging
     depends_on:
       migrate: { condition: service_completed_successfully }
