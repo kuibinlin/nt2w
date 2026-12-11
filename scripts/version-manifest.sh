@@ -146,11 +146,11 @@ Backend, development only:
 |---|---|
 $(pyproject_list backend/pyproject.toml dev | requirement_rows)
 
-Transcription worker, on top of the backend (\`asr/pyproject.toml\`):
+Transcription worker, on top of the backend (\`asr/pyproject.toml\`; PyTorch from its \`cpu\` group, the default, or its \`cuda\` group, the same version, ADR-0026):
 
 | Package | Version |
 |---|---|
-$(pyproject_list asr/pyproject.toml dependencies | grep '==' | requirement_rows)
+$({ pyproject_list asr/pyproject.toml dependencies; pyproject_list asr/pyproject.toml cpu; } | grep '==' | sort | requirement_rows)
 
 Frontend, in the frontend image (\`frontend/package.json\`):
 
@@ -180,7 +180,7 @@ docker_value() {
 }
 
 # The GPUs the transcription worker could use (spec section 18.5): NVIDIA's,
-# for a container given Docker's nvidia runtime (OD-18), or a Mac's, which the
+# for a container given the GPU by compose.nvidia.yaml (ADR-0026), or a Mac's, which the
 # worker reaches only when run natively (mps).
 gpu_runtime() {
   if command -v nvidia-smi >/dev/null; then

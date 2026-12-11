@@ -68,6 +68,15 @@ COMPOSE_FILE=compose.yaml:compose.native-transcription.yaml:compose.native-summa
 
 `make up` then also starts the transcription worker (it needs FFmpeg on the Mac) and Ollama (it needs the Ollama app installed) in the background, and pulls and loads `NT2W_SUMMARY_MODEL` if the Mac lacks it; `make down` stops both. They do not restart by themselves after the Mac restarts: run `make up` again. Their logs: `make transcription-log` and `make summary-model-log`.
 
+**On a Linux host with an NVIDIA GPU**, in containers that use it (ADR-0026): install NVIDIA's driver, one that supports CUDA 13.2, and the NVIDIA Container Toolkit, and check that `docker run --rm --gpus all ubuntu nvidia-smi` lists the GPU. Then keep both profiles and add `compose.nvidia.yaml` to `COMPOSE_FILE`:
+
+```sh
+COMPOSE_PROFILES=asr,ollama
+COMPOSE_FILE=compose.yaml:compose.nvidia.yaml
+```
+
+`make up` then builds the transcription image with PyTorch's CUDA build (`nt2w-transcription-cuda:local`, several GB larger than the CPU one, as it carries NVIDIA's CUDA libraries) and gives both containers every GPU on the host. With `NT2W_TRANSCRIPTION_DEVICE=auto`, the worker's log line `speech models loading`, written when its first job loads the models, says `device=cuda` once it has found the GPU; with `NT2W_TRANSCRIPTION_DEVICE=cuda` instead, a worker that finds no GPU fails each transcription, from the first job on, rather than running on the CPU. `docker compose exec ollama ollama ps` shows whether the summary model sits on the GPU. This build has not yet run on an NVIDIA GPU: time a few videos on the host, as `docs/operations/benchmark.md` describes, before relying on its speed, and keep `NT2W_TRANSCRIPTION_CONCURRENT_JOBS` at 1 until it shows the GPU's memory holds two jobs. The transcription worker handles media downloaded from YouTube and can now reach the GPU driver: keep the driver and the Container Toolkit up to date with NVIDIA's security bulletins, which also cover the CUDA libraries in the image; `make scan` does not (scan the image by hand: `scripts/scan.sh scan nt2w-transcription-cuda:local`).
+
 To use a summary server elsewhere, set `NT2W_SUMMARY_BASE_URL` to its OpenAI-compatible address, and give that server the same context length. Transcript text is then sent to it (spec §12: say so to your users).
 
 ## 5. Start, and the first administrator

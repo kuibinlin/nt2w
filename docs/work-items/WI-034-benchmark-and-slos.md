@@ -1,6 +1,6 @@
 # WI-034: NT2W's speed on the owner's Mac is measured and written down, with provisional SLOs set from it
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6 (slice 5, "Load and benchmark": the benchmark and the SLOs)
 - **Requirements:** §12 (measurable SLOs), §16 (benchmark on the deployment host), §17.8, §17.9; OD-24's open part
 - **Spec sections:** §12, §16, §17.8, §17.9; ADR-0020, ADR-0025

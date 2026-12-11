@@ -89,7 +89,7 @@ python_rows() {
   awk -F '\t' -v OFS='\t' '
     FILENAME == ARGV[1] { wanted[$1] = 1; next }
     FILENAME == ARGV[2] { licence[$1] = $2; next }
-    $1 in wanted { print $1, $2, ($1 in licence ? licence[$1] : "not installed on this machine (another platform)") }
+    $1 in wanted { print $1, $2, ($1 in licence ? licence[$1] : "not installed on this machine (another platform or build)") }
   ' "$2" "$3" "$1" | sort
 }
 
@@ -208,7 +208,7 @@ $(table <"$work/rows-backend")
 
 ## Python packages added by the transcription image
 
-Those of \`asr/uv.lock\` that the backend image does not hold. PyTorch is pinned twice: the CPU build on Linux, the standard build elsewhere.
+Those of \`asr/uv.lock\` that the backend image does not hold. PyTorch is pinned three times: the CPU build on Linux, the CUDA build for NVIDIA GPUs (ADR-0026), and the standard build elsewhere. The CUDA build's packages are not installed on this machine; their licences are in the dependency baseline. NVIDIA's libraries: $(baseline_licence "Python packages (transcription worker, \`asr/\`)" "NVIDIA CUDA libraries"). Triton: $(baseline_licence "Python packages (transcription worker, \`asr/\`)" triton).
 
 $(table <"$work/rows-asr")
 

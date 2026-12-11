@@ -1,0 +1,38 @@
+# Gives the transcription worker and Ollama the host's NVIDIA GPUs (ADR-0026),
+# on a Linux host with NVIDIA's driver and the NVIDIA Container Toolkit:
+#
+#   COMPOSE_PROFILES=asr,ollama
+#   COMPOSE_FILE=compose.yaml:compose.nvidia.yaml
+#                                       in .env, so that make up and make down
+#                                       use this file too (.env.example)
+#
+# The transcription image is built with PyTorch's CUDA build rather than its
+# CPU build, under a name of its own, and the worker's `auto` device then finds
+# the GPU. Ollama's image needs no change: it finds the GPU when it is given
+# one. Setup: docs/operations/setup.md, section 4.
+services:
+  transcription-worker:
+    build:
+      args:
+        TORCH_BUILD: cuda
+    image: nt2w-transcription-cuda:local
+    # It reads downloaded media and, here, reaches the NVIDIA driver, so it is
+    # held as Ollama is: it runs as an ordinary user and needs no capabilities.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

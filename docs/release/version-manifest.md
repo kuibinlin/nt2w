@@ -112,7 +112,7 @@ Backend, development only:
 | ruff | 0.17.6 |
 | testcontainers[postgres,redis] | 4.15.0 |
 
-Transcription worker, on top of the backend (`asr/pyproject.toml`):
+Transcription worker, on top of the backend (`asr/pyproject.toml`; PyTorch from its `cpu` group, the default, or its `cuda` group, the same version, ADR-0026):
 
 | Package | Version |
 |---|---|
@@ -167,5 +167,5 @@ Frontend, development and build only:
 | Lockfile | Packages | SHA-256 |
 |---|---|---|
 | `backend/uv.lock` | 94 | `4040dd214aaa10124e5414bf9f2bbfefe6a20a5992bf936391d2d5df89a49fdb` |
-| `asr/uv.lock` | 91 | `8f75e7661dd8953d016b9c1dfc9be8993b48daba846c901c1ce4574f2b6c8a0b` |
+| `asr/uv.lock` | 109 | `46d2cf0690efc6f6b07f1521ec4483274eed9047a833f4f0ddc257a108bcdcb5` |
 | `frontend/pnpm-lock.yaml` | 777 | `50c2db6cf73ac8715d90cf05228b9fb8d420d4614f897f8eb50e355960117e0a` |
