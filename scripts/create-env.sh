@@ -42,7 +42,7 @@ NT2W_REDIS_PASSWORD=$(random_password)
 NT2W_NOTIFICATION_KEY=$(random_notification_key)
 
 # make up serves plain HTTP on this machine, so the session cookie must be
-# allowed without HTTPS. Behind a reverse proxy with HTTPS, remove this line.
+# allowed without HTTPS. Behind a reverse proxy with HTTPS, set it to true.
 NT2W_SESSION_COOKIE_SECURE=false
 
 # Where transcription and summaries run: copy the lines of ONE choice from

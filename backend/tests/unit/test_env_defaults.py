@@ -30,19 +30,17 @@ COMPOSE_FILES = sorted(ROOT.glob("compose*.yaml"))
 # The secrets: required, so `.env.example` shows each set to a placeholder.
 SECRETS = {"NT2W_POSTGRES_PASSWORD", "NT2W_REDIS_PASSWORD", "NT2W_NOTIFICATION_KEY"}
 
+# Section 5 of `.env.example`: compose.yaml builds these for the containers itself.
+COMPOSE_BUILDS_ITSELF = {"NT2W_DATABASE_URL", "NT2W_REDIS_URL", "NT2W_API_INTERNAL_URL"}
+
 # Settings whose commented-out line is an example, not a default: unset, they
 # are off, or their default depends on the host.
-EXAMPLE_ONLY = {
+EXAMPLE_ONLY = COMPOSE_BUILDS_ITSELF | {
     "NT2W_PUBLIC_URL",
     "NT2W_METRICS_TOKEN",
     "NT2W_DOWNLOAD_FOLDER",  # the system's temporary folder
     "NT2W_BACKUP_FOLDER",  # a Docker volume
-    # Section 5: compose.yaml builds these for the containers itself.
-    "NT2W_DATABASE_URL",
-    "NT2W_REDIS_URL",
-    "NT2W_API_INTERNAL_URL",
 }
-COMPOSE_BUILDS_ITSELF = {"NT2W_DATABASE_URL", "NT2W_REDIS_URL", "NT2W_API_INTERNAL_URL"}
 
 
 def example_lines() -> list[tuple[str, str, bool]]:

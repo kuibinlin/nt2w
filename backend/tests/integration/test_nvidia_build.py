@@ -1,7 +1,7 @@
 """WI-035 C3: `compose.nvidia.yaml` builds the CUDA image and gives the GPU to transcription and Ollama.
 
-Docker Compose resolves the files as it would when the stack starts, with the
-placeholder values of `.env.example`. Nothing is built or started.
+Docker Compose resolves the files as it would when the stack starts, with
+`.env.example`'s placeholder secrets and every other setting at its default. Nothing is built or started.
 """
 
 import json

@@ -2,8 +2,7 @@
 
 C1: `compose.native-summary-model.yaml` points the worker at that server
 through host.docker.internal and publishes no port. Docker Compose resolves the
-files as it would when the stack starts, with the placeholder values of
-`.env.example`.
+files as it would when the stack starts, with `.env.example`'s placeholder secrets and every other setting at its default.
 
 C2: `scripts/summary-model-native.sh start` (make up), when `.env` chooses it,
 starts the server with the context the worker sizes its prompts for, pulls the

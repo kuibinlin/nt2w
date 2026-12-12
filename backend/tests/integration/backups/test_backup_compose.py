@@ -2,8 +2,8 @@
 
 pg_dump must be of the server's version, so `backup/Dockerfile` starts from
 exactly the image and digest of compose.yaml's postgres service. Docker Compose
-resolves the file as it would when the stack starts, here from the placeholder
-values in `.env.example`.
+resolves the file as it would when the stack starts, here with
+`.env.example`'s placeholder secrets and every other setting at its default.
 
 That image declares a VOLUME the backup service never uses;
 `test_every_volume_the_backup_image_declares_has_a_mount_of_its_own` keeps
