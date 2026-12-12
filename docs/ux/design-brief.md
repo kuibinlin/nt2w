@@ -2,7 +2,7 @@
 
 **Status:** Direction confirmed by the owner on 2026-12-07 (OD-26, OD-29, OD-30, OD-31, OD-34 in `docs/open-decisions.md`). It changes when a finding shows it is wrong.
 
-This is what "better" means for the NT2W interface. A change is an improvement when it moves a key task closer to its target, or closes a finding in `findings.md`, without breaking a principle. Without this page, each session would improve the interface in a different direction.
+What "better" means for the NT2W interface. A change is an improvement when it moves a key task closer to its target, or closes a finding in `findings.md`, without breaking a principle. The floor every view must meet is `.claude/rules/ui-ux.md`.
 
 ## What the interface is for
 
@@ -89,7 +89,7 @@ Each iteration is judged against these. A target is a statement that can be chec
 
 ## Every view handles every state
 
-A data view is not finished until each of these has been designed and can be seen: **loading**, **empty** (with what to do next), **partial or still processing**, **error** (what went wrong, in plain words, and what the user can do), and **success**. A list also handles one item, many items and very long text.
+A data view is not finished until **loading**, **empty**, **partial or still processing**, **error** and **success** have each been designed and can each be seen, and a list works with one item, many and very long text. What each state must say is in `.claude/rules/ui-ux.md`.
 
 ## Visual direction
 
@@ -100,9 +100,9 @@ These choices become design tokens in the page shell, so that later pages inheri
 ## How the interface improves
 
 1. A page is built to this brief by a work item whose test plan includes the key tasks it touches.
-2. Before the item is handed over, the changed pages are looked at: screenshots at phone and desktop widths (dark mode too when colours changed), and the `ux-reviewer` agent reviews them against this brief. States that a screenshot does not cover are covered by component tests.
-3. What the review finds is either fixed in the same item or written into `findings.md` with a severity.
-4. The owner uses the product, on a phone as well as a desktop. Anything that annoys, confuses or slows goes into `findings.md` in the owner's own words, with `/ux-review` or by hand. Now and then, watching three to five other people try the key tasks finds what no review will.
+2. Before the item is handed over, the changed pages are looked at in screenshots at both widths, and the `ux-reviewer` agent reviews them against this brief. Component tests cover the states a screenshot does not.
+3. What the review finds is fixed in the same item or written into `findings.md` with a severity.
+4. The owner uses the product on a phone and a desktop. Anything that annoys, confuses or slows goes into `findings.md` in the owner's own words, with `/ux-review` or by hand. Now and then, watching three to five other people try the key tasks (`usability-session.md`) finds what no review will.
 5. The next UI work item starts by reading the open findings for the pages it touches.
 
-When a finding shows that this brief is wrong or silent, the brief is changed. It stays short enough to read before every piece of interface work.
+When a finding shows that this brief is wrong or silent, the brief changes. It stays short enough to read before every piece of interface work.

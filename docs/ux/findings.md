@@ -1,6 +1,6 @@
 # UX findings
 
-The memory of the interface. Every problem noticed in the UI, by a review or by a person using it, is written here so that the next session starts from it. A coding agent remembers nothing between sessions; this file is how one iteration tells the next what to improve.
+The memory of the interface: every problem noticed in it, by a review or by a person using it, is written here so that the next session starts from it.
 
 - Add a row with `/ux-review`, or by hand. The owner's own words are the best wording.
 - Describe what the user experiences, not the fix: "On a phone the search field is hidden behind the keyboard", not "add padding".

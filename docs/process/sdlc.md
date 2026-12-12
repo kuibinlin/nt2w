@@ -1,15 +1,15 @@
 # How NT2W is built, and why
 
-The working process for one developer and an AI coding agent. The day-to-day rules live where they are used: `CLAUDE.md`, `.claude/rules/` and the skills. This document explains the reasoning behind them and holds what has no better home: the test strategy, the security baseline, the tooling plan and the sources.
+The working process for one developer and an AI coding agent. The rules live where they are used: `CLAUDE.md`, `.claude/rules/` and the skills. This document gives their reasons, and holds what has no better home: the test strategy, the security baseline, the tooling and the sources.
 
 ## 1. Principles
 
-1. **Readability first.** Code is read far more often than it is written, and here much of it is written by an agent and read by a person. The standard is one question: does a newcomer understand the file in one read?
-2. **Tools enforce what tools can.** Formatting, import order, unused code and type errors are decided by a formatter, a linter and a type checker, run automatically. Instructions are kept for judgment. An instruction file does not make a linter's job reliable, and every line in it costs a little attention on every task.
+1. **Readability first.** Code is read far more often than it is written, and here much of it is written by an agent and read by a person. The test is one question: does a newcomer understand the file in one read?
+2. **Tools enforce what tools can.** A formatter, a linter and a type checker decide formatting, import order, unused code and type errors, automatically. Instructions are kept for judgment: an instruction file does not make a linter's job reliable, and every line in it costs a little attention on every task.
 3. **Few rules, each with a reason.** A rule that has exceptions is guidance and says so. A rule with none is enforced by a permission rule, a hook or CI. Rules that stop earning their place are deleted.
-4. **The specification is written once; work is planned one slice at a time.** A short work item is written when a slice is about to start. A practitioner comparison of spec-driven toolkits found that generating layers of documents per feature gave a false sense of control: the agent still ignored instructions.
+4. **The specification is written once; work is planned one slice at a time.** A short work item is written when a slice is about to start. A practitioner comparison of spec-driven toolkits found that layers of documents per feature gave a false sense of control: the agent still ignored instructions.
 5. **Small batches.** One slice, one branch, one pull request that can be reviewed in one sitting.
-6. **Done means proven.** A claim that something works is backed by a command that was run, or a page that was looked at. Agents reporting work as complete when it is not is a documented failure.
+6. **Done means proven.** A claim that something works is backed by a command that was run or a page that was looked at. Agents reporting work as complete when it is not is a documented failure.
 7. **Review with fresh eyes, sized to the risk.** One independent reviewer by default; specialists only where a mistake is expensive.
 8. **Every iteration leaves the next one better informed.** See section 9.
 9. **Decisions are the owner's.** The agent lays out options and evidence; the owner decides.
@@ -24,20 +24,20 @@ roadmap slice → Draft → Ready → In progress → In review → Done
             decide first           each step
 ```
 
-How much of this a change needs is the table "How much process" in `CLAUDE.md`: a small fix needs none of it, a bug fix needs a reproducing test and one reviewer, a roadmap slice needs all of it, and risky slices add an approach review and failure tests first.
+How much of this a change needs is the table "How much process" in `CLAUDE.md`.
 
 **Ready** is a short check, not a gate that demands everything be known: requirements and criteria listed, nothing it depends on Open, scope and out of scope written, a planned test per criterion, the owner's go-ahead. A hard readiness gate recreates waterfall; discovery continues during the work.
 
-**Done** is binding and is the checklist at the end of `docs/work-items/TEMPLATE.md`. `/done-check` hands an item over as In review; it becomes Done when merged.
+**Done** is binding: the checklist at the end of `docs/work-items/TEMPLATE.md`. `/done-check` hands an item over as In review; it becomes Done when merged.
 
 ## 3. Branches, commits and pull requests
 
 - **Trunk-based.** `main` is always releasable. One short-lived branch per work item or fix, deleted after merge.
 - **`main` is protected**, even with one developer: GitHub's ruleset `protect-main` lets a change in only by pull request, and only once the CI job `check` has passed.
-- **Conventional Commits, one line**, naming the work item and criteria. No body, no trailers, no co-author or AI attribution; the author is a GitHub noreply address. `.githooks/commit-msg` rejects anything else.
-- **Separate structural from behavioural commits.** Tidying that changes no behaviour is its own commit, so each can be read and reverted alone. A specification change is its own commit too, in the same pull request as the code it goes with.
-- **Size:** reviewable in one sitting. Generated files, lockfiles and scaffolding do not count. There is no evidence for a particular line limit; reviewability is the test.
-- **A pull request is its title**: one plain sentence that says what changed and names the work item or ADR. The description stays empty (owner's decision, 2026-12-12). The merge squashes the branch into one commit whose message is that title, so the title is what the history of `main` shows. The evidence, before-and-after screenshots for visible changes, and anything not verified go in the work item and the hand-over report.
+- **Commit messages are one line**, in the form `CLAUDE.md` gives; `.githooks/commit-msg` rejects anything else. The detail belongs in the work item.
+- **Structural and behavioural changes are separate commits**, so that each can be read and reverted alone. A specification change is its own commit too, in the same pull request as the code it goes with.
+- **Size:** reviewable in one sitting. Generated files, lockfiles and scaffolding do not count. No evidence supports a particular line limit; reviewability is the test.
+- **A pull request is its title**: one plain sentence that says what changed and names the work item or ADR. The description stays empty (owner's decision, 2026-12-12). The merge squashes the branch into one commit whose message is that title, so the title is what the history of `main` shows. The evidence, before-and-after screenshots and anything not verified go in the work item and the hand-over report.
 
 ## 4. Review
 
@@ -50,13 +50,13 @@ How much of this a change needs is the table "How much process" in `CLAUDE.md`: 
 | `reliability-reviewer` | Jobs, queue, workers, scheduler, pipeline stages | Lost or repeated work, races, unsafe retries |
 | `ux-reviewer` | A visible change to a page | How the task feels, from screenshots |
 
-A reviewer asked to find problems will always find some. Each finding is checked against the code before it is acted on, and nobody adds abstraction or tests for impossible cases because a reviewer mentioned them.
+A reviewer asked to find problems always finds some. Each finding is checked against the code before it is acted on, and nobody adds abstraction, or tests for impossible cases, because a reviewer mentioned them.
 
-**The owner's review.** Things worth a human eye in agent-written code: a layer or option nobody needed; exceptions swallowed or turned into defaults; an access check missing on one path; logic duplicated where a helper existed; a data shape that differs between layers; comments that claim more than the code does.
+**The owner's review.** Worth a human eye in agent-written code: a layer or option nobody needed; exceptions swallowed or turned into defaults; an access check missing on one path; logic duplicated where a helper existed; a data shape that differs between layers; comments that claim more than the code does.
 
 ## 5. Tools that carry the style
 
-Confirmed by the owner on 2026-12-07 (OD-32); set up in the walking skeleton. Once in place, style is something the tools do, not something anyone argues about.
+Confirmed by the owner on 2026-12-07 (OD-32) and set up in the walking skeleton, so that style is something the tools do, not something anyone argues about.
 
 | Concern | Tool and setting | Note |
 |---|---|---|
@@ -66,14 +66,14 @@ Confirmed by the owner on 2026-12-07 (OD-32); set up in the walking skeleton. On
 | TypeScript lint | ESLint flat config: typescript-eslint `recommended-type-checked` and `stylistic-type-checked`, `eslint-plugin-react-hooks`, `jsx-a11y` | The `strict` preset is not stable across versions |
 | TypeScript format | Prettier with the Tailwind class-sorting plugin, listed last | Formatting never goes through ESLint |
 | Import boundaries | Two or three contracts: import-linter (Python), a restricted-paths rule (TypeScript) | Cheap, and the agent does not remember architecture between sessions |
-| Format on edit | A `PostToolUse` hook on Edit and Write that formats the changed file | Installed: `.claude/hooks/format-on-edit.sh`. It uses the formatter installed in the edited file's project and does nothing until one is. It formats only; lint fixes on every edit would delete an import the next edit needs |
+| Format on edit | A `PostToolUse` hook on Edit and Write that formats the changed file: `.claude/hooks/format-on-edit.sh` | It uses the formatter installed in the edited file's project. It formats only; lint fixes on every edit would delete an import the next edit needs |
 | The check | One command that runs format, lint, types and tests | Listed in `CLAUDE.md`; optionally run by a `Stop` hook for type checking |
 | Accessibility | `jsx-a11y` lint, `@axe-core/playwright` on key pages with the target-size rule enabled | Automation finds a minority of problems; see section 7 |
 | Secrets | A secret scan before commit and in CI | |
 
 ## 6. Test strategy
 
-The stack is mostly input and output: HTTP, PostgreSQL, Redis, subprocesses, model calls. That shapes where tests are most valuable.
+The stack is mostly input and output: HTTP, PostgreSQL, Redis, subprocesses, model calls. That is why the broad layer is integration, not unit.
 
 | Layer | What goes here | Runs against |
 |---|---|---|
@@ -84,18 +84,16 @@ The stack is mostly input and output: HTTP, PostgreSQL, Redis, subprocesses, mod
 | End to end | A handful of journeys, which are the key tasks of the design brief, at phone and desktop widths | browser, with the API real and the outside world faked |
 | Smoke (opt-in, never in CI) | One real video through download, ASR and summary; one real message per platform | the real services, by hand on the target hardware |
 
-- Each acceptance criterion is named in the test that proves it. Once the skeleton exists, CI lists criteria that have no test.
-- A bug fix starts with a test that reproduces the bug.
-- YouTube, yt-dlp, the speech models, the LLM and chat platforms sit behind adapters and are faked in tests, including their errors.
+How a test is written (each criterion named in its test, the outside world faked at its edge with its errors, no test weakened for a green run) is `.claude/rules/tests.md`; a bug fix starts with a reproducing test (`CLAUDE.md`). CI lists criteria that no test names (`make criteria`). Two coverage rules span features:
+
 - Every resource has a cross-user test.
 - Queue and worker tests include duplicate delivery, a worker killed before and after commit, a job that outlives its lease, SIGTERM during work, broker loss and replay.
-- A test is never weakened, skipped or deleted to get a green run without a stated reason.
 
 ## 7. The interface
 
-What "better" means is fixed in one page, `docs/ux/design-brief.md`: who uses the product, eight principles, and eight key tasks with targets. The floor every view must meet is `.claude/rules/ui-ux.md`: design tokens, every state designed, feedback sized to the wait, WCAG 2.2 AA, correct handling of English and Chinese text.
+`docs/ux/design-brief.md` fixes on one page what "better" means: who uses the product, the principles, and the key tasks with their targets. Without it each session would improve the interface in a different direction. `.claude/rules/ui-ux.md` is the floor every view must meet.
 
-The agent must **look at what it builds**: screenshots at phone and desktop widths before a visible change is handed over. Automated accessibility checks find a minority of problems (published figures range from about a fifth to a half), so keyboard order, focus visibility and reflow are checked by hand on the key tasks, and a fuller pass is done once per milestone.
+The agent must **look at what it builds**, because code that compiles says nothing about how a page looks. Automated accessibility checks find a minority of problems (published figures range from about a fifth to a half), so keyboard order, focus visibility and reflow are checked by hand on the key tasks, and a fuller pass is done once per milestone.
 
 Deliberately not used: a component workshop with hosted visual diffing, snapshots of every component, a Lighthouse server, quantitative usability metrics, a full audit every iteration.
 
@@ -116,7 +114,7 @@ Security work happens inside each work item. The reference checklist is OWASP AS
 
 ## 9. How each iteration knows what to improve
 
-An agent starts every session with no memory. Whatever one session learns must be written where the next will read it. There are four such places, and each has one owner.
+An agent starts every session with no memory, so whatever one session learns is written where the next will read it. Each kind of lesson has one place.
 
 | What was learned | Where it goes | Who reads it next |
 |---|---|---|
@@ -126,7 +124,7 @@ An agent starts every session with no memory. Whatever one session learns must b
 | Work noticed and not done | Follow-ups in the work item, then the roadmap | Whoever picks the next slice |
 | A question the specification does not answer | `docs/open-decisions.md`, then an ADR | Every slice it blocks |
 
-The first row is the important one. It turns a mistake into a rule, a test or a hook once, in place of correcting it by hand every session, and it is also how rules get removed when the code has outgrown them.
+The first row matters most. It turns a mistake into a rule, a test or a hook once, in place of correcting it by hand every session, and it is how rules are removed when the code has outgrown them.
 
 ## 10. Keeping documents true
 
@@ -145,12 +143,12 @@ The first row is the important one. It turns a mistake into a rule, a test or a 
 |---|---|
 | Secrets are not read | Deny rules in `.claude/settings.json` |
 | Pushes, hard resets, package managers other than uv and pnpm, and destructive Docker commands need confirmation | Ask rules in `.claude/settings.json` |
-| One-line commit message, no co-author line, noreply author address | `.githooks/commit-msg` (each clone runs `git config core.hooksPath .githooks` once); attribution switched off in `.claude/settings.json` |
-| Formatting | Format-on-edit hook in `.claude/settings.json` (active once the skeleton installs the formatters) |
-| Format, lint, types, tests, migrations from empty, container builds, criteria without a test, secret scan | CI (with the skeleton) |
+| One-line commit message, no co-author line, noreply author address | `.githooks/commit-msg` (`make install` sets `core.hooksPath` to `.githooks`); attribution switched off in `.claude/settings.json` |
+| Formatting | Format-on-edit hook in `.claude/settings.json` |
+| Format, lint, types, tests, migrations from empty, container builds, criteria without a test, secret scan | CI |
 | Everything else | Guidance, checked by the reviewers and the owner |
 
-Permission rules match command text and can be sidestepped by an unusual spelling of a command. They are a safety net; the rule itself still has to be followed.
+Permission rules are a safety net, not a guarantee (`CLAUDE.md`, "Boundaries").
 
 ## 12. Deliberately left out
 
