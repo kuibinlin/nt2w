@@ -41,12 +41,19 @@ class DestinationUpdate(BaseModel):
         return self
 
 
+class DeliveredVideoResponse(BaseModel):
+    youtube_video_id: str
+    title: str | None
+
+
 class LastDeliveryResponse(BaseModel):
     sent: bool
     """True when the platform took the message."""
     at: datetime
     reason: str | None
     """Why it was not sent, for people; null when it was."""
+    video: DeliveredVideoResponse | None
+    """The video the message was about, while the user may still see it; null once they may not."""
 
 
 class DestinationResponse(BaseModel):
@@ -73,7 +80,15 @@ class DestinationResponse(BaseModel):
             last_delivery=None
             if last_delivery is None
             else LastDeliveryResponse(
-                sent=last_delivery.sent, at=last_delivery.at, reason=last_delivery.reason
+                sent=last_delivery.sent,
+                at=last_delivery.at,
+                reason=last_delivery.reason,
+                video=None
+                if last_delivery.video is None
+                else DeliveredVideoResponse(
+                    youtube_video_id=last_delivery.video.youtube_video_id,
+                    title=last_delivery.video.title,
+                ),
             ),
         )
 

@@ -423,7 +423,12 @@ describe("each destination's latest summary (WI-022 C8, UX-017)", () => {
   it("says when the last summary was sent, in the user's time zone", async () => {
     serve([
       destination("1", "Team", {
-        last_delivery: { sent: true, at: "2026-12-07T12:00:00Z", reason: null },
+        last_delivery: {
+          sent: true,
+          at: "2026-12-07T12:00:00Z",
+          reason: null,
+          video: null,
+        },
       }),
     ]);
     renderPage();
@@ -443,6 +448,7 @@ describe("each destination's latest summary (WI-022 C8, UX-017)", () => {
           sent: false,
           at: "2026-12-07T12:00:00Z",
           reason: "Slack refused the message (HTTP 404): “no_service”.",
+          video: null,
         },
       }),
     ]);
@@ -453,6 +459,68 @@ describe("each destination's latest summary (WI-022 C8, UX-017)", () => {
       within(item).getByText(
         "The latest summary was not sent: NT2W gave up Mon 7 Dec, 20:00. Slack refused the message (HTTP 404): “no_service”.",
       ),
+    ).toBeTruthy();
+  });
+
+  it("names the video whose summary was not sent, with a link to its page (WI-037 C1, UX-073)", async () => {
+    serve([
+      destination("1", "Team", {
+        last_delivery: {
+          sent: false,
+          at: "2026-12-07T12:00:00Z",
+          reason: "Slack refused the message (HTTP 404): “no_service”.",
+          video: { youtube_video_id: "abcDEF12345", title: "新加坡的人工智能" },
+        },
+      }),
+    ]);
+    renderPage();
+
+    const item = itemWith(await textOf("Team"));
+    // The title is a link inside the line, so the line's whole text is compared.
+    const failure = within(item).getByText(
+      (_, element) =>
+        element?.tagName === "P" &&
+        element.textContent ===
+          "The summary of 新加坡的人工智能 was not sent: NT2W gave up Mon 7 Dec, 20:00. Slack refused the message (HTTP 404): “no_service”.",
+    );
+    expect(failure).toBeTruthy();
+    const link = within(item).getByRole("link", { name: "新加坡的人工智能" });
+    expect(link.getAttribute("href")).toBe("/videos/abcDEF12345");
+    expect(link.getAttribute("lang")).toBe("");
+  });
+
+  it("shows a hostile or missing title as plain text (WI-037 C1)", async () => {
+    serve([
+      destination("1", "Team", {
+        last_delivery: {
+          sent: false,
+          at: "2026-12-07T12:00:00Z",
+          reason: "x",
+          video: {
+            youtube_video_id: "abcDEF12345",
+            title: "<img src=x onerror=alert(1)>",
+          },
+        },
+      }),
+      destination("2", "Other", {
+        last_delivery: {
+          sent: false,
+          at: "2026-12-07T12:00:00Z",
+          reason: "x",
+          video: { youtube_video_id: "zzzDEF12345", title: null },
+        },
+      }),
+    ]);
+    renderPage();
+
+    const item = itemWith(await textOf("Team"));
+    expect(
+      within(item).getByRole("link", { name: "<img src=x onerror=alert(1)>" }),
+    ).toBeTruthy();
+    expect(item.querySelector("img")).toBeNull();
+    const other = itemWith(await textOf("Other"));
+    expect(
+      within(other).getByRole("link", { name: "Untitled video" }),
     ).toBeTruthy();
   });
 

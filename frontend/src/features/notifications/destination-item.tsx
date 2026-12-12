@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -172,6 +173,10 @@ function LastSent({
   return ` Last one sent ${formatMoment(lastDelivery.at, timeZone)}.`;
 }
 
+/**
+ * Why the latest summary was not sent, naming its video when the API gives it:
+ * only while the user may still see that video (UX-073).
+ */
 function LastFailure({
   lastDelivery,
 }: {
@@ -179,10 +184,25 @@ function LastFailure({
 }) {
   const timeZone = useTimeZone();
   if (lastDelivery === null || lastDelivery.sent) return null;
+  const { video } = lastDelivery;
   return (
     <p className="mt-1 text-sm [overflow-wrap:anywhere] text-destructive">
-      The latest summary was not sent: NT2W gave up{" "}
-      {formatMoment(lastDelivery.at, timeZone)}. {lastDelivery.reason}
+      {video === null ? (
+        "The latest summary"
+      ) : (
+        <>
+          The summary of{" "}
+          <Link
+            href={`/videos/${video.youtube_video_id}`}
+            lang=""
+            className="underline underline-offset-2"
+          >
+            {video.title ?? "Untitled video"}
+          </Link>
+        </>
+      )}{" "}
+      was not sent: NT2W gave up {formatMoment(lastDelivery.at, timeZone)}.{" "}
+      {lastDelivery.reason}
     </p>
   );
 }

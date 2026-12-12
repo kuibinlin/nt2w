@@ -1,4 +1,4 @@
-"""WI-022 C8 (UX-017): each destination in the list says what came of its latest message about a video.
+"""WI-022 C8 (UX-017) and WI-037 C1, C2 (UX-073): each destination says what came of its latest message about a video.
 
 Deliveries are written straight to the table, as the delivery job leaves them.
 """
@@ -7,6 +7,7 @@ import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,7 +21,7 @@ from nt2w.notifications.tables import DeliveryStatus, NotificationDelivery
 from nt2w.summaries.tables import Summary
 from nt2w.videos.tables import Video
 from tests.integration.conftest import SignedInUser
-from tests.integration.library_support import FIRSTS, SHARED, TwoUserLibrary
+from tests.integration.library_support import FIRSTS, FIRSTS_CHANNEL, SHARED, TwoUserLibrary
 
 SLACK = {
     "platform": "slack",
@@ -215,3 +216,55 @@ def test_c8_a_changed_destination_is_answered_with_its_last_delivery(
     assert response.status_code == 200
     last = response.json()["last_delivery"]
     assert (last["sent"], last["reason"]) == (False, "Slack refused.")
+
+
+# WI-037 C1, C2 (UX-073): the video whose message was lost, while the user may see it
+
+
+def test_wi037_c1_a_failed_delivery_names_its_video_while_the_user_may_see_it(
+    api_settings: Settings, two_user_library: TwoUserLibrary
+) -> None:
+    first = two_user_library.first
+    destination = _add_destination(first)
+    _add_deliveries(
+        api_settings,
+        first,
+        destination,
+        [(FIRSTS.youtube_video_id, DeliveryStatus.FAILED, datetime.now(UTC), "Slack refused.")],
+    )
+
+    listed = _listed(first)[str(destination)]
+    changed = first.patch(f"/notification-destinations/{destination}", json={"enabled": False})
+
+    expected = {"youtube_video_id": FIRSTS.youtube_video_id, "title": "Video firstsReady"}
+    assert isinstance(listed, dict)
+    assert listed["video"] == expected
+    assert changed.json()["last_delivery"]["video"] == expected
+
+
+@pytest.mark.parametrize("change", ["pause", "unfollow"])
+def test_wi037_c2_the_video_is_left_out_once_the_user_may_no_longer_see_it(
+    api_settings: Settings, two_user_library: TwoUserLibrary, change: str
+) -> None:
+    first = two_user_library.first
+    destination = _add_destination(first)
+    _add_deliveries(
+        api_settings,
+        first,
+        destination,
+        [(FIRSTS.youtube_video_id, DeliveryStatus.FAILED, datetime.now(UTC), "Slack refused.")],
+    )
+    subscription = two_user_library.subscription(first, FIRSTS_CHANNEL)
+    if change == "pause":
+        response = first.patch(f"/subscriptions/{subscription}", json={"enabled": False})
+        assert response.status_code == 200
+    else:
+        assert first.delete(f"/subscriptions/{subscription}").status_code == 204
+
+    listed = _listed(first)[str(destination)]
+    changed = first.patch(f"/notification-destinations/{destination}", json={"enabled": False})
+
+    # The failure is still the user's to know about; only the video is hidden.
+    assert isinstance(listed, dict)
+    assert (listed["sent"], listed["reason"], listed["video"]) == (False, "Slack refused.", None)
+    assert changed.json()["last_delivery"]["video"] is None

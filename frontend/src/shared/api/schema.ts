@@ -650,6 +650,13 @@ export interface components {
       /** Temporary Password */
       temporary_password: string;
     };
+    /** DeliveredVideoResponse */
+    DeliveredVideoResponse: {
+      /** Title */
+      title: string | null;
+      /** Youtube Video Id */
+      youtube_video_id: string;
+    };
     /** DestinationList */
     DestinationList: {
       /** Items */
@@ -775,6 +782,7 @@ export interface components {
       reason: string | null;
       /** Sent */
       sent: boolean;
+      video: components["schemas"]["DeliveredVideoResponse"] | null;
     };
     /** Me */
     Me: {

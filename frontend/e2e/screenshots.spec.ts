@@ -53,6 +53,7 @@ interface LastDelivery {
   sent: boolean;
   at: string;
   reason: string | null;
+  video: { youtube_video_id: string; title: string | null } | null;
 }
 
 function sampleDestination(
@@ -85,6 +86,7 @@ const sampleDestinations = [
     sent: true,
     at: "2026-12-08T04:00:00Z",
     reason: null,
+    video: null,
   }),
   sampleDestination(
     "3",
@@ -98,6 +100,10 @@ const sampleDestinations = [
       reason:
         "Google Chat refused the message (HTTP 404): “Requested entity was not found.”. " +
         "Check this destination in Google Chat, or remove it and add it again.",
+      video: {
+        youtube_video_id: "EXAMPLE_ID1",
+        title: "The Future of AI in Singapore",
+      },
     },
   ),
 ];
