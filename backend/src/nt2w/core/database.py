@@ -1,6 +1,11 @@
-"""The database engine, and the declarative base that every feature's tables use."""
+"""The database engine, and what every feature's tables are built from.
 
-from sqlalchemy import MetaData
+That is the declarative base and the column type for an enumeration.
+"""
+
+from enum import StrEnum
+
+from sqlalchemy import Enum, MetaData
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -19,6 +24,22 @@ NAMING_CONVENTION = {
 
 class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+def stored_as_values(enum: type[StrEnum], name: str, length: int = 16) -> Enum:
+    """A column type for an enumeration: text checked against its values.
+
+    Not a PostgreSQL enum type, which is harder to change: adding a value here
+    is one check constraint, which `name` names.
+    """
+    return Enum(
+        enum,
+        name=name,
+        native_enum=False,
+        create_constraint=True,
+        length=length,
+        values_callable=lambda members: [member.value for member in members],
+    )
 
 
 def create_database_engine(settings: Settings) -> AsyncEngine:
