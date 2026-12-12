@@ -58,6 +58,7 @@ api-types: ## Regenerate the frontend's API types after changing the API
 	scripts/api-types.sh
 
 up: ## Build and start the stack, with the parts .env chooses; the frontend is on http://127.0.0.1:3000
+	scripts/check-env.sh
 	scripts/summary-model-native.sh start
 	docker compose up --build --detach --wait
 	scripts/transcription-worker-native.sh start
