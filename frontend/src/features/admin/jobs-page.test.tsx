@@ -128,10 +128,14 @@ function failedJobItems() {
 }
 
 beforeEach(() => {
+  // A fixed day in 2026, the year of the sample times, so that none gains a year.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
   vi.stubGlobal("fetch", fetchMock);
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
 });
