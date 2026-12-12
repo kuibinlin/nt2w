@@ -8,7 +8,7 @@ Self-hosted, multi-user YouTube monitoring: users follow channels, get automatic
 
 | Question | Document |
 |---|---|
-| What must the product do? | `NT2W_Production_Spec_v0.5.md` (the specification) |
+| What must the product do? | `docs/NT2W_Production_Spec_v0.5.md` (the specification) |
 | What should the interface feel like, on a phone and a desktop? | `docs/ux/design-brief.md`; known problems in `docs/ux/findings.md` |
 | What is decided, and what is not? | `docs/adr/`, `docs/open-decisions.md` |
 | What is built in which order? | `docs/roadmap.md` |

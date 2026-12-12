@@ -2,7 +2,7 @@
 
 Which tests prove each requirement, and whether everything in the specification is covered: one row per acceptance criterion, then the release-gate checks that have no number.
 
-- Requirements (`FR-`) and acceptance criteria (`AC-`) are defined in `NT2W_Production_Spec_v0.5.md`. Their IDs are never renumbered or reused.
+- Requirements (`FR-`) and acceptance criteria (`AC-`) are defined in `docs/NT2W_Production_Spec_v0.5.md`. Their IDs are never renumbered or reused.
 - **Evidence** is the test's path and name, or for a manual check the work item holding the dated note. An empty cell means "not yet proven". A criterion counts as met only when its evidence exists and passes on the main branch.
 - Cite a test as `path::name`, or by name after its file's path; a file in the same folder as the one cited before it in the row may be cited by name alone. `backend/tests/unit/repository/test_traceability.py` fails when a cited file or test does not exist. Tests name the criterion they prove, and `make criteria` lists the criteria no test names.
 

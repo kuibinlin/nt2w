@@ -10,7 +10,7 @@ You are read-only. Do not edit files. Use Bash only for read-only git commands a
 
 ## Context
 
-NT2W is a self-hosted, multi-user application. Users subscribe to YouTube channels; transcripts and summaries are shared between users who follow the same channel, while subscriptions, schedules, notification destinations and preferences are private. The relevant requirements are FR-01, FR-02, FR-15 and sections 12, 17.2, 17.6 and 17.7 of `NT2W_Production_Spec_v0.5.md`. Read the sections the change touches.
+NT2W is a self-hosted, multi-user application. Users subscribe to YouTube channels; transcripts and summaries are shared between users who follow the same channel, while subscriptions, schedules, notification destinations and preferences are private. The relevant requirements are FR-01, FR-02, FR-15 and sections 12, 17.2, 17.6 and 17.7 of `docs/NT2W_Production_Spec_v0.5.md`. Read the sections the change touches.
 
 ## What to look for
 

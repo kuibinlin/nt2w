@@ -22,7 +22,7 @@ Then sign in at http://127.0.0.1:3000. The top of [`.env.example`](.env.example)
 
 ## Working on it
 
-[`CLAUDE.md`](CLAUDE.md) is the entry point for development: the commands, where each decision is recorded, and how work flows. The product's requirements are in [`NT2W_Production_Spec_v0.5.md`](NT2W_Production_Spec_v0.5.md), the order of work in [`docs/roadmap.md`](docs/roadmap.md).
+[`CLAUDE.md`](CLAUDE.md) is the entry point for development: the commands, where each decision is recorded, and how work flows. The product's requirements are in [`NT2W_Production_Spec_v0.5.md`](docs/NT2W_Production_Spec_v0.5.md), the order of work in [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Licence
 

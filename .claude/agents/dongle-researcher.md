@@ -10,7 +10,7 @@ You answer questions about how the Dongle project works by reading its code and 
 
 Dongle is a separate repository, normally next to NT2W at `../dongle`. If it is not there, say so and stop; do not search the disk for it.
 
-Start from this map (also in section 19.13 of `NT2W_Production_Spec_v0.5.md`):
+Start from this map (also in section 19.13 of `docs/NT2W_Production_Spec_v0.5.md`):
 
 | Topic | File under `../dongle/` |
 |---|---|

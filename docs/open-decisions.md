@@ -1,6 +1,6 @@
 # Open decisions
 
-Decisions the specification leaves open (marked TBD, proposed, recommended or "pending" in `NT2W_Production_Spec_v0.5.md`), and whether the owner has taken them. This file is the authority on whether something is decided. Work that depends on an open decision does not start until the owner has decided it.
+Decisions the specification leaves open (marked TBD, proposed, recommended or "pending" in `docs/NT2W_Production_Spec_v0.5.md`), and whether the owner has taken them. This file is the authority on whether something is decided. Work that depends on an open decision does not start until the owner has decided it.
 
 **Status values:** Open · Proposed · Confirmed (date) · Decided (ADR-NNNN) · Deferred (not needed for the first release). "Needed before" names the milestone (section 14 of the spec) whose work the decision blocks.
 

@@ -1,6 +1,6 @@
 # Roadmap
 
-The order in which the specification is built: the six milestones of section 14 of `NT2W_Production_Spec_v0.5.md`, each cut into slices. A slice is a candidate work item, small enough to finish and verify in one or two sessions, ending in something that can be demonstrated or tested. Open this file to find the next slice; its detail lives in its work item.
+The order in which the specification is built: the six milestones of section 14 of `docs/NT2W_Production_Spec_v0.5.md`, each cut into slices. A slice is a candidate work item, small enough to finish and verify in one or two sessions, ending in something that can be demonstrated or tested. Open this file to find the next slice; its detail lives in its work item.
 
 **Status values:** Not started · Drafted (WI-NNN) · In progress · In review (WI-NNN) · Done.
 

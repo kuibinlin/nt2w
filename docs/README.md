@@ -1,9 +1,10 @@
 # Documents
 
-What each document in `docs/` is for and when to open it. What the product must do is in the specification at the root, [`NT2W_Production_Spec_v0.5.md`](../NT2W_Production_Spec_v0.5.md); how to work in this repository is in [`CLAUDE.md`](../CLAUDE.md).
+What each document in `docs/` is for and when to open it. How to work in this repository is in [`CLAUDE.md`](../CLAUDE.md).
 
 ## What to build
 
+- [`NT2W_Production_Spec_v0.5.md`](NT2W_Production_Spec_v0.5.md): the specification, what the product must do. It wins over a work item; an accepted ADR wins over it. Change it only through `/spec-change`.
 - [`roadmap.md`](roadmap.md): the milestones, their slices in order, and each slice's status. Open it to find the next piece of work.
 - [`work-items/`](work-items/README.md): one file per slice, with its criteria, scope, test plan and evidence. Open the current one before working on it.
 - [`traceability.md`](traceability.md): the test that proves each acceptance criterion and gate check. Open it to find the proof, or to record it.
