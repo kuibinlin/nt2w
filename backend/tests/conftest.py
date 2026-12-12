@@ -4,6 +4,7 @@ import io
 import json
 import logging
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -12,6 +13,9 @@ from pydantic import SecretStr
 
 from nt2w.core.logging import configure_logging
 from nt2w.core.settings import Settings
+
+# The repository's root, for tests that read its files: Compose, scripts, documents.
+REPOSITORY = Path(__file__).resolve().parents[2]
 
 # Port 1 on this machine has nothing listening: a connection is refused at once.
 UNREACHABLE_DATABASE_URL = "postgresql+psycopg://nt2w@127.0.0.1:1/nt2w"

@@ -11,49 +11,16 @@ each new backup container from leaving an empty unnamed volume behind.
 """
 
 import json
-import os
 import re
 import subprocess
-from pathlib import Path
-from typing import Any
 
+from tests.conftest import REPOSITORY
+from tests.integration.compose_support import resolved_services
 from tests.integration.conftest import compose_image
-
-ROOT = Path(__file__).resolve().parents[4]
-
-
-def resolved_backup_service(extra_environment: dict[str, str] | None = None) -> dict[str, Any]:
-    resolved = subprocess.run(
-        [
-            "docker",
-            "compose",
-            "--file",
-            str(ROOT / "compose.yaml"),
-            "--env-file",
-            str(ROOT / ".env.example"),
-            "config",
-            "--format",
-            "json",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-        # Only what the test sets: the settings of whoever runs the tests must not count.
-        env={
-            **{
-                name: value
-                for name, value in os.environ.items()
-                if not name.startswith(("NT2W_", "COMPOSE_"))
-            },
-            **(extra_environment or {}),
-        },
-    )
-    service: dict[str, Any] = json.loads(resolved.stdout)["services"]["backup"]
-    return service
 
 
 def test_c7_the_backup_image_is_built_on_the_databases_image() -> None:
-    dockerfile = (ROOT / "backup" / "Dockerfile").read_text()
+    dockerfile = (REPOSITORY / "backup" / "Dockerfile").read_text()
 
     [base] = re.findall(r"^FROM\s+(\S+)\s*$", dockerfile, re.MULTILINE)
 
@@ -61,7 +28,7 @@ def test_c7_the_backup_image_is_built_on_the_databases_image() -> None:
 
 
 def test_c7_the_backup_service_gets_the_database_password_and_not_the_notification_key() -> None:
-    environment = resolved_backup_service()["environment"]
+    environment = resolved_services()["backup"]["environment"]
 
     assert environment["PGHOST"] == "postgres"
     assert environment["PGDATABASE"] == "nt2w"
@@ -70,8 +37,10 @@ def test_c7_the_backup_service_gets_the_database_password_and_not_the_notificati
 
 
 def test_c7_the_dumps_go_to_a_named_volume_unless_a_host_folder_is_set() -> None:
-    [by_default] = resolved_backup_service()["volumes"]
-    [host_folder] = resolved_backup_service({"NT2W_BACKUP_FOLDER": "/srv/nt2w-backups"})["volumes"]
+    [by_default] = resolved_services()["backup"]["volumes"]
+    [host_folder] = resolved_services(environment={"NT2W_BACKUP_FOLDER": "/srv/nt2w-backups"})[
+        "backup"
+    ]["volumes"]
 
     assert (by_default["type"], by_default["source"], by_default["target"]) == (
         "volume",
@@ -104,7 +73,7 @@ def test_every_volume_the_backup_image_declares_has_a_mount_of_its_own() -> None
     # image declares what its base declares, and
     # test_c7_the_backup_image_is_built_on_the_databases_image keeps that base
     # the postgres image.
-    service = resolved_backup_service()
+    service = resolved_services()["backup"]
     mounted = {mount["target"] for mount in service["volumes"]}
     mounted |= {entry.split(":")[0] for entry in service.get("tmpfs", [])}
 

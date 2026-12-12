@@ -1,4 +1,4 @@
-"""Only a checked 11-character video ID becomes an address for yt-dlp (spec §19.2, §19.8)."""
+"""WI-011 C1: only a checked 11-character video ID becomes an address for yt-dlp (spec §19.2, §19.8)."""
 
 import pytest
 

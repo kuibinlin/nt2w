@@ -10,9 +10,10 @@ import re
 import subprocess
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-CHECK_ENV = ROOT / "scripts" / "check-env.sh"
-CREATE_ENV = ROOT / "scripts" / "create-env.sh"
+from tests.conftest import REPOSITORY
+
+CHECK_ENV = REPOSITORY / "scripts" / "check-env.sh"
+CREATE_ENV = REPOSITORY / "scripts" / "create-env.sh"
 
 
 def check(env_file: Path) -> subprocess.CompletedProcess[str]:
@@ -71,7 +72,9 @@ def test_a_misspelling_in_any_form_docker_compose_reads_is_named(tmp_path: Path)
 
 
 def test_no_warning_for_any_setting_env_example_lists_or_a_compose_variable(tmp_path: Path) -> None:
-    listed = re.findall(r"^(?:# )?([A-Z][A-Z0-9_]*)=", (ROOT / ".env.example").read_text(), re.M)
+    listed = re.findall(
+        r"^(?:# )?([A-Z][A-Z0-9_]*)=", (REPOSITORY / ".env.example").read_text(), re.M
+    )
     env_file = tmp_path / ".env"
     env_file.write_text(
         "".join(f"{name}=x\n" for name in listed) + "COMPOSE_PROJECT_NAME=nt2w-elsewhere\n"

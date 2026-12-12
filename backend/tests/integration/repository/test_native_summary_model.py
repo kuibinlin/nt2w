@@ -12,7 +12,6 @@ The script's `ollama` and `curl` are stand-ins here, so nothing is downloaded
 or loaded.
 """
 
-import json
 import os
 import signal
 import stat
@@ -20,34 +19,20 @@ import subprocess
 from pathlib import Path
 
 from nt2w.core.settings import DEFAULT_SUMMARY_MODEL, JobSettings
+from tests.conftest import REPOSITORY
+from tests.integration.compose_support import resolved_services
 
-ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = ROOT / "scripts" / "summary-model-native.sh"
-
-
-def resolved_services(*compose_files: str) -> dict[str, dict[str, object]]:
-    files = [argument for name in compose_files for argument in ("--file", str(ROOT / name))]
-    resolved = subprocess.run(
-        ["docker", "compose", *files, "--env-file", str(ROOT / ".env.example"), "config"]
-        + ["--format", "json"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    services: dict[str, dict[str, object]] = json.loads(resolved.stdout)["services"]
-    return services
+SCRIPT = REPOSITORY / "scripts" / "summary-model-native.sh"
 
 
 def test_c1_the_override_points_the_worker_at_this_machine_and_publishes_nothing() -> None:
     plain = resolved_services("compose.yaml")
     native = resolved_services("compose.yaml", "compose.native-summary-model.yaml")
 
-    assert native["worker"]["environment"]["NT2W_SUMMARY_BASE_URL"] == (  # type: ignore[index]  # each service is untyped JSON
+    assert native["worker"]["environment"]["NT2W_SUMMARY_BASE_URL"] == (
         "http://host.docker.internal:51434/v1"
     )
-    assert plain["worker"]["environment"]["NT2W_SUMMARY_BASE_URL"] == (  # type: ignore[index]  # each service is untyped JSON
-        "http://ollama:11434/v1"
-    )
+    assert plain["worker"]["environment"]["NT2W_SUMMARY_BASE_URL"] == ("http://ollama:11434/v1")
     assert [name for name, service in native.items() if service.get("ports")] == ["frontend"]
 
 

@@ -1,4 +1,4 @@
-"""The checks before download (spec §19.8, OD-09, ADR-0007)."""
+"""WI-011 C2: the checks before download (spec §19.8, OD-09, ADR-0007)."""
 
 from dataclasses import replace
 

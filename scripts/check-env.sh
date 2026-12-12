@@ -3,7 +3,7 @@
 # misspelt or lowercase one. Nothing reads such a name, so its line has no
 # effect, and without this nobody would know.
 #
-# .env.example is the list of settings: tests/unit/test_env_defaults.py keeps
+# .env.example is the list of settings: tests/unit/repository/test_env_defaults.py keeps
 # it complete against the backend's settings and compose.yaml. Docker Compose's
 # own COMPOSE_* variables are allowed too. A warning, not a stop: the stack
 # starts all the same.

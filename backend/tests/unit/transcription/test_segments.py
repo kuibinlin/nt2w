@@ -1,4 +1,6 @@
-"""Turning recognised text and timed tokens into timed segments.
+"""WI-005 C1 and C2, and WI-007 C1 to C3: turning recognised text and timed tokens into timed segments.
+
+WI-007's tests are named `test_wi007_…`, because both work items have a C1 and a C2.
 
 Ported from Dongle's tests/unit/pipeline/test_sentences.py (sentence → segment,
 seconds → integer milliseconds), with NT2W's checks on the order of the result
@@ -93,11 +95,11 @@ def test_text_without_speech_gives_no_segments(text: str) -> None:
     assert build_segments(text, []) == []
 
 
-# --- Timing ----------------------------------------------------------------------
+# --- Timing (WI-005 C1) -----------------------------------------------------------
 
 
 def test_c1_segment_time_spans_its_first_to_last_token_in_integer_milliseconds() -> None:
-    """C1: times are whole milliseconds taken from the tokens, never estimated."""
+    """WI-005 C1: times are whole milliseconds taken from the tokens, never estimated."""
     first, second = build_segments("你好。再见。", make_tokens(list("你好再见")))
 
     assert (first.start_ms, first.end_ms) == (0, 400)
@@ -105,7 +107,7 @@ def test_c1_segment_time_spans_its_first_to_last_token_in_integer_milliseconds()
 
 
 def test_c1_time_shared_around_a_symbol_stays_in_whole_milliseconds() -> None:
-    """C1: a segment boundary inside a token split at a symbol is still a whole millisecond."""
+    """WI-005 C1: a segment boundary inside a token split at a symbol is still a whole millisecond."""
     tokens = [TimedToken("等", 0, 200), TimedToken("34", 200, 501), TimedToken("个", 501, 700)]
 
     first, second = build_segments("等3。4个。", tokens)
@@ -143,7 +145,7 @@ def test_segment_keeps_the_timing_of_each_token() -> None:
 def test_c1_timings_out_of_order_raise_alignment_error(
     text: str, tokens: list[TimedToken], message: str
 ) -> None:
-    """C1 and AC-30: impossible times are an alignment error, so nothing wrong is saved."""
+    """WI-005 C1 and AC-30: impossible times are an alignment error, so nothing wrong is saved."""
     with pytest.raises(AlignmentError, match=message):
         build_segments(text, tokens)
 
@@ -178,7 +180,7 @@ def test_ac25_symbols_between_tokens_are_kept_as_text() -> None:
     assert [token.text for token in segment.tokens] == ["今", "天", "35", "1", "1", "2"]
 
 
-# --- No written character is lost (C2) -------------------------------------------
+# --- No written character is lost (WI-005 C2) ------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -205,7 +207,7 @@ def test_ac25_symbols_between_tokens_are_kept_as_text() -> None:
 def test_c2_punctuation_and_spaces_dongle_dropped_are_kept(
     text: str, units: list[str], expected: list[str]
 ) -> None:
-    """C2: Dongle dropped these characters; NT2W keeps every written character."""
+    """WI-005 C2: Dongle dropped these characters; NT2W keeps every written character."""
     assert segment_texts(text, units) == expected
 
 
@@ -220,7 +222,7 @@ def test_c2_punctuation_and_spaces_dongle_dropped_are_kept(
 def test_c2_segments_hold_every_non_space_character_of_the_text(
     text: str, units: list[str]
 ) -> None:
-    """C2: joined, the segments' texts are the recognised text, apart from whitespace between them."""
+    """WI-005 C2: joined, the segments' texts are the recognised text, apart from whitespace between them."""
     segments = build_segments(text, make_tokens(units))
 
     assert without_whitespace("".join(segment.text for segment in segments)) == without_whitespace(
@@ -309,11 +311,11 @@ def test_ac28_mixed_chinese_and_english_segments() -> None:
     ]
 
 
-# --- ASCII quotes (C3) -------------------------------------------------------------
+# --- ASCII quotes (WI-007 C3) ------------------------------------------------------
 
 
-def test_c3_an_ascii_quote_after_whitespace_opens_the_next_segment() -> None:
-    """C3: the opening quote of `"Stop,"` belongs to the segment it starts."""
+def test_wi007_c3_an_ascii_quote_after_whitespace_opens_the_next_segment() -> None:
+    """WI-007 C3: the opening quote of `"Stop,"` belongs to the segment it starts."""
     text = "He left. \"Stop,\" she said. 'Why?' he asked."
     units = ["He", "left", "Stop", "she", "said", "Why", "he", "asked"]
 
@@ -325,7 +327,7 @@ def test_c3_an_ascii_quote_after_whitespace_opens_the_next_segment() -> None:
     ]
 
 
-# --- The maximum segment length (AC-28, C1) ----------------------------------------
+# --- The maximum segment length (AC-28, WI-007 C1 and C2) -------------------------
 
 
 def timed_words(words: list[str], step_ms: int) -> list[TimedToken]:
@@ -427,8 +429,8 @@ def test_ac28_the_default_maximum_is_30_seconds() -> None:
     assert len(build_segments("one two three.", just_over)) == 2
 
 
-def test_c1_a_symbol_written_after_a_word_stays_with_it_at_a_cut() -> None:
-    """C1: `35℃` is one written word; the cut after it leaves the ℃ in the first part."""
+def test_wi007_c1_a_symbol_written_after_a_word_stays_with_it_at_a_cut() -> None:
+    """WI-007 C1: `35℃` is one written word; the cut after it leaves the ℃ in the first part."""
     words = ["It", "is", "35", "today", "and", "very", "hot"]
     tokens = timed_words(words, 5_000)
 
@@ -442,8 +444,8 @@ def test_c1_a_symbol_written_after_a_word_stays_with_it_at_a_cut() -> None:
     [("a 3.5", "35"), ("a 1,000", "1000"), ("a COVID-19", "COVID19"), ("a it’s", "its")],
     ids=["decimal", "thousands-comma", "hyphen", "curly-apostrophe"],
 )
-def test_c1_a_long_segment_is_never_cut_inside_a_written_word(text: str, word: str) -> None:
-    """C1: the cut inside the word would be nearer the middle (and after a comma, in `1,000`),
+def test_wi007_c1_a_long_segment_is_never_cut_inside_a_written_word(text: str, word: str) -> None:
+    """WI-007 C1: the cut inside the word would be nearer the middle (and after a comma, in `1,000`),
     but it would split one written word, so the cut goes between words."""
     tokens = [TimedToken("a", 0, 1_000), TimedToken(word, 1_000, 21_000)]
 
@@ -452,15 +454,15 @@ def test_c1_a_long_segment_is_never_cut_inside_a_written_word(text: str, word: s
     assert [segment.text for segment in segments] == ["a", text.removeprefix("a ")]
 
 
-def test_c1_a_single_word_longer_than_the_maximum_is_kept_whole() -> None:
-    """C1: cutting it would need a time no token gives."""
+def test_wi007_c1_a_single_word_longer_than_the_maximum_is_kept_whole() -> None:
+    """WI-007 C1: cutting it would need a time no token gives."""
     (segment,) = build_segments("Hello.", [TimedToken("Hello", 0, 40_000)], max_segment_ms=30_000)
 
     assert (segment.start_ms, segment.end_ms) == (0, 40_000)
 
 
-def test_c2_cutting_a_long_segment_loses_no_written_character() -> None:
-    """C2: punctuation, brackets and quotes all survive the cuts, in order."""
+def test_wi007_c2_cutting_a_long_segment_loses_no_written_character() -> None:
+    """WI-007 C2: punctuation, brackets and quotes all survive the cuts, in order."""
     text = '“Well,” he said (slowly), "we — I mean you — should go; now, 3.5 km away."'
     units = ["Well", "he", "said", "slowly", "we", "I", "mean", "you", "should", "go", "now"]
     units += ["35", "km", "away"]

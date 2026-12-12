@@ -19,7 +19,6 @@ import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
 from typing import Any, NamedTuple
 
 import httpx2
@@ -47,10 +46,11 @@ from nt2w.core.database import create_database_engine
 from nt2w.core.settings import Settings
 from nt2w.main import create_app
 from nt2w.videos.tables import PublicationPrecision, TranscriptStatus, Video
+from tests.conftest import REPOSITORY
 from tests.integration.library_support import TwoUserLibrary, build_two_user_library
 
-COMPOSE_FILE = Path(__file__).resolve().parents[3] / "compose.yaml"
-ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
+COMPOSE_FILE = REPOSITORY / "compose.yaml"
+ALEMBIC_INI = REPOSITORY / "backend" / "alembic.ini"
 
 
 def compose_image(name: str) -> str:

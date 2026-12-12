@@ -54,7 +54,7 @@ pinned_images() {
 }
 
 # A default the code holds, as .env.example shows it on a line left commented
-# out (tests/unit/test_env_defaults.py keeps the two the same).
+# out (tests/unit/repository/test_env_defaults.py keeps the two the same).
 code_default() {
   value=$(sed -n "s/^# $1=//p" .env.example)
   [ "$(printf '%s\n' "$value" | grep -c .)" -eq 1 ] || {

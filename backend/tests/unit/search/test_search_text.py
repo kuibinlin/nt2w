@@ -1,4 +1,4 @@
-"""C1: what is searched for is what was typed, trimmed; nothing, or too much, is refused before the library is read."""
+"""WI-020 C1: what is searched for is what was typed, trimmed; nothing, or too much, is refused before the library is read."""
 
 import pytest
 

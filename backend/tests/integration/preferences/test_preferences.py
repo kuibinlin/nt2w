@@ -95,7 +95,7 @@ def test_c1_saving_replaces_both_and_every_answer_shows_them(two_users: TwoUsers
 @pytest.mark.parametrize("alias", ["US/Eastern", "Asia/Calcutta", "Singapore"])
 def test_c2_an_old_alias_is_refused(two_users: TwoUsers, alias: str) -> None:
     # Refused whether this machine's tz database still ships the alias (macOS)
-    # or has dropped it (Debian 13, Ubuntu 24.04); tests/unit/test_timezones.py
+    # or has dropped it (Debian 13, Ubuntu 24.04); tests/unit/accounts/test_timezones.py
     # shows that an alias which loads is not offered.
     response = save(two_users.first, timezone=alias, lead_in_seconds=3)
 

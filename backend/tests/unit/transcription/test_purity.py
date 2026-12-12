@@ -1,4 +1,4 @@
-"""The pure pipeline loads nothing heavy, so the API and every worker can import it."""
+"""WI-005 C3 and WI-007 C5: the pure pipeline loads nothing heavy, so the API and every worker can import it."""
 
 import subprocess
 import sys

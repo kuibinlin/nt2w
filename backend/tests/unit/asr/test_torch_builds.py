@@ -6,10 +6,11 @@ together (ADR-0026). Every `uv sync` and `uv run` that names no group gets the
 """
 
 import tomllib
-from pathlib import Path
 from typing import Any
 
-ASR_PROJECT = Path(__file__).resolve().parents[4] / "asr-env" / "pyproject.toml"
+from tests.conftest import REPOSITORY
+
+ASR_PROJECT = REPOSITORY / "asr-env" / "pyproject.toml"
 
 
 def asr_project() -> dict[str, Any]:
