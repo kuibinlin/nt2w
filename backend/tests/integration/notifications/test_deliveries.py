@@ -646,6 +646,43 @@ async def test_c5_both_switches_change_what_is_sent(
     assert sent_kinds == sent
 
 
+async def test_wi033_c2_the_message_says_when_a_video_is_earlier_and_not_new(
+    sessions: Sessions, job_settings: JobSettings, cipher: CredentialCipher, platforms: Platforms
+) -> None:
+    settings = job_settings.model_copy(
+        update={"notify_initial_sync": True, "notify_historical": True}
+    )
+    now = datetime.now(UTC)
+    user = await add_user(sessions, "follower")
+    async with sessions.begin() as session:
+        channel = await add_channel(session, "UChistorychannel00000000")
+    await follow(
+        sessions, user, channel, SyncWindow(now - timedelta(days=2), now - timedelta(hours=1))
+    )
+    await add_destination(sessions, cipher, user, Platform.SLACK)
+    published = {
+        DeliveryKind.HISTORICAL: now - timedelta(days=30),
+        DeliveryKind.INITIAL: now - timedelta(days=1),
+        DeliveryKind.NEW: now - timedelta(minutes=5),
+    }
+
+    first_lines = {}
+    for number, (kind, published_at) in enumerate(published.items()):
+        video_id = await add_summarised_video(
+            sessions, channel, f"earlierV{number:03d}", published_at
+        )
+        await enqueue(sessions, video_id)
+        (delivery,) = await deliveries_of(sessions, video_id)
+        assert delivery.kind == kind
+        assert delivery.job_id is not None
+        await run_delivery(sessions, settings, cipher, platforms, delivery.job_id)
+        first_lines[kind] = platforms.sent_to(Platform.SLACK)[-1].splitlines()[0]
+
+    assert first_lines[DeliveryKind.HISTORICAL].startswith("Earlier video, published ")
+    assert first_lines[DeliveryKind.INITIAL].startswith("Earlier video, published ")
+    assert first_lines[DeliveryKind.NEW].startswith("Video earlierV002 · ")
+
+
 # AC-32: the message links to NT2W when the public address is set
 
 
@@ -674,10 +711,13 @@ async def test_ac32_the_sent_message_links_to_the_video_page_only_with_a_public_
     await run_delivery(sessions, settings, cipher, platforms, job_id)
 
     (text,) = platforms.sent_to(Platform.TELEGRAM)
-    assert text.startswith("Channel shared: Video sharedVideo\nSummary of sharedVideo.")
+    assert text.startswith("Video sharedVideo · Channel shared\nSummary of sharedVideo.")
     assert "Watch on YouTube: https://www.youtube.com/watch?v=sharedVideo" in text
+    # WI-033 C3: the video's length reaches the message.
+    assert "\n10 min, published " in text
     if public_url is None:
-        assert "NT2W:" not in text
+        assert text.endswith("More in NT2W: the full summary and the transcript.")
+        assert "nt2w.example" not in text
     else:
         assert text.endswith(
             "Read the full summary in NT2W: https://nt2w.example/videos/sharedVideo"

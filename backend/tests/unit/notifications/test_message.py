@@ -1,4 +1,4 @@
-"""WI-022 AC-32, C6, C7: the notification message, as each platform receives it.
+"""WI-022 AC-32, C6, C7 and WI-033 C1 to C6: the notification message, as each platform receives it.
 
 The message is plain text. What comes from outside (the title, the channel's
 name, the summary) can never become a platform's markup, mention or link
@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from nt2w.discovery.windows import Publication
+from nt2w.notifications.history import DeliveryKind
 from nt2w.notifications.message import VideoNotice, message_text
 from nt2w.notifications.notifier import Notifier
 from nt2w.notifications.platforms import Platform, notifier_for
@@ -59,7 +60,11 @@ BASE = VideoNotice(
     summary_text=SUMMARY,
     youtube_url="https://www.youtube.com/watch?v=EXAMPLE_ID1",
     nt2w_url=None,
+    duration_seconds=None,
+    kind=DeliveryKind.NEW,
 )
+
+MORE_IN_NT2W = "More in NT2W: the full summary and the transcript."
 
 
 def notice(**changes: Any) -> VideoNotice:
@@ -85,8 +90,16 @@ def utf16_length(text: str) -> int:
 def test_t9_the_first_line_says_what_the_video_is_and_the_second_why_it_matters() -> None:
     lines = sent_text("telegram", notice()).splitlines()
 
-    assert lines[0] == "AI Technology: The Future of AI in Singapore"
+    assert lines[0] == "The Future of AI in Singapore · AI Technology"
     assert lines[1] == "The speaker argues that Singapore has invested heavily in AI."
+
+
+def test_wi033_c1_a_title_with_a_colon_of_its_own_reads_unambiguously() -> None:
+    first_line = sent_text(
+        "telegram", notice(title="Python: the basics", channel_name="Code Club")
+    ).splitlines()[0]
+
+    assert first_line == "Python: the basics · Code Club"
 
 
 def test_t9_the_message_has_the_takeaways_the_publication_time_and_says_a_machine_wrote_it() -> (
@@ -108,10 +121,69 @@ def test_t9_a_date_only_publication_shows_the_date_and_no_made_up_time() -> None
     assert "00:00" not in text
 
 
+@pytest.mark.parametrize("kind", [DeliveryKind.INITIAL, DeliveryKind.HISTORICAL])
+def test_wi033_c2_an_earlier_video_starts_by_saying_so(kind: DeliveryKind) -> None:
+    lines = sent_text("telegram", notice(kind=kind)).splitlines()
+
+    assert lines[0] == "Earlier video, published 7 Dec 2026"
+    assert lines[1] == "The Future of AI in Singapore · AI Technology"
+
+
+def test_wi033_c2_the_earlier_videos_date_is_the_users_day() -> None:
+    # 20:00 on 6 December in UTC is 04:00 on 7 December in Singapore.
+    evening_in_utc = Publication.exact(datetime(2026, 12, 6, 20, 0, tzinfo=UTC))
+
+    text = sent_text("telegram", notice(kind=DeliveryKind.INITIAL, publication=evening_in_utc))
+
+    assert text.startswith("Earlier video, published 7 Dec 2026\n")
+
+
+def test_wi033_c2_an_earlier_video_with_a_date_only_shows_that_date() -> None:
+    text = sent_text(
+        "telegram",
+        notice(kind=DeliveryKind.HISTORICAL, publication=Publication.date_only(date(2026, 12, 5))),
+    )
+
+    assert text.startswith("Earlier video, published 5 Dec 2026\n")
+
+
+def test_wi033_c2_a_new_upload_does_not_say_it_is_earlier() -> None:
+    text = sent_text("telegram", notice(kind=DeliveryKind.NEW))
+
+    assert text.startswith("The Future of AI in Singapore · AI Technology\n")
+    assert "Earlier video" not in text
+
+
+@pytest.mark.parametrize(
+    ("duration_seconds", "length"),
+    [
+        (940, "16 min"),
+        (3720, "1 hr 2 min"),
+        (7200, "2 hr"),
+        (20, "Under 1 min"),
+        # Half a minute rounds up, as in the Feed, and not to the nearest even number.
+        (150, "3 min"),
+    ],
+)
+def test_wi033_c3_a_known_length_is_in_the_footer_in_the_feeds_words(
+    duration_seconds: int, length: str
+) -> None:
+    text = sent_text("telegram", notice(duration_seconds=duration_seconds))
+
+    assert f"\n{length}, published 7 Dec 2026, 10:30 (Singapore time). Summary written" in text
+
+
+def test_wi033_c3_an_unknown_length_is_left_out() -> None:
+    text = sent_text("telegram", notice(duration_seconds=None))
+
+    assert "\nPublished 7 Dec 2026, 10:30 (Singapore time). Summary written" in text
+    assert " min" not in text
+
+
 def test_t9_a_missing_title_or_channel_name_is_said_plainly() -> None:
     first_line = sent_text("telegram", notice(title=None, channel_name=None)).splitlines()[0]
 
-    assert first_line == "A YouTube channel: Untitled video"
+    assert first_line == "Untitled video · A YouTube channel"
 
 
 def test_t9_a_summary_without_headings_is_sent_as_its_text() -> None:
@@ -130,14 +202,31 @@ def test_t9_a_chinese_summary_keeps_its_headings_and_text() -> None:
     assert "要点\n- 投资在增加。" in text
 
 
+def test_wi033_c5_a_chinese_overview_over_several_lines_is_joined_without_stray_spaces() -> None:
+    text = sent_text(
+        "telegram", notice(summary_text="## 概述\n演讲者认为新加坡投入很多。\n政府也在支持 AI。")
+    )
+
+    assert text.splitlines()[1] == "演讲者认为新加坡投入很多。政府也在支持 AI。"
+
+
+def test_wi033_c5_an_english_overview_over_several_lines_is_joined_with_spaces() -> None:
+    text = sent_text("telegram", notice(summary_text="Overview\nThe first point.\nThe second."))
+
+    assert text.splitlines()[1] == "The first point. The second."
+
+
 # AC-32: the links
 
 
 def test_ac32_without_a_public_address_the_message_links_to_youtube_only() -> None:
     text = sent_text("telegram", notice())
 
-    assert text.endswith("Watch on YouTube: https://www.youtube.com/watch?v=EXAMPLE_ID1")
-    assert "NT2W:" not in text
+    # WI-033 C4: it still says there is more in NT2W, without a link.
+    assert text.endswith(
+        f"Watch on YouTube: https://www.youtube.com/watch?v=EXAMPLE_ID1\n{MORE_IN_NT2W}"
+    )
+    assert text.count("https://") == 1
 
 
 def test_ac32_with_a_public_address_the_message_links_to_the_video_page_and_to_youtube() -> None:
@@ -145,6 +234,7 @@ def test_ac32_with_a_public_address_the_message_links_to_the_video_page_and_to_y
 
     assert "Watch on YouTube: https://www.youtube.com/watch?v=EXAMPLE_ID1" in text
     assert text.endswith("Read the full summary in NT2W: https://nt2w.example/videos/EXAMPLE_ID1")
+    assert MORE_IN_NT2W not in text
 
 
 # C6: hostile text becomes no markup, mention or link of the platform
@@ -237,8 +327,10 @@ def test_c6_a_link_in_untrusted_text_is_not_a_link_and_cannot_pass_for_ours(plat
     # Still readable: the joiner is invisible, and numbers keep their dots.
     assert "nt2w-login.\u2060example" in text
     assert "Version 3.5 is out." in text
-    # Our own links come last and are untouched.
-    assert text.endswith("Watch on YouTube: https://www.youtube.com/watch?v=EXAMPLE_ID1")
+    # Our own lines come last and are untouched.
+    assert text.endswith(
+        f"Watch on YouTube: https://www.youtube.com/watch?v=EXAMPLE_ID1\n{MORE_IN_NT2W}"
+    )
 
 
 @pytest.mark.parametrize("platform", NOTIFIERS)
@@ -286,9 +378,26 @@ def test_c7_an_overview_too_long_for_one_message_is_cut_and_the_rest_kept(
 
     assert utf16_length(text) <= notifier.max_message_length
     lines = text.splitlines()
-    assert lines[0] == "AI Technology: The Future of AI in Singapore"
+    assert lines[0] == "The Future of AI in Singapore · AI Technology"
     assert lines[1].endswith("…")
     assert text.endswith("https://nt2w.example/videos/EXAMPLE_ID1")
+
+
+@pytest.mark.parametrize("platform", NOTIFIERS)
+def test_wi033_c6_an_earlier_videos_first_lines_stay_when_the_overview_is_cut(
+    platform: str,
+) -> None:
+    notifier = NOTIFIERS[platform]
+    long_summary = "Overview\n" + "word " * 5000
+
+    text = sent_text(platform, notice(kind=DeliveryKind.HISTORICAL, summary_text=long_summary))
+
+    assert utf16_length(text) <= notifier.max_message_length
+    lines = text.splitlines()
+    assert lines[0] == "Earlier video, published 7 Dec 2026"
+    assert lines[1] == "The Future of AI in Singapore · AI Technology"
+    assert lines[2].endswith("…")
+    assert text.endswith(MORE_IN_NT2W)
 
 
 def test_c7_a_very_long_title_is_shortened_so_that_the_message_still_fits() -> None:
