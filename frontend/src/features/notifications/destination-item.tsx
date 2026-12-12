@@ -86,7 +86,7 @@ export function DestinationItem({
           </p>
           <p className="mt-1 text-sm [overflow-wrap:break-word] text-muted-foreground">
             {platformForms[destination.platform].label} ·{" "}
-            {destination.credential_hint}
+            <CredentialHint hint={destination.credential_hint} />
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
             {destination.enabled
@@ -157,6 +157,22 @@ export function DestinationItem({
         remove={remove}
       />
     </li>
+  );
+}
+
+/**
+ * The hint, such as "bot token ending …x9Qa", with the ellipsis and the last
+ * characters kept on one line: a browser may otherwise break after the
+ * ellipsis (UX-102).
+ */
+function CredentialHint({ hint }: { hint: string }) {
+  const ellipsis = hint.lastIndexOf("…");
+  if (ellipsis === -1) return hint;
+  return (
+    <>
+      {hint.slice(0, ellipsis)}
+      <span className="whitespace-nowrap">{hint.slice(ellipsis)}</span>
+    </>
   );
 }
 

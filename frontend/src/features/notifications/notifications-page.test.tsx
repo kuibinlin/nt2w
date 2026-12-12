@@ -196,6 +196,40 @@ describe("the list of destinations", () => {
 });
 
 describe("adding a destination", () => {
+  it("puts each hint before its field, and the last field's key submits (WI-037 C6, UX-022)", async () => {
+    serve([]);
+    renderPage();
+    await screen.findByText("No destinations yet");
+
+    for (const label of ["Name (optional)", "Bot token", "Chat ID"]) {
+      const input = screen.getByLabelText(label);
+      const hint = document.getElementById(`${input.id}-hint`);
+      expect(hint).not.toBeNull();
+      expect(
+        hint!.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    expect(
+      screen.getByLabelText("Name (optional)").getAttribute("enterkeyhint"),
+    ).toBe("next");
+    expect(
+      screen.getByLabelText("Bot token").getAttribute("enterkeyhint"),
+    ).toBe("next");
+    expect(screen.getByLabelText("Chat ID").getAttribute("enterkeyhint")).toBe(
+      "go",
+    );
+
+    fireEvent.click(screen.getByLabelText("Slack"));
+    expect(
+      screen.getByLabelText("Webhook URL").getAttribute("enterkeyhint"),
+    ).toBe("go");
+    expect(
+      screen.getByText(
+        /It starts with https:\/\/hooks\.slack\.com\/services\//,
+      ),
+    ).toBeTruthy();
+  });
+
   it("asks for the chosen platform's fields only, and sends only those", async () => {
     serve([]);
     renderPage();
@@ -250,7 +284,7 @@ describe("adding a destination", () => {
               {
                 field: "body.fields.webhook_url",
                 message:
-                  "Only Slack webhook URLs starting https://hooks.slack.com/ are accepted.",
+                  "Only Slack webhook URLs starting https://hooks.slack.com/services/ are accepted.",
               },
             ],
           })
@@ -265,7 +299,7 @@ describe("adding a destination", () => {
 
     expect(
       await screen.findByText(
-        "Only Slack webhook URLs starting https://hooks.slack.com/ are accepted.",
+        "Only Slack webhook URLs starting https://hooks.slack.com/services/ are accepted.",
       ),
     ).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>("Webhook URL").value).toBe(
@@ -421,6 +455,20 @@ describe("a destination's actions", () => {
     expect(await screen.findByText("Removed Work Slack.")).toBeTruthy();
     await waitFor(() => expect(screen.queryByText("Work Slack")).toBeNull());
     expect(screen.getByText("Family chat")).toBeTruthy();
+  });
+});
+
+describe("the credential hint (WI-037 C7, UX-102)", () => {
+  it("keeps the ellipsis and the last characters on one line", async () => {
+    serve([destination("1", "Team")]);
+    renderPage();
+
+    const item = itemWith(await textOf("Team"));
+    const ending = within(item).getByText("…uvwx");
+    expect(ending.className).toContain("whitespace-nowrap");
+    expect(ending.parentElement?.textContent).toBe(
+      "Slack · Webhook ending …uvwx",
+    );
   });
 });
 

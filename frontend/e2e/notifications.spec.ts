@@ -102,7 +102,7 @@ test("C10: a webhook URL on another host is refused under its field, and what wa
 
   await expect(
     page.getByText(
-      "Only Slack webhook URLs starting https://hooks.slack.com/ are accepted.",
+      "Only Slack webhook URLs starting https://hooks.slack.com/services/ are accepted.",
     ),
   ).toBeVisible();
   await expect(page.getByLabel("Webhook URL")).toHaveValue(hostile);
