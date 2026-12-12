@@ -1,7 +1,7 @@
 ---
 paths:
   - "backend/**"
-  - "asr/**"
+  - "asr-env/**"
 ---
 
 # Backend rules (FastAPI, SQLAlchemy, workers)

@@ -2,9 +2,9 @@
 #   app (the default, last stage): the API, the migrate job, the dispatcher and
 #       the general worker; no PyTorch.
 #   asr: the transcription worker, which downloads and transcribes. The same
-#       code in the asr/ environment (PyTorch, transformers, numpy; spec §18.2),
+#       code in the asr-env/ environment (PyTorch, transformers, numpy; spec §18.2),
 #       with FFmpeg. Built only by `docker compose --profile asr`, which passes
-#       the repository's asr/ folder as the build context named `asr-project`.
+#       the repository's asr-env/ folder as the build context named `asr-env`.
 #       The build argument TORCH_BUILD chooses PyTorch's build: `cpu`, the
 #       default, or `cuda` for a host with an NVIDIA GPU (compose.nvidia.yaml,
 #       ADR-0026).
@@ -24,8 +24,8 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --locked --no-dev --no-editable
 
-# The asr/ project installs the backend from ../backend, so the two are copied to
-# /src/asr and /src/backend, side by side as in the repository.
+# The asr-env/ project installs the backend from ../backend, so the two are copied to
+# /src/asr-env and /src/backend, side by side as in the repository.
 FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS asr-build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
@@ -33,8 +33,8 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never \
     UV_PROJECT_ENVIRONMENT=/app/.venv
 ARG TORCH_BUILD=cpu
-WORKDIR /src/asr
-COPY --from=asr-project pyproject.toml uv.lock .python-version ./
+WORKDIR /src/asr-env
+COPY --from=asr-env pyproject.toml uv.lock .python-version ./
 COPY pyproject.toml uv.lock .python-version /src/backend/
 # The model libraries first, so that a code change does not reinstall PyTorch.
 RUN uv sync --locked --no-dev --no-default-groups --group "$TORCH_BUILD" --no-install-package nt2w

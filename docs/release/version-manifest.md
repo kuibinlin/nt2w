@@ -9,7 +9,7 @@ What this file does not hold: the date each version was checked upstream, its co
 | Runtime | Version | Pinned in |
 |---|---|---|
 | CPython, backend (API, migrations, dispatcher, workers, scheduler) | 3.15.2 | `backend/.python-version`, the `python` base image |
-| CPython, transcription worker (`asr/`) | 3.15.2 | `asr/.python-version` |
+| CPython, transcription worker (`asr-env/`) | 3.15.2 | `asr-env/.python-version` |
 | Node.js, frontend | 26.14.0 | `frontend/.node-version`, the `node` base image |
 
 ## Tools
@@ -112,7 +112,7 @@ Backend, development only:
 | ruff | 0.17.6 |
 | testcontainers[postgres,redis] | 4.15.0 |
 
-Transcription worker, on top of the backend (`asr/pyproject.toml`; PyTorch from its `cpu` group, the default, or its `cuda` group, the same version, ADR-0026):
+Transcription worker, on top of the backend (`asr-env/pyproject.toml`; PyTorch from its `cpu` group, the default, or its `cuda` group, the same version, ADR-0026):
 
 | Package | Version |
 |---|---|
@@ -167,5 +167,5 @@ Frontend, development and build only:
 | Lockfile | Packages | SHA-256 |
 |---|---|---|
 | `backend/uv.lock` | 94 | `4040dd214aaa10124e5414bf9f2bbfefe6a20a5992bf936391d2d5df89a49fdb` |
-| `asr/uv.lock` | 109 | `46d2cf0690efc6f6b07f1521ec4483274eed9047a833f4f0ddc257a108bcdcb5` |
+| `asr-env/uv.lock` | 109 | `46d2cf0690efc6f6b07f1521ec4483274eed9047a833f4f0ddc257a108bcdcb5` |
 | `frontend/pnpm-lock.yaml` | 777 | `50c2db6cf73ac8715d90cf05228b9fb8d420d4614f897f8eb50e355960117e0a` |

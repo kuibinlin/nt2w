@@ -233,7 +233,7 @@ services:
       context: ./backend
       target: asr
       additional_contexts:
-        asr-project: ./asr
+        asr-env: ./asr-env
     image: nt2w-transcription:local
     command: ["python", "-m", "nt2w.worker_main", "transcription"]
     environment:

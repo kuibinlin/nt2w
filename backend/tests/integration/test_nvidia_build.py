@@ -39,6 +39,15 @@ def test_c3_the_transcription_worker_gets_the_cuda_build_and_the_gpu_and_keeps_i
     assert nvidia["security_opt"] == ["no-new-privileges:true"]
 
 
+def test_the_transcription_image_copies_its_environment_from_the_folder_compose_passes() -> None:
+    """The Dockerfile reads `asr-env/` as a named build context; nothing in CI builds that image."""
+    build = resolved_services("compose.yaml")["transcription-worker"]["build"]
+    dockerfile = (ROOT / "backend" / "Dockerfile").read_text()
+
+    assert (Path(build["additional_contexts"]["asr-env"]) / "uv.lock").is_file()
+    assert "COPY --from=asr-env pyproject.toml uv.lock" in dockerfile
+
+
 def test_c3_ollama_gets_the_gpu_and_nothing_else_changes() -> None:
     plain = resolved_services("compose.yaml")
     nvidia = resolved_services("compose.yaml", "compose.nvidia.yaml")

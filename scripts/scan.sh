@@ -48,7 +48,7 @@ trap 'rm -rf "$inputs_dir"' EXIT
 
 # What the scanner may read: the lockfiles with the manifests that say which
 # packages are for development, and the exceptions.
-for file in backend/uv.lock backend/pyproject.toml asr/uv.lock asr/pyproject.toml \
+for file in backend/uv.lock backend/pyproject.toml asr-env/uv.lock asr-env/pyproject.toml \
 	frontend/pnpm-lock.yaml frontend/package.json .trivyignore.yaml; do
 	mkdir -p "$inputs_dir/$(dirname "$file")"
 	cp "$file" "$inputs_dir/$file"
@@ -103,7 +103,7 @@ gates() {
 
 case "$mode" in
 scan)
-	for project in backend asr frontend; do
+	for project in backend asr-env frontend; do
 		echo "== $project lockfile"
 		gates fs --include-dev-deps "/inputs/$project"
 	done

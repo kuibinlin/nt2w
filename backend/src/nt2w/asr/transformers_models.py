@@ -1,7 +1,7 @@
 """Qwen3-ASR and Qwen3-ForcedAligner loaded through Hugging Face transformers (ADR-0001): the speech models in use.
 
 Ported from Dongle's `qwen_torch.py` (spec §19.4, §19.5). PyTorch, transformers
-and numpy are installed only in the `asr/` environment (spec §18.2), and are
+and numpy are installed only in the `asr-env/` environment (spec §18.2), and are
 imported when the models are loaded, so that the API and the other workers
 never load them. Recognition and alignment need the weights, so unit tests
 cannot run them; the choices around them are plain functions, tested on their own.
@@ -37,7 +37,7 @@ TRANSFORMERS_CHECKPOINTS = {
     ALIGNER_MODEL: "Qwen/Qwen3-ForcedAligner-0.6B-hf",
 }
 
-# The libraries only the asr/ environment installs (spec §18.2).
+# The libraries only the asr-env/ environment installs (spec §18.2).
 MODEL_LIBRARIES = ("numpy", "torch", "transformers")
 
 # New tokens a chunk may produce: generous for fast speech, and a stop for a
@@ -135,7 +135,7 @@ class TransformersSpeechModels:
         except ImportError as error:
             raise TranscriptionError(
                 "PyTorch, transformers or numpy is missing: the transcription worker runs in "
-                "the asr/ environment"
+                "the asr-env/ environment"
             ) from error
         self._numpy: Any = numpy
         self._torch: Any = torch

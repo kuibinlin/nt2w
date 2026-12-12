@@ -77,7 +77,7 @@ What this file does not hold: the date each version was checked upstream, its co
 | Runtime | Version | Pinned in |
 |---|---|---|
 | CPython, backend (API, migrations, dispatcher, workers, scheduler) | $(cat backend/.python-version) | \`backend/.python-version\`, the \`python\` base image |
-| CPython, transcription worker (\`asr/\`) | $(cat asr/.python-version) | \`asr/.python-version\` |
+| CPython, transcription worker (\`asr-env/\`) | $(cat asr-env/.python-version) | \`asr-env/.python-version\` |
 | Node.js, frontend | $(cat frontend/.node-version) | \`frontend/.node-version\`, the \`node\` base image |
 
 ## Tools
@@ -151,11 +151,11 @@ Backend, development only:
 |---|---|
 $(pyproject_list backend/pyproject.toml dev | requirement_rows)
 
-Transcription worker, on top of the backend (\`asr/pyproject.toml\`; PyTorch from its \`cpu\` group, the default, or its \`cuda\` group, the same version, ADR-0026):
+Transcription worker, on top of the backend (\`asr-env/pyproject.toml\`; PyTorch from its \`cpu\` group, the default, or its \`cuda\` group, the same version, ADR-0026):
 
 | Package | Version |
 |---|---|
-$({ pyproject_list asr/pyproject.toml dependencies; pyproject_list asr/pyproject.toml cpu; } | grep '==' | sort | requirement_rows)
+$({ pyproject_list asr-env/pyproject.toml dependencies; pyproject_list asr-env/pyproject.toml cpu; } | grep '==' | sort | requirement_rows)
 
 Frontend, in the frontend image (\`frontend/package.json\`):
 
@@ -174,7 +174,7 @@ $(jq -r '.devDependencies | to_entries[] | "| \(.key) | \(.value) |"' frontend/p
 | Lockfile | Packages | SHA-256 |
 |---|---|---|
 | \`backend/uv.lock\` | $(grep -c '^\[\[package\]\]' backend/uv.lock) | \`$(sha256 backend/uv.lock)\` |
-| \`asr/uv.lock\` | $(grep -c '^\[\[package\]\]' asr/uv.lock) | \`$(sha256 asr/uv.lock)\` |
+| \`asr-env/uv.lock\` | $(grep -c '^\[\[package\]\]' asr-env/uv.lock) | \`$(sha256 asr-env/uv.lock)\` |
 | \`frontend/pnpm-lock.yaml\` | $(awk '/^packages:/ { inside = 1; next } /^[a-z]/ { inside = 0 } inside && /^  [^ ]/ { count++ } END { print count }' frontend/pnpm-lock.yaml) | \`$(sha256 frontend/pnpm-lock.yaml)\` |
 EOF
 }

@@ -39,11 +39,11 @@ format-check: ## Fail if anything is not formatted
 	$(BACKEND) ruff format --check .
 	$(FRONTEND) format:check
 
-lint: ## Lint, including the import boundaries and the asr/ lockfile
+lint: ## Lint, including the import boundaries and the asr-env/ lockfile
 	$(BACKEND) ruff check .
 	$(BACKEND) lint-imports
-	# asr/ installs the backend too, so a backend dependency change must re-lock it.
-	cd asr && uv lock --check
+	# asr-env/ installs the backend too, so a backend dependency change must re-lock it.
+	cd asr-env && uv lock --check
 	$(FRONTEND) lint
 
 types: ## Strict type checks
@@ -116,7 +116,7 @@ sbom: ## A CycloneDX bill of materials for each image, into .local/sbom/ (Docker
 version-manifest: ## Write docs/release/version-manifest.md from the pins, and this host's record into .local/
 	scripts/version-manifest.sh
 
-third-party-notices: ## Write THIRD_PARTY_NOTICES.md from the lockfiles and installed packages (needs asr/.venv: cd asr && uv sync --locked)
+third-party-notices: ## Write THIRD_PARTY_NOTICES.md from the lockfiles and installed packages (needs asr-env/.venv: cd asr-env && uv sync --locked)
 	scripts/third-party-notices.sh
 
 .PHONY: browser-test screenshots
