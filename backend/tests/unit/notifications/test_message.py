@@ -397,6 +397,7 @@ def test_wi033_c6_an_earlier_videos_first_lines_stay_when_the_overview_is_cut(
     assert lines[0] == "Earlier video, published 7 Dec 2026"
     assert lines[1] == "The Future of AI in Singapore · AI Technology"
     assert lines[2].endswith("…")
+    assert text.endswith(MORE_IN_NT2W)
 
 
 def test_c7_a_very_long_title_is_shortened_so_that_the_message_still_fits() -> None:

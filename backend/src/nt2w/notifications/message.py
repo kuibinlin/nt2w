@@ -1,9 +1,9 @@
 """The notification message about one video: plain text, enough to decide, within the platform's limit.
 
 On many days the chat message is all a user sees of NT2W (design brief,
-task T9). Its first line says what the video is (title and channel) and its
-second why it matters (the summary's overview); the key takeaways, how long
-the video is, when it was published, and the links follow (FR-16, AC-32):
+task T9). It says first what the video is (title and channel), then why it
+matters (the summary's overview); the key takeaways, how long the video is,
+when it was published, and the links follow (FR-16, AC-32):
 
     The Future of AI in Singapore · AI Technology
     The speaker argues that Singapore has invested heavily in AI.
