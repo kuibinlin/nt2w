@@ -1,11 +1,11 @@
 """The notification message about one video: plain text, enough to decide, within the platform's limit.
 
 On many days the chat message is all a user sees of NT2W (design brief,
-task T9). Its first line says what the video is (channel and title) and its
+task T9). Its first line says what the video is (title and channel) and its
 second why it matters (the summary's overview); the key takeaways, when it
 was published, and the links follow (FR-16, AC-32):
 
-    AI Technology: The Future of AI in Singapore
+    The Future of AI in Singapore · AI Technology
     The speaker argues that Singapore has invested heavily in AI.
 
     Key takeaways
@@ -35,6 +35,7 @@ from zoneinfo import ZoneInfo
 from nt2w.discovery.windows import Publication
 from nt2w.notifications.notifier import Notifier
 from nt2w.notifications.summary_text import summary_parts
+from nt2w.transcription.joining import join_texts
 
 # Long enough for any YouTube title (100 characters) or channel name; text
 # from outside is clipped so that the first line and the links always fit.
@@ -77,7 +78,8 @@ def message_text(notice: VideoNotice, timezone: ZoneInfo, notifier: Notifier) ->
     channel = _clipped(
         _one_line(notice.channel_name or "A YouTube channel"), MAX_CHANNEL_NAME_LENGTH
     )
-    first_line = f"{channel}: {title}"
+    # The title first, as the Feed shows it; a middle dot, because titles have colons.
+    first_line = f"{title} · {channel}"
     footer = [
         f"Published {_published(notice.publication, timezone)}. "
         "Summary written by a machine; it may contain errors.",
@@ -87,7 +89,8 @@ def message_text(notice: VideoNotice, timezone: ZoneInfo, notifier: Notifier) ->
         footer.append(f"Read the full summary in NT2W: {notice.nt2w_url}")
 
     parts = summary_parts(_untrusted(notice.summary_text))
-    overview = " ".join(parts[0].lines) if parts else ""
+    # Joined as transcript text is, so that Chinese gets no space between sentences.
+    overview = join_texts(parts[0].lines) if parts else ""
     takeaways = parts[1] if len(parts) > 1 else None
     heading = takeaways.heading if takeaways is not None else None
     items = takeaways.lines if takeaways is not None else []

@@ -1,4 +1,4 @@
-"""WI-022 AC-32, C6, C7: the notification message, as each platform receives it.
+"""WI-022 AC-32, C6, C7 and WI-033 C1 to C6: the notification message, as each platform receives it.
 
 The message is plain text. What comes from outside (the title, the channel's
 name, the summary) can never become a platform's markup, mention or link
@@ -85,8 +85,16 @@ def utf16_length(text: str) -> int:
 def test_t9_the_first_line_says_what_the_video_is_and_the_second_why_it_matters() -> None:
     lines = sent_text("telegram", notice()).splitlines()
 
-    assert lines[0] == "AI Technology: The Future of AI in Singapore"
+    assert lines[0] == "The Future of AI in Singapore · AI Technology"
     assert lines[1] == "The speaker argues that Singapore has invested heavily in AI."
+
+
+def test_wi033_c1_a_title_with_a_colon_of_its_own_reads_unambiguously() -> None:
+    first_line = sent_text(
+        "telegram", notice(title="Python: the basics", channel_name="Code Club")
+    ).splitlines()[0]
+
+    assert first_line == "Python: the basics · Code Club"
 
 
 def test_t9_the_message_has_the_takeaways_the_publication_time_and_says_a_machine_wrote_it() -> (
@@ -111,7 +119,7 @@ def test_t9_a_date_only_publication_shows_the_date_and_no_made_up_time() -> None
 def test_t9_a_missing_title_or_channel_name_is_said_plainly() -> None:
     first_line = sent_text("telegram", notice(title=None, channel_name=None)).splitlines()[0]
 
-    assert first_line == "A YouTube channel: Untitled video"
+    assert first_line == "Untitled video · A YouTube channel"
 
 
 def test_t9_a_summary_without_headings_is_sent_as_its_text() -> None:
@@ -128,6 +136,20 @@ def test_t9_a_chinese_summary_keeps_its_headings_and_text() -> None:
 
     assert text.splitlines()[1] == "演讲者认为新加坡投入很多。"
     assert "要点\n- 投资在增加。" in text
+
+
+def test_wi033_c5_a_chinese_overview_over_several_lines_is_joined_without_stray_spaces() -> None:
+    text = sent_text(
+        "telegram", notice(summary_text="## 概述\n演讲者认为新加坡投入很多。\n政府也在支持 AI。")
+    )
+
+    assert text.splitlines()[1] == "演讲者认为新加坡投入很多。政府也在支持 AI。"
+
+
+def test_wi033_c5_an_english_overview_over_several_lines_is_joined_with_spaces() -> None:
+    text = sent_text("telegram", notice(summary_text="Overview\nThe first point.\nThe second."))
+
+    assert text.splitlines()[1] == "The first point. The second."
 
 
 # AC-32: the links
@@ -286,7 +308,7 @@ def test_c7_an_overview_too_long_for_one_message_is_cut_and_the_rest_kept(
 
     assert utf16_length(text) <= notifier.max_message_length
     lines = text.splitlines()
-    assert lines[0] == "AI Technology: The Future of AI in Singapore"
+    assert lines[0] == "The Future of AI in Singapore · AI Technology"
     assert lines[1].endswith("…")
     assert text.endswith("https://nt2w.example/videos/EXAMPLE_ID1")
 

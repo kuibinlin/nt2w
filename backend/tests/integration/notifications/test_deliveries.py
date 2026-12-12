@@ -674,7 +674,7 @@ async def test_ac32_the_sent_message_links_to_the_video_page_only_with_a_public_
     await run_delivery(sessions, settings, cipher, platforms, job_id)
 
     (text,) = platforms.sent_to(Platform.TELEGRAM)
-    assert text.startswith("Channel shared: Video sharedVideo\nSummary of sharedVideo.")
+    assert text.startswith("Video sharedVideo · Channel shared\nSummary of sharedVideo.")
     assert "Watch on YouTube: https://www.youtube.com/watch?v=sharedVideo" in text
     if public_url is None:
         assert "NT2W:" not in text
