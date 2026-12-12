@@ -3,8 +3,9 @@
 Also: the migrated schema has the tables, columns, types, indexes and unique
 and foreign keys the code declares, so that editing one without the other
 fails here (ADR-0004 keeps both in step by hand). Alembic does not compare
-check constraints, defaults or identity columns; a second test builds the
-declared tables beside the migrated ones and compares those.
+check constraints, defaults, identity columns, or an index's condition, method
+and operator class; a second test builds the declared tables beside the
+migrated ones and compares those.
 """
 
 import uuid
@@ -30,6 +31,12 @@ COLUMN_DEFAULTS = text(
     "SELECT table_name, column_name, column_default, generation_expression, identity_generation"
     " FROM information_schema.columns"
     " WHERE table_schema = :schema AND table_name <> 'alembic_version'"
+)
+# The definition names its schema once, before the table: left out, so that two schemas compare.
+INDEXES = text(
+    "SELECT indexname, replace(indexdef, ' ON ' || schemaname || '.', ' ON ')"
+    " FROM pg_indexes"
+    " WHERE schemaname = :schema AND tablename <> 'alembic_version'"
 )
 
 
@@ -72,8 +79,10 @@ def test_the_migrated_schema_matches_the_declared_tables(migrated_database_url: 
     assert differences == []
 
 
-@pytest.mark.parametrize("query", [CHECK_CONSTRAINTS, COLUMN_DEFAULTS], ids=["checks", "defaults"])
-def test_the_migrated_schema_has_the_declared_checks_and_defaults(
+@pytest.mark.parametrize(
+    "query", [CHECK_CONSTRAINTS, COLUMN_DEFAULTS, INDEXES], ids=["checks", "defaults", "indexes"]
+)
+def test_the_migrated_schema_has_the_declared_checks_defaults_and_indexes(
     migrated_database_url: str, query: TextClause
 ) -> None:
     """What Alembic does not compare: PostgreSQL builds both schemas and describes each in its own words."""

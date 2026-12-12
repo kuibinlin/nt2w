@@ -27,10 +27,11 @@ class Base(DeclarativeBase):
 
 
 def stored_as_values(enum: type[StrEnum], name: str, length: int = 16) -> Enum:
-    """A column type for an enumeration: text checked against its values.
+    """A column type for an enumeration: text, with a check that it is one of the values.
 
-    Not a PostgreSQL enum type, which is harder to change: adding a value here
-    is one check constraint, which `name` names.
+    Not a PostgreSQL enum type, which is harder to change. The check is named
+    `ck_<table>_<name>`: the naming convention adds the prefix, so the
+    migration writes `name` as it is given here, without it.
     """
     return Enum(
         enum,
