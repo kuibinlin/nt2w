@@ -1,6 +1,10 @@
+# Kept out of the image build. The Dockerfile copies named paths only (the
+# project files, src and migrations), so __pycache__ is the entry that matters;
+# the rest keeps this list the same as .gitignore's.
 .venv/
 **/__pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.import_linter_cache/
 tests/
