@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -532,5 +533,72 @@ describe("each destination's latest summary (WI-022 C8, UX-017)", () => {
     expect(
       within(item).getByText("On: new summaries are sent here. None sent yet."),
     ).toBeTruthy();
+  });
+});
+
+describe("a test message after a failed summary (WI-037 C3, UX-071)", () => {
+  const failed = () =>
+    destination("1", "Team", {
+      last_delivery: {
+        sent: false,
+        at: "2026-12-07T12:00:00Z",
+        reason: "Slack refused the message (HTTP 404): “no_service”.",
+        video: null,
+      },
+    });
+  const failureLine = (row: HTMLElement) =>
+    within(row).getByText((_, element) =>
+      Boolean(
+        element?.tagName === "P" &&
+        element.textContent?.startsWith("The latest summary was not sent"),
+      ),
+    );
+  const WENT_THROUGH =
+    "A test message went through since, so new summaries should arrive.";
+
+  it("turns the failure line grey and says so when the test works, until the page is loaded again", async () => {
+    serve([failed()]);
+    renderPage();
+
+    const row = itemWith(await textOf("Team"));
+    expect(failureLine(row).className).toContain("text-destructive");
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Send test message" }),
+    );
+
+    await waitFor(() =>
+      expect(failureLine(row).textContent).toContain(WENT_THROUGH),
+    );
+    expect(failureLine(row).className).not.toContain("text-destructive");
+    expect(failureLine(row).className).toContain("text-muted-foreground");
+
+    // Nothing is stored: loaded again, the row shows the real delivery.
+    cleanup();
+    renderPage();
+    const reloaded = itemWith(await textOf("Team"));
+    expect(failureLine(reloaded).textContent).not.toContain(WENT_THROUGH);
+    expect(failureLine(reloaded).className).toContain("text-destructive");
+  });
+
+  it("leaves the failure line red when the test fails too", async () => {
+    serve([failed()], (_, path) =>
+      path.endsWith("/test")
+        ? json(200, { sent: false, detail: "Slack refused it again." })
+        : null,
+    );
+    renderPage();
+
+    const row = itemWith(await textOf("Team"));
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Send test message" }),
+    );
+
+    await waitFor(() =>
+      expect(within(row).getByRole("alert").textContent).toContain(
+        "Slack refused it again.",
+      ),
+    );
+    expect(failureLine(row).textContent).not.toContain(WENT_THROUGH);
+    expect(failureLine(row).className).toContain("text-destructive");
   });
 });

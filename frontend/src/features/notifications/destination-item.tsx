@@ -94,7 +94,10 @@ export function DestinationItem({
               : "Off: nothing is sent here."}
             <LastSent lastDelivery={destination.last_delivery} />
           </p>
-          <LastFailure lastDelivery={destination.last_delivery} />
+          <LastFailure
+            lastDelivery={destination.last_delivery}
+            testWentThrough={test.data?.sent === true}
+          />
         </div>
         {/* Not `disabled` while busy: a disabled button drops the keyboard focus. */}
         <div className="flex shrink-0 flex-wrap gap-2">
@@ -175,18 +178,23 @@ function LastSent({
 
 /**
  * Why the latest summary was not sent, naming its video when the API gives it:
- * only while the user may still see that video (UX-073).
+ * only while the user may still see that video (UX-073). A test message that
+ * went through on this page since turns it from an alarm into a note (UX-071);
+ * tests are not stored, so loaded again the row shows the real delivery.
  */
 function LastFailure({
   lastDelivery,
+  testWentThrough,
 }: {
   lastDelivery: Destination["last_delivery"];
+  testWentThrough: boolean;
 }) {
   const timeZone = useTimeZone();
   if (lastDelivery === null || lastDelivery.sent) return null;
   const { video } = lastDelivery;
+  const colour = testWentThrough ? "text-muted-foreground" : "text-destructive";
   return (
-    <p className="mt-1 text-sm [overflow-wrap:anywhere] text-destructive">
+    <p className={`mt-1 text-sm [overflow-wrap:anywhere] ${colour}`}>
       {video === null ? (
         "The latest summary"
       ) : (
@@ -203,6 +211,8 @@ function LastFailure({
       )}{" "}
       was not sent: NT2W gave up {formatMoment(lastDelivery.at, timeZone)}.{" "}
       {lastDelivery.reason}
+      {testWentThrough &&
+        " A test message went through since, so new summaries should arrive."}
     </p>
   );
 }
