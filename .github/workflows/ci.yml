@@ -11,6 +11,8 @@ permissions:
   contents: read
 
 jobs:
+  # GitHub's ruleset protect-main requires this job, by this name, before a pull
+  # request can merge. Rename it there too, or nothing merges.
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
