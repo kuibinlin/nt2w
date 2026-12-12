@@ -46,9 +46,31 @@ def test_a_misspelt_and_a_lowercase_setting_are_named_and_the_stack_still_starts
     assert "NT2W_LOG_FORMAT" not in result.stderr
     assert "NT2W_NOT_A_SETTING" not in result.stderr
     assert len(result.stderr.splitlines()) == 2
+    # .env holds secrets: a warning names the setting, never its value.
+    assert "DEBUG" not in result.stderr
+    assert "30" not in result.stderr
 
 
-def test_every_setting_env_example_lists_and_composes_own_variables_pass(tmp_path: Path) -> None:
+def test_a_misspelling_in_any_form_docker_compose_reads_is_named(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "export NT2W_LOG_LEVLE=DEBUG\n"
+        "NT2W_SESION_LIFETIME_DAYS = 30\n"
+        "NT2W_SYNC_MAX_DAY: 10\n"
+        "NT2W_LOG-FORMAT=console\n"
+        "export NT2W_LOG_FORMAT=console\n"
+        "NT2W_SCHEDULER_TICK_SECONDS = 30\n"
+    )
+
+    result = check(env_file)
+
+    reported = re.findall(r"sets (\S+),", result.stderr)
+    assert sorted(reported) == sorted(
+        ["NT2W_LOG_LEVLE", "NT2W_SESION_LIFETIME_DAYS", "NT2W_SYNC_MAX_DAY", "NT2W_LOG-FORMAT"]
+    )
+
+
+def test_no_warning_for_any_setting_env_example_lists_or_a_compose_variable(tmp_path: Path) -> None:
     listed = re.findall(r"^(?:# )?([A-Z][A-Z0-9_]*)=", (ROOT / ".env.example").read_text(), re.M)
     env_file = tmp_path / ".env"
     env_file.write_text(

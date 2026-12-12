@@ -23,7 +23,12 @@ is_setting() {
   printf '%s\n' "$settings" | grep -qx "$1"
 }
 
-for name in $(sed -n -E 's/^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' "$env_file" | sort -u); do
+# The name each line sets, in every form Docker Compose reads: NAME=value, with
+# a leading "export", with spaces around the "=", or NAME: value. A name may
+# hold "-" or ".": Compose reads it, though no setting is called so.
+set_names=$(sed -n -E 's/^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_.-]*)[[:space:]]*[=:].*/\2/p' "$env_file" | sort -u)
+
+for name in $set_names; do
   case "$name" in
     COMPOSE_*) continue ;;
   esac
