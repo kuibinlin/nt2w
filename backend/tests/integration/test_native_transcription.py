@@ -100,16 +100,18 @@ NT2W_LOG_LEVEL=DEBUG
 """
 
 
-# The stand-ins for uv. The first records the environment it was given and
-# ends. The second does that too, then behaves like the worker: it says it has
-# started and runs until SIGTERM, noting that it was stopped that way. (`wait`
-# lets the trap run at once; a plain `sleep 1` would hold it back until that
-# second has passed.) The third fails at once, as `uv run --locked` does when
-# the lockfile is out of date.
-UV_RECORDS_ITS_ENVIRONMENT = 'env > "$(dirname "$0")/../environment"\n'
+# The stand-ins for uv. The first records the environment and the arguments it
+# was given and ends. The second does that too, then behaves like the worker:
+# it says it has started and runs until SIGTERM, noting that it was stopped
+# that way. (`wait` lets the trap run at once; a plain `sleep 1` would hold it
+# back until that second has passed.) The third fails at once, as
+# `uv run --locked` does when the lockfile is out of date.
+UV_RECORDS_WHAT_IT_IS_GIVEN = (
+    'env > "$(dirname "$0")/../environment"\necho "$@" > "$(dirname "$0")/../arguments"\n'
+)
 UV_RUNS_UNTIL_STOPPED = (
     'trap \'echo stopped > "$(dirname "$0")/../stopped"; exit 0\' TERM\n'
-    + UV_RECORDS_ITS_ENVIRONMENT
+    + UV_RECORDS_WHAT_IT_IS_GIVEN
     + "echo worker started\n"
     + "while :; do sleep 1 & wait $!; done\n"
 )
@@ -126,7 +128,7 @@ def prepare(
     tmp_path: Path,
     env_file: str,
     *,
-    uv: str = UV_RECORDS_ITS_ENVIRONMENT,
+    uv: str = UV_RECORDS_WHAT_IT_IS_GIVEN,
     container_worker_running: bool = False,
 ) -> None:
     """Write the stand-ins for uv and docker, and the env file the script reads."""
@@ -187,6 +189,17 @@ def test_c3_the_worker_gets_its_settings_and_the_local_addresses_never_the_notif
     assert seen["NT2W_JOB_MAX_ATTEMPTS"] == "3"
     assert seen["NT2W_LOG_LEVEL"] == "DEBUG"
     assert seen["NT2W_LOG_FORMAT"] == "console"
+
+
+def test_the_worker_runs_in_an_environment_folder_the_repository_has(tmp_path: Path) -> None:
+    prepare(tmp_path, ENV_FILE)
+
+    result = run_script(tmp_path)
+
+    arguments = (tmp_path / "arguments").read_text().split()
+    project = arguments[arguments.index("--project") + 1]
+    assert result.returncode == 0, result.stderr
+    assert (ROOT / project / "uv.lock").is_file()
 
 
 def test_c3_the_worker_does_not_start_beside_the_containers_worker(tmp_path: Path) -> None:
