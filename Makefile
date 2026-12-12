@@ -26,26 +26,7 @@ install: ## Install locked dependencies, the git hooks and a local .env
 	git config core.hooksPath .githooks
 	cd backend && uv sync --locked
 	cd frontend && $(FNM) pnpm install --frozen-lockfile
-	@if [ ! -f .env ]; then \
-		sed -e "s/^NT2W_POSTGRES_PASSWORD=.*/NT2W_POSTGRES_PASSWORD=$$(openssl rand -hex 24)/" \
-			-e "s/^NT2W_REDIS_PASSWORD=.*/NT2W_REDIS_PASSWORD=$$(openssl rand -hex 24)/" \
-			-e "s/^NT2W_SESSION_COOKIE_SECURE=.*/NT2W_SESSION_COOKIE_SECURE=false/" \
-			-e "s/^NT2W_NOTIFICATION_KEY=.*/NT2W_NOTIFICATION_KEY=$$(openssl rand -base64 32 | tr '+/' '-_')/" \
-			.env.example > .env; \
-		echo "Created .env with random database and Redis passwords and a notification key, for plain HTTP on this machine."; \
-	fi
-	@if [ -n "$$(tail -c 1 .env)" ]; then \
-		echo >> .env; \
-	fi  # .env did not end with a newline: a setting added below would have joined its last line
-	@if ! grep -q '^NT2W_REDIS_PASSWORD=' .env; then \
-		echo "NT2W_REDIS_PASSWORD=$$(openssl rand -hex 24)" >> .env; \
-		echo "Added a random Redis password to .env."; \
-	fi
-	@if ! grep -q '^NT2W_NOTIFICATION_KEY=' .env; then \
-		echo "NT2W_NOTIFICATION_KEY=$$(openssl rand -base64 32 | tr '+/' '-_')" >> .env; \
-		echo "Added a random notification key to .env."; \
-	fi
-	@chmod 600 .env  # it holds passwords: readable by its owner only
+	scripts/create-env.sh
 
 check: format-check lint types test ## Format check, lint, types, tests and API types: run before every commit
 	scripts/api-types.sh --check

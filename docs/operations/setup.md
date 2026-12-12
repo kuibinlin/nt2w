@@ -18,7 +18,7 @@ cd nt2w
 make install
 ```
 
-`make install` installs the locked dependencies, sets the repository's git hooks, and creates `.env` from `.env.example` with a random PostgreSQL password, Redis password and notification key, readable by you only. It never overwrites an existing `.env`. `.env` holds secrets: never commit, share or paste it.
+`make install` installs the locked dependencies, sets the repository's git hooks, and writes a short `.env`, readable by you only: a random PostgreSQL password, Redis password and notification key, and `NT2W_SESSION_COOKIE_SECURE=false` for plain HTTP on this machine. Every other setting keeps its default. It never overwrites an existing `.env`. `.env` holds secrets: never commit, share or paste it.
 
 Then back up the notification key, once, somewhere apart from the database's backups (section 9):
 
@@ -28,7 +28,7 @@ make backup-key KEY_BACKUP=/path/apart/from/the/dumps/nt2w-notification-key.enc
 
 ## 3. Settings
 
-Every setting is listed in `.env.example`, with its default and one line on what it does; a value set in `.env` replaces the default. Change `.env`, then `make up` again. A wrong value stops the service at start with a message that names the setting (`docker compose logs <service>`).
+Every setting is listed in `.env.example`, commented out, with its default and one line on what it does; a value set in `.env` replaces the default. To change one, copy its line into `.env`, remove the `# ` and change the value, then `make up` again. Keep only what you change in `.env`: a setting left out takes a later release's default when that improves. A wrong value stops the service at start with a message that names the setting (`docker compose logs <service>`).
 
 Set these before anyone else uses the instance:
 
@@ -165,7 +165,7 @@ The `backup` service dumps the database every `NT2W_BACKUP_INTERVAL_HOURS` and k
 
 1. `make backup`, and note the dump's name and the current commit (`git rev-parse --short HEAD`).
 2. Get the new release: `git pull`, or `git checkout <tag>`.
-3. Read `.env.example` for new settings (`git diff <previous> -- .env.example`); add those you want to `.env`. From ADR-0028 on, the model settings have defaults: if your `.env` left `NT2W_SUMMARY_MODEL` unset to keep summaries off, set it empty (`NT2W_SUMMARY_MODEL=`) now, or the upgraded worker runs summaries with `qwen3:4b-instruct`.
+3. Read `.env.example` for new and changed settings (`git diff <previous> -- .env.example`); add those you want to `.env`. A `.env` written by `make install` before this release holds every setting at the default of its day, and keeps those values: remove the lines you never changed, keeping the secrets, so that the release's defaults apply. From ADR-0028 on, the model settings have defaults: if your `.env` left `NT2W_SUMMARY_MODEL` unset to keep summaries off, set it empty (`NT2W_SUMMARY_MODEL=`) now, or the upgraded worker runs summaries with `qwen3:4b-instruct`.
 4. `make up`. It rebuilds the images; the `migrate` job applies any new migration revision once, before the API and the workers start. If it fails, nothing new starts, and `docker compose logs migrate` says why.
 
    **Until the first release whose data is kept**, the schema is one migration revision edited in place (ADR-0004). Its revision number does not change, so `migrate` sees nothing to do and an existing database keeps the old schema. The dispatcher and scheduler then fail on every pass and never report healthy. Rebuild the database with `make db-reset`, which deletes its data, then `make create-admin` again. The first kept release replaces ADR-0004 with one new revision per schema change, and from then on this step needs nothing extra.

@@ -49,7 +49,7 @@ def test_c11_every_limit_is_in_env_example_and_reaches_the_api() -> None:
     api_environment = resolved_api()["environment"]
 
     for name in LIMIT_SETTINGS:
-        assert f"\n{name}=" in documented, name
+        assert f"\n# {name}=" in documented, name
         assert name in api_environment, name
     # The stack is published on 127.0.0.1 only: no reverse proxy to trust.
     assert api_environment["NT2W_TRUSTED_PROXY_HOPS"] == "0"
