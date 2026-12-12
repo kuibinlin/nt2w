@@ -62,7 +62,7 @@ The owner accepts or rejects each; apply only what is accepted. Leftover work go
 
 Set the work item's Status to **In review** and report to the owner: what was delivered, the evidence, what the reviewers found, the lessons proposed, and anything not verified, stated plainly. Commit, push and open a pull request when the owner asks: a one-line title and an empty description (`CLAUDE.md`, Writing in this repository).
 
-**After the owner has merged it**, set the work item and its roadmap row to Done.
+**After the owner has merged it**, `/merged` cleans up the branch and sets the work item and its roadmap row to Done.
 
 ## When the item closes a milestone
 
