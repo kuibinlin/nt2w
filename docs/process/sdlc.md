@@ -33,11 +33,11 @@ How much of this a change needs is the table "How much process" in `CLAUDE.md`: 
 ## 3. Branches, commits and pull requests
 
 - **Trunk-based.** `main` is always releasable. One short-lived branch per work item or fix, deleted after merge.
-- **Protect `main`** once a remote exists: changes arrive by pull request with CI green, even with one developer.
+- **`main` is protected**, even with one developer: GitHub's ruleset `protect-main` lets a change in only by pull request, and only once the CI job `check` has passed.
 - **Conventional Commits, one line**, naming the work item and criteria. No body, no trailers, no co-author or AI attribution; the author is a GitHub noreply address. `.githooks/commit-msg` rejects anything else.
 - **Separate structural from behavioural commits.** Tidying that changes no behaviour is its own commit, so each can be read and reverted alone. A specification change is its own commit too, in the same pull request as the code it goes with.
 - **Size:** reviewable in one sitting. Generated files, lockfiles and scaffolding do not count. There is no evidence for a particular line limit; reviewability is the test.
-- **The pull request description** carries the work item, what changed, the evidence, before-and-after screenshots for visible changes, and anything not verified.
+- **A pull request is its title**: one plain sentence that says what changed and names the work item or ADR. The description stays empty (owner's decision, 2026-12-12). The merge squashes the branch into one commit whose message is that title, so the title is what the history of `main` shows. The evidence, before-and-after screenshots for visible changes, and anything not verified go in the work item and the hand-over report.
 
 ## 4. Review
 

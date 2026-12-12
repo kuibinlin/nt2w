@@ -140,3 +140,4 @@ The owner's earlier project, normally at `../dongle`: YouTube audio → Qwen3-AS
 - British spelling and short declarative sentences in documents, as in the specification.
 - `FR-`, `AC-`, `OD-`, `WI-`, `UX-` and ADR numbers are permanent: never renumbered, never reused.
 - **Commit messages are one line**: Conventional Commits, naming the work item and criteria, as in `feat(search): match phrases across segments (WI-023, AC-14)`. No body and no trailers; the detail belongs in the work item.
+- **A pull request is its title**: one plain sentence that says what changed and names the work item or ADR, as in `Backups leave no empty unnamed volume behind (ADR-0023)`. The description stays empty. The merge squashes the branch, so the title is the commit on `main`; the evidence goes in the work item and the hand-over report.
