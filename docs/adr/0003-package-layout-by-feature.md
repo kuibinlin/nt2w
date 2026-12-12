@@ -68,6 +68,6 @@ Pure logic that several features build on has a layer of its own, below the feat
 
 The transcription environment's folder is `asr-env/`, not `asr/`. It holds an environment and no code: a `pyproject.toml`, its lockfile and the Python version. The code that needs it is the backend package `backend/src/nt2w/asr/`, so two folders called `asr` read as one, and the top-level one was named for code it does not hold. The folder was renamed before the first release, while no deployment depends on its path.
 
-Nothing else is renamed. The backend package `asr`, the project name `nt2w-asr` in the lockfile, the Dockerfile's `asr` stage and the Compose profile `asr` keep their names; an operator's `.env` names the profile, and Compose ignores a profile it does not know without an error. The lockfile is unchanged, byte for byte.
+With it, the build context that passes the folder to the Dockerfile is named `asr-env` (it was `asr-project`). Nothing else is renamed: the backend package `asr`, the project name `nt2w-asr` in the lockfile, the Dockerfile's `asr` stage and the Compose profile `asr` keep their names. The profile stays because an operator's `.env` names it, and Compose ignores a profile it does not know without an error: after a rename, an old `.env` would stop starting the transcription worker and say nothing. The lockfile is unchanged, byte for byte.
 
 Documents written before this date (earlier ADRs, the open-decisions register and work items) say `asr/` for this folder and are left as they were written.
