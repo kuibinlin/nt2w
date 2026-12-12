@@ -20,13 +20,13 @@ From a clean host to a running NT2W that people reach over HTTPS, that tells som
    make install
    ```
 
+   `make install` installs the locked dependencies, sets the repository's git hooks, and writes a short `.env`, readable by you only: random PostgreSQL and Redis passwords, a random notification key, and `NT2W_SESSION_COOKIE_SECURE=false` for plain HTTP on this machine. It never overwrites an existing `.env`. `.env` holds secrets: never commit, share or paste it.
+
 2. Back up the notification key, once, somewhere apart from the database's backups (section 9):
 
    ```sh
    make backup-key KEY_BACKUP=/path/apart/from/the/dumps/nt2w-notification-key.enc
    ```
-
-`make install` installs the locked dependencies, sets the repository's git hooks, and writes a short `.env`, readable by you only: random PostgreSQL and Redis passwords, a random notification key, and `NT2W_SESSION_COOKIE_SECURE=false` for plain HTTP on this machine. It never overwrites an existing `.env`. `.env` holds secrets: never commit, share or paste it.
 
 ## 3. Settings
 

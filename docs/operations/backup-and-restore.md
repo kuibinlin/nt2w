@@ -36,13 +36,14 @@ The dump's tools are those of the PostgreSQL image the database runs (`backup/Do
 make backup-key KEY_BACKUP=/path/apart/from/the/dumps/nt2w-notification-key.enc
 ```
 
-It asks for a passphrase twice and writes the key encrypted with it (AES-256, the key derived with PBKDF2, 600,000 rounds, by `openssl enc`), readable by you only. It refuses to overwrite a file, and prints neither the key nor the passphrase. Keep the file and the passphrase apart from the dumps and from each other: for example, the file in a password manager or on another medium, and the passphrase in your head.
+It asks for a passphrase twice and writes the key encrypted with it (AES-256, the key derived with PBKDF2, 600,000 rounds, by `openssl enc`), readable by you only. It refuses to overwrite a file, and prints neither the key nor the passphrase. Keep the file and the passphrase apart from the dumps and from each other: for example, the file in a password manager or on another medium, and the passphrase in your head or in a different place.
 
 **Put it back**, on the same machine or after `make install` on a new one:
 
-1. `make restore-key KEY_BACKUP=/path/to/nt2w-notification-key.enc`, and give the passphrase. A wrong one changes nothing.
-2. When `.env` already holds another key, as it does after `make install`, type `replace`. On a machine in use, that other key may be the only one that opens its destinations: back it up with `make backup-key` first.
-3. `make up`, so that the services use it.
+1. On a machine in use, back up the key `.env` holds now with `make backup-key`: it may be the only one that opens its destinations.
+2. `make restore-key KEY_BACKUP=/path/to/nt2w-notification-key.enc`, and give the passphrase. A wrong one changes nothing.
+3. When `.env` already holds another key, as it does after `make install`, type `replace`. Any other answer leaves `.env` as it was.
+4. `make up`, so that the services use it.
 
 It replaces the `NT2W_NOTIFICATION_KEY` line of `.env`. With no one at the terminal, either command takes the passphrase from the variable `NT2W_KEY_BACKUP_PASSPHRASE`.
 

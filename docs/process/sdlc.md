@@ -34,7 +34,7 @@ How much of this a change needs is the table "How much process" in `CLAUDE.md`.
 
 - **Trunk-based.** `main` is always releasable. One short-lived branch per work item or fix, deleted after merge.
 - **`main` is protected**, even with one developer: GitHub's ruleset `protect-main` lets a change in only by pull request, and only once the CI job `check` has passed.
-- **Commit messages are one line**, in the form `CLAUDE.md` gives; `.githooks/commit-msg` rejects anything else. The detail belongs in the work item.
+- **Commit messages are one line**, in the form `CLAUDE.md` gives; `.githooks/commit-msg` rejects more than one line, a co-author or AI attribution line, and an author address that is not a GitHub noreply one. The detail belongs in the work item.
 - **Structural and behavioural changes are separate commits**, so that each can be read and reverted alone. A specification change is its own commit too, in the same pull request as the code it goes with.
 - **Size:** reviewable in one sitting. Generated files, lockfiles and scaffolding do not count. No evidence supports a particular line limit; reviewability is the test.
 - **A pull request is its title**: one plain sentence that says what changed and names the work item or ADR. The description stays empty (owner's decision, 2026-12-12). The merge squashes the branch into one commit whose message is that title, so the title is what the history of `main` shows. The evidence, before-and-after screenshots and anything not verified go in the work item and the hand-over report.

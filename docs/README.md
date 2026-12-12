@@ -16,7 +16,7 @@ What each document in `docs/` is for and when to open it. How to work in this re
 
 ## How we work
 
-- [`process/sdlc.md`](process/sdlc.md): why the process is as it is; the test strategy, security baseline and tooling plan. The day-to-day rules are in `CLAUDE.md` and `.claude/`.
+- [`process/sdlc.md`](process/sdlc.md): why the process is as it is; the test strategy, security baseline and tooling. The day-to-day rules are in `CLAUDE.md` and `.claude/`.
 
 ## How to run and operate
 
@@ -36,4 +36,4 @@ What each document in `docs/` is for and when to open it. How to work in this re
 - [`ux/findings.md`](ux/findings.md): every problem noticed in the interface. Read the Open rows for a page before changing it.
 - [`ux/usability-session.md`](ux/usability-session.md): how to run a session watching people use NT2W.
 
-**Records.** Accepted ADRs and finished work items are records: they are never rewritten. A change of mind is a new ADR; new work is a new work item. In `open-decisions.md` and `ux/findings.md`, rows are never deleted. IDs (`FR-`, `AC-`, `OD-`, `WI-`, `UX-`, ADR numbers) are never renumbered or reused.
+**Records.** Accepted ADRs and finished work items are records: never deleted, and not rewritten to match later changes. A change of mind is a new ADR; new work is a new work item. In `open-decisions.md` and `ux/findings.md`, rows are never deleted. IDs (`FR-`, `AC-`, `OD-`, `WI-`, `UX-`, ADR numbers) are never renumbered or reused.
