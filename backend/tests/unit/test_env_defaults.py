@@ -1,7 +1,8 @@
 """Every setting has one default, wherever it is written, and `.env` holds only what differs.
 
 A setting left out of `.env` keeps its default (docs/operations/setup.md,
-section 3). That default is written in three places: the backend's settings,
+section 3). That default is written in three places: the code that reads it
+(the backend's settings, or `backup/backup.sh` for the backup service),
 `compose.yaml` (`${NT2W_X:-default}`), and the setting's commented-out line in
 `.env.example`, which is what an operator reads. These tests keep the three the
 same, and check that every setting `.env.example` offers reaches a container,
@@ -26,6 +27,8 @@ ROOT = Path(__file__).resolve().parents[3]
 ENV_EXAMPLE = ROOT / ".env.example"
 CREATE_ENV = ROOT / "scripts" / "create-env.sh"
 COMPOSE_FILES = sorted(ROOT.glob("compose*.yaml"))
+# The backup service is a shell script, so it holds its own defaults too.
+BACKUP_SCRIPT = ROOT / "backup" / "backup.sh"
 
 # The secrets: required, so `.env.example` shows each set to a placeholder.
 SECRETS = {"NT2W_POSTGRES_PASSWORD", "NT2W_REDIS_PASSWORD", "NT2W_NOTIFICATION_KEY"}
@@ -80,11 +83,15 @@ def test_every_backend_setting_is_offered_by_env_example() -> None:
     assert sorted(fields - offered) == []
 
 
-def test_compose_defaults_are_the_ones_env_example_shows() -> None:
+def test_compose_and_backup_script_defaults_are_the_ones_env_example_shows() -> None:
     shown = example_defaults()
-    in_compose = re.findall(r"\$\{(NT2W_[A-Z0-9_]+):-([^}]*)\}", compose_text())
+    pattern = r"\$\{(NT2W_[A-Z0-9_]+):-([^}]*)\}"
+    in_backup_script = re.findall(pattern, BACKUP_SCRIPT.read_text())
+    in_compose = re.findall(pattern, compose_text()) + in_backup_script
 
-    assert in_compose, "no ${NT2W_X:-default} found: the pattern no longer matches compose.yaml"
+    assert in_compose and in_backup_script, (
+        "no ${NT2W_X:-default} found: the pattern no longer matches"
+    )
     mismatched = [
         (name, default, shown.get(name))
         for name, default in in_compose

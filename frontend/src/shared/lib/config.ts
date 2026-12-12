@@ -1,9 +1,9 @@
 /**
  * The web server's settings, read from its environment and checked.
  *
- * Every setting is an environment variable named NT2W_<NAME>, listed with a
- * placeholder in .env.example. Nothing else in the web application reads
- * process.env.
+ * Every setting is an environment variable named NT2W_<NAME>, listed in
+ * .env.example. compose.yaml sets the one there is; an operator never needs to.
+ * Nothing else in the web application reads process.env.
  */
 
 export interface ServerConfig {
