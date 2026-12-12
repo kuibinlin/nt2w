@@ -1,16 +1,13 @@
 # Open decisions
 
-Decisions the specification leaves open (marked TBD, proposed, recommended or "pending" in `NT2W_Production_Spec_v0.5.md`). Work that depends on an open decision must not start until the owner has decided it.
+Decisions the specification leaves open (marked TBD, proposed, recommended or "pending" in `docs/NT2W_Production_Spec_v0.5.md`), and whether the owner has taken them. This file is the authority on whether something is decided. Work that depends on an open decision does not start until the owner has decided it.
 
-**How a decision is closed**
+**Status values:** Open · Proposed · Confirmed (date) · Decided (ADR-NNNN) · Deferred (not needed for the first release). "Needed before" names the milestone (section 14 of the spec) whose work the decision blocks.
 
-- A row marked **Proposed** already has a default in the specification (or, for OD-26 onwards, in the project's rules). When the owner accepts it, the row becomes **Confirmed** with the date. Nothing else is needed; the specification's wording is refreshed the next time it is revised.
-- A row marked **Open**, or a Proposed default the owner wants to change, has real alternatives: the owner decides → an ADR records it (`/adr`) → the row becomes **Decided (ADR-NNNN)** → the specification is updated if it said otherwise (`/spec-change`).
-- This file is the authority on whether something is decided. Do not delete rows.
-
-**Status values:** Open · Proposed · Confirmed (date) · Decided (ADR-NNNN) · Deferred (not needed for the first release).
-
-"Needed before" names the milestone (section 14 of the spec) whose work the decision blocks.
+- **Proposed** rows already have a default in the specification (or, for OD-26 onwards, in the project's rules). When the owner accepts it, the row becomes **Confirmed** with the date. Nothing else is needed; the specification's wording is refreshed the next time it is revised.
+- **Open** rows, and Proposed defaults the owner wants to change, have real alternatives: the owner decides → an ADR records it (`/adr`) → the row becomes **Decided (ADR-NNNN)** → the specification is updated if it said otherwise (`/spec-change`).
+- **Adding a row:** take the next `OD-` number when implementation uncovers a question the specification does not answer and the answer would change behaviour, data, a dependency or a security property. Smaller choices (a variable name, a private helper) are not decisions; make them and move on.
+- Rows are never deleted.
 
 | ID | Decision | Spec's current position | Spec refs | Needed before | Status |
 |---|---|---|---|---|---|
@@ -49,7 +46,3 @@ Decisions the specification leaves open (marked TBD, proposed, recommended or "p
 | OD-33 | Package layout: by feature in both backend and web, with thin routes | Spec section 18.2 gives the top level only; the project's rules propose by-feature | §18.2, `.claude/rules/` | M1 (skeleton) | Confirmed (2026-12-07); folders in ADR-0003 |
 | OD-34 | The notification message also links to the video's page in NT2W, using a configured public address of the instance | Not stated; FR-16 lists the original YouTube link only. Suggested: include the link when the address is configured, omit it otherwise | FR-16, §17.7, design brief | M5 | Confirmed (2026-12-07) |
 | OD-35 | Download as a queued job of its own, or inside the job that transcribes | §17.3 and §18.3 list a separate download queue, but FR-07 and §19.9 delete the job's folder when the job ends and §19.10 passes no audio between containers, so a download job's audio would be gone before transcription. WI-011 built the stage as a block the transcribing job runs its work inside (download and transcription in one job); a separate queue would need a hand-over of audio between jobs | FR-07, §17.3, §18.3, §19.9, §19.10 | M3 (transcription worker, pipeline end to end) | Decided (ADR-0008): download inside the transcription job, kind `process_video` (2026-12-08, coordinator under the owner's delegation: download inside the transcription job; confirmed by the owner on 2026-12-11) |
-
-## Adding a decision
-
-Add a row with the next `OD-` number when implementation uncovers a question the specification does not answer and the answer would change behaviour, data, a dependency or a security property. Smaller choices (a variable name, a private helper) are not decisions; make them and move on.

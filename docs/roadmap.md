@@ -1,16 +1,14 @@
 # Roadmap
 
-How the specification is delivered: six milestones (section 14 of `NT2W_Production_Spec_v0.5.md`), each cut into slices. A slice is a candidate work item: small enough to finish and verify in one or two working sessions, and ending in something that can be demonstrated or tested.
+The order in which the specification is built: the six milestones of section 14 of `docs/NT2W_Production_Spec_v0.5.md`, each cut into slices. A slice is a candidate work item, small enough to finish and verify in one or two sessions, ending in something that can be demonstrated or tested. A slice's detail lives in its work item.
 
-Rules for this file:
+**Status values:** Not started · Drafted (WI-NNN) · In progress · In review (WI-NNN) · Done.
 
-- Slices that are not behaviour, such as a refactor the code has come to need, are added here like any other slice.
-- It lists slices by name only. A slice gets a `WI-NNN` number and a file in `docs/work-items/` when it is drafted with `/work-item`; only then is its detail written. Detail written months ahead goes stale.
-- Slices inside a milestone are in the recommended order. Milestones are done in order; a later milestone may start only for work that does not depend on an unfinished gate.
+- Milestones are done in order; a later milestone may start only for work that does not depend on an unfinished gate. Slices inside a milestone are in the recommended order.
+- Slices are listed by name only. A slice gets a `WI-NNN` number and a file in `docs/work-items/` when it is drafted with `/work-item`; detail written months ahead goes stale.
 - A slice blocked by an open decision (`docs/open-decisions.md`) cannot be marked Ready.
+- Work that is not behaviour, such as a refactor the code has come to need, is added as a slice like any other.
 - Update the Status column when a work item changes state. Nothing else here needs routine editing.
-
-**Status values:** Not started · Drafted (WI-NNN) · In progress · Done.
 
 ## M0 — Preparation (before any code)
 

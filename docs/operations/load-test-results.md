@@ -1,10 +1,10 @@
 # Load test results on synthetic data
 
-What `make load-test` measured (WI-030; spec §17.8's load-test gate, §17.9's capacity model). **These numbers describe one development machine running the default Compose stack on synthetic data. They are not SLOs and not a promise for any deployment** (ADR-0020): SLOs are set from a benchmark on the deployment host once it is chosen (OD-01).
+What `make load-test` measured (WI-030; spec §17.8's load-test gate, §17.9's capacity model). **These numbers describe one development machine running the default Compose stack on synthetic data. They are not SLOs and not a promise for any deployment** (ADR-0020).
 
 How the test works, and why it is built this way: `docs/work-items/WI-030-load-on-synthetic-data.md`. To run it again: `make load-test` (about 15 minutes; it prints the same tables and keeps them in `.local/`).
 
-**Run again on 2026-12-11** (WI-034), on the code after WI-032: no error, no isolation violation, 79.7 requests a second at 10 clients. The same Mac served about a third less than on 2026-12-09 that day, for the code before WI-032 too; the tables and the comparison are in `docs/operations/benchmark.md`, which sets the SLOs from them.
+**Run again on 2026-12-11** (WI-034), on the code after WI-032: no error, no isolation violation, 79.7 requests a second at 10 clients. The same Mac served about a third less than on 2026-12-09 that day, for the code before WI-032 too. The tables and the comparison are in `docs/operations/benchmark.md`, which sets the SLOs on the host from them (ADR-0025).
 
 ## The run recorded here
 

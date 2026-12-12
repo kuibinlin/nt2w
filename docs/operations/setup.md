@@ -1,41 +1,43 @@
 # Setting up NT2W
 
-How an operator goes from a clean host to a running NT2W that people reach over HTTPS, that tells someone when it is in trouble, and whose data is backed up (spec §12, §17.8, §18.5). Commands run from the repository's folder on the host. `make help` lists every command.
+From a clean host to a running NT2W that people reach over HTTPS, that tells someone when it is in trouble, and whose data is backed up (spec §12, §17.8, §18.5). Run every command from the repository's folder on the host. `make help` lists them all.
 
 ## 1. What the host needs
 
 - **Docker** with **Compose v2** (`docker compose`, not `docker-compose`). On Linux, Docker Engine started at boot, so that the stack comes back after a restart (every long-running service has `restart: unless-stopped`). On a Mac, Docker Desktop.
 - **git**, **make**, **openssl** and **jq**.
-- **uv**, **fnm** (with `fnm env --use-on-cd` in the shell) and **pnpm**. `make install` installs the backend's and frontend's locked development environments with them, and the native transcription worker on a Mac runs from uv's. The versions are in `docs/dependency-baseline.md` and `docs/release/version-manifest.md`.
-- **Memory and disk**: up to about 4 GB of memory for the default stack (the sum of its services' limits in `compose.yaml`). The transcription worker needs about 12 GB more while it runs (16 GB is its default limit), and the summary model what its size asks for. Models take a few GB of disk, backups grow with the library. Measured numbers are in `docs/operations/load-test-results.md` and, for the owner's Mac, `docs/operations/benchmark.md`; measure again on another host.
+- **uv**, **fnm** (with `fnm env --use-on-cd` in the shell) and **pnpm**. `make install` uses them for the backend's and frontend's locked environments; the native transcription worker on a Mac runs from uv's. Versions: `docs/dependency-baseline.md` and `docs/release/version-manifest.md`.
+- **Memory and disk**: up to about 4 GB of memory for the default stack (the sum of its services' limits in `compose.yaml`). The transcription worker needs about 12 GB more while it runs (16 GB is its default limit), and the summary model what its size asks for. Models take a few GB of disk; backups grow with the library. Measured figures: `docs/operations/load-test-results.md` and, for the owner's Mac, `docs/operations/benchmark.md`. Measure again on another host.
 - A **domain name** and a **reverse proxy** that terminates TLS (section 6), when anyone but this machine's own user will use NT2W.
 
 ## 2. Install
 
-```sh
-git clone <repository address> nt2w
-cd nt2w
-make install
-```
+1. Clone the repository and install:
 
-`make install` installs the locked dependencies, sets the repository's git hooks, and writes a short `.env`, readable by you only: a random PostgreSQL password, Redis password and notification key, and `NT2W_SESSION_COOKIE_SECURE=false` for plain HTTP on this machine. Every other setting keeps its default. It never overwrites an existing `.env`. `.env` holds secrets: never commit, share or paste it.
+   ```sh
+   git clone <repository address> nt2w
+   cd nt2w
+   make install
+   ```
 
-Then back up the notification key, once, somewhere apart from the database's backups (section 9):
+   `make install` installs the locked dependencies, sets the repository's git hooks, and writes a short `.env`, readable by you only: random PostgreSQL and Redis passwords, a random notification key, and `NT2W_SESSION_COOKIE_SECURE=false` for plain HTTP on this machine. It never overwrites an existing `.env`. `.env` holds secrets: never commit, share or paste it.
 
-```sh
-make backup-key KEY_BACKUP=/path/apart/from/the/dumps/nt2w-notification-key.enc
-```
+2. Back up the notification key, once, somewhere apart from the database's backups (section 9):
+
+   ```sh
+   make backup-key KEY_BACKUP=/path/apart/from/the/dumps/nt2w-notification-key.enc
+   ```
 
 ## 3. Settings
 
-Every setting is listed in `.env.example`, commented out, with its default and one line on what it does; a value set in `.env` replaces the default. To change one, copy its line into `.env`, remove the `# ` and change the value, then `make up` again. Keep only what you change in `.env`: a setting left out takes a later release's default when that improves. `make up` warns about any name in `.env` that is not a setting, such as a misspelt or lowercase one, since nothing would read it. A wrong value stops the service at start with a message that names the setting (`docker compose logs <service>`).
+`.env.example` lists every setting, commented out, with its default and one line on what it does. To change one, copy its line into `.env`, remove the `# `, change the value, and run `make up` again. Keep only what you change in `.env`: a setting left out takes a later release's default when that improves. `make up` warns about any name in `.env` that is not a setting, such as a misspelt or lowercase one. A wrong value stops the service at start with a message that names the setting (`docker compose logs <service>`).
 
 Set these before anyone else uses the instance:
 
 | Setting | Why |
 |---|---|
 | `NT2W_SESSION_COOKIE_SECURE=true` | `make install` writes `false`, for plain HTTP on this machine. Over HTTPS it must be `true`, or the session cookie could be sent unencrypted |
-| `NT2W_PUBLIC_URL` | The address at which users reach NT2W, such as `https://nt2w.example.org`. Notification messages then link to the video's page here, and alerts to the Admin jobs page. Without it, messages link to YouTube only |
+| `NT2W_PUBLIC_URL` | The address at which users reach NT2W, such as `https://nt2w.example.org`. Notifications then link to the video's page here, and alerts to the Admin jobs page. Without it, notifications link to YouTube only |
 | `NT2W_TRUSTED_PROXY_HOPS=1` | Behind one reverse proxy (section 6). With `0`, the default, every request seems to come from the frontend: sign-in and registration are then not limited per client, and the API warns at every start (ADR-0024) |
 | `NT2W_DEFAULT_TIMEZONE` | The time zone of every user who has not chosen their own (`Asia/Singapore` by default) |
 
@@ -49,16 +51,16 @@ Look at these, and keep the defaults if they suit:
 
 ## 4. Transcription and summaries
 
-The default stack signs people in, follows channels and finds videos, but transcribes and summarises nothing: the speech models and the summary model run only when `.env` chooses them. A video waits in its queue until they run.
+The default stack signs people in, follows channels and finds videos, but transcribes and summarises nothing: the speech models and the summary model run only when `.env` chooses them. Until then each video waits in its queue.
 
-**In containers** (Linux, or a Mac on its CPU): list them in `COMPOSE_PROFILES`, `asr` for the transcription worker and `ollama` for the summary model's server:
+**In containers** (Linux, or a Mac on its CPU): list `asr` (the transcription worker) and `ollama` (the summary model's server) in `COMPOSE_PROFILES`:
 
 ```sh
 COMPOSE_PROFILES=asr,ollama
 ```
 
-- **Transcription** uses the model versions NT2W was tested with: the Qwen3-ASR-0.6B and forced-aligner commits that `NT2W_TRANSCRIPTION_MODEL_REVISION` and `NT2W_TRANSCRIPTION_ALIGNER_REVISION` default to (ADR-0028; `docs/release/version-manifest.md` lists them). Set them only to run other versions, and test those first. The larger model, `NT2W_TRANSCRIPTION_MODEL=Qwen/Qwen3-ASR-1.7B`, has no tested commit: set its revision to a commit of `Qwen/Qwen3-ASR-1.7B-hf`, such as the newest, `curl -s https://huggingface.co/api/models/Qwen/Qwen3-ASR-1.7B-hf | jq -r .sha`; without it the worker refuses to start and says why. In a container, set the CPU and memory limits `NT2W_TRANSCRIPTION_CPUS` and `NT2W_TRANSCRIPTION_MEMORY`. The models are downloaded on the first job, into the `model-cache` volume (about 3.5 GB for the default models, as `scripts/transcription-worker-native.sh` notes).
-- **Summaries** use `qwen3:4b-instruct` unless `NT2W_SUMMARY_MODEL` names another Ollama tag (ADR-0027, ADR-0028; `ollama list` should show the ID `0edcdef34593`); `NT2W_SUMMARY_MODEL=`, set empty, switches summaries off. `NT2W_SUMMARY_CONTEXT_TOKENS` is the context the worker sizes its prompts for. After `make up`, pull the model once: `docker compose exec ollama ollama pull qwen3:4b-instruct`, or the model you set; until then summaries wait. For another model, check its licence with `docker compose exec ollama ollama show --license <model>:<tag>`: model licences differ, and some forbid commercial use (`docs/release/licence-review.md`).
+- **Transcription** uses the model commits NT2W was tested with, the Qwen3-ASR-0.6B and forced-aligner commits that are the defaults of `NT2W_TRANSCRIPTION_MODEL_REVISION` and `NT2W_TRANSCRIPTION_ALIGNER_REVISION` (ADR-0028; `docs/release/version-manifest.md` lists them). Set them only to run other versions, and test those first. The larger model, `NT2W_TRANSCRIPTION_MODEL=Qwen/Qwen3-ASR-1.7B`, has no tested commit: set its revision to a commit of `Qwen/Qwen3-ASR-1.7B-hf`, such as the newest (`curl -s https://huggingface.co/api/models/Qwen/Qwen3-ASR-1.7B-hf | jq -r .sha`); without one the worker refuses to start and says why. `NT2W_TRANSCRIPTION_CPUS` and `NT2W_TRANSCRIPTION_MEMORY` are the container's limits. The first job downloads the models into the `model-cache` volume (about 3.5 GB for the defaults, as `scripts/transcription-worker-native.sh` notes).
+- **Summaries** use `qwen3:4b-instruct` unless `NT2W_SUMMARY_MODEL` names another Ollama tag (ADR-0027, ADR-0028; `ollama list` should show the ID `0edcdef34593`). `NT2W_SUMMARY_MODEL=`, set empty, switches summaries off. `NT2W_SUMMARY_CONTEXT_TOKENS` is the context the worker sizes its prompts for. After `make up`, pull the model once with `docker compose exec ollama ollama pull qwen3:4b-instruct`, or the model you set; until then summaries wait. Model licences differ, and some forbid commercial use: read another model's with `docker compose exec ollama ollama show --license <model>:<tag>` (`docs/release/licence-review.md`).
 
 **Natively on a Mac**, to use its GPU, which a container cannot reach: keep `asr` and `ollama` out of `COMPOSE_PROFILES` and name the native compose files instead (`.env.example` explains each):
 
@@ -66,88 +68,94 @@ COMPOSE_PROFILES=asr,ollama
 COMPOSE_FILE=compose.yaml:compose.native-transcription.yaml:compose.native-summary-model.yaml
 ```
 
-`make up` then also starts the transcription worker (it needs FFmpeg on the Mac) and Ollama (it needs the Ollama app installed) in the background, and pulls and loads `NT2W_SUMMARY_MODEL` if the Mac lacks it; `make down` stops both. They do not restart by themselves after the Mac restarts: run `make up` again. Their logs: `make transcription-log` and `make summary-model-log`.
+`make up` then also starts, in the background, the transcription worker (it needs FFmpeg on the Mac) and Ollama (it needs the Ollama app), and pulls and loads `NT2W_SUMMARY_MODEL` if the Mac lacks it; `make down` stops both. They do not restart by themselves after the Mac restarts: run `make up` again. Their logs: `make transcription-log` and `make summary-model-log`.
 
-**On a Linux host with an NVIDIA GPU**, in containers that use it (ADR-0026): install NVIDIA's driver, one that supports CUDA 13.2, and the NVIDIA Container Toolkit, and check that `docker run --rm --gpus all ubuntu nvidia-smi` lists the GPU. Then keep both profiles and add `compose.nvidia.yaml` to `COMPOSE_FILE`:
+**On a Linux host with an NVIDIA GPU**, in containers that use it (ADR-0026):
 
-```sh
-COMPOSE_PROFILES=asr,ollama
-COMPOSE_FILE=compose.yaml:compose.nvidia.yaml
-```
+1. Install NVIDIA's driver, one that supports CUDA 13.2, and the NVIDIA Container Toolkit.
+2. Check that `docker run --rm --gpus all ubuntu nvidia-smi` lists the GPU.
+3. Keep both profiles and add `compose.nvidia.yaml` to `COMPOSE_FILE`:
 
-`make up` then builds the transcription image with PyTorch's CUDA build (`nt2w-transcription-cuda:local`, several GB larger than the CPU one, as it carries NVIDIA's CUDA libraries) and gives both containers every GPU on the host. With `NT2W_TRANSCRIPTION_DEVICE=auto`, the worker's log line `speech models loading`, written when its first job loads the models, says `device=cuda` once it has found the GPU; with `NT2W_TRANSCRIPTION_DEVICE=cuda` instead, a worker that finds no GPU fails each transcription, from the first job on, rather than running on the CPU. `docker compose exec ollama ollama ps` shows whether the summary model sits on the GPU. This build has not yet run on an NVIDIA GPU: time a few videos on the host, as `docs/operations/benchmark.md` describes, before relying on its speed, and keep `NT2W_TRANSCRIPTION_CONCURRENT_JOBS` at 1 until it shows the GPU's memory holds two jobs. The transcription worker handles media downloaded from YouTube and can now reach the GPU driver: keep the driver and the Container Toolkit up to date with NVIDIA's security bulletins, which also cover the CUDA libraries in the image; `make scan` does not (scan the image by hand: `scripts/scan.sh scan nt2w-transcription-cuda:local`).
+   ```sh
+   COMPOSE_PROFILES=asr,ollama
+   COMPOSE_FILE=compose.yaml:compose.nvidia.yaml
+   ```
 
-To use a summary server elsewhere, set `NT2W_SUMMARY_BASE_URL` to its OpenAI-compatible address, and give that server the same context length. Transcript text is then sent to it (spec §12: say so to your users).
+4. `make up`. It builds the transcription image with PyTorch's CUDA build (`nt2w-transcription-cuda:local`, several GB larger than the CPU one) and gives both containers every GPU on the host.
+5. Check that both use it. With `NT2W_TRANSCRIPTION_DEVICE=auto`, the worker's log line `speech models loading`, at its first job, says `device=cuda`. `docker compose exec ollama ollama ps` shows whether the summary model sits on the GPU.
+
+- With `NT2W_TRANSCRIPTION_DEVICE=cuda` instead, a worker that finds no GPU fails each transcription rather than running on the CPU.
+- This build has not yet run on an NVIDIA GPU. Time a few videos on the host, as `docs/operations/benchmark.md` describes, before relying on its speed, and keep `NT2W_TRANSCRIPTION_CONCURRENT_JOBS` at 1 until that shows the GPU's memory holds two jobs.
+- The transcription worker handles media downloaded from YouTube and can reach the GPU driver. Keep the driver and the Container Toolkit up to date with NVIDIA's security bulletins, which also cover the CUDA libraries in the image. `make scan` does not scan this image: run `scripts/scan.sh scan nt2w-transcription-cuda:local` by hand.
+
+**A summary server elsewhere:** set `NT2W_SUMMARY_BASE_URL` to its OpenAI-compatible address, and give that server the same context length. Transcript text is then sent to it (spec §12: say so to your users).
 
 ## 5. Start, and the first administrator
 
-```sh
-make up
-```
-
-builds the images and starts the stack, and waits until every service reports healthy. The `migrate` job brings the database's schema up to date first; the API starts only after it. Then, with the stack up:
-
-```sh
-make create-admin ADMIN_USERNAME=<name> ADMIN_EMAIL=<address>
-```
-
-asks for the password twice. It refuses once an administrator exists. Sign in at http://127.0.0.1:3000 (or your `NT2W_PORT`), and on the **Notifications** page add a destination (Telegram, Google Chat or Slack) and send a test: alerts reach administrators there (section 8).
+1. `make up` builds the images, starts the stack and waits until every service reports healthy. The `migrate` job brings the database's schema up to date before the API starts.
+2. `make create-admin ADMIN_USERNAME=<name> ADMIN_EMAIL=<address>` asks for the password twice. It refuses once an administrator exists.
+3. Sign in at http://127.0.0.1:3000 (or your `NT2W_PORT`). On the **Notifications** page, add a destination (Telegram, Google Chat or Slack) and send a test: alerts reach administrators there (section 8).
 
 `make down` stops the stack and keeps the data. `docker compose ps` shows each service and its health.
 
-Administrators create accounts and approve requests for them on the **Admin** page. Shared content is never deleted automatically; the Admin page lists channels no one follows any more, and an administrator may purge one with its videos, transcripts and summaries (ADR-0019).
+Administrators create accounts, and approve requests for them, on the **Admin** page. Shared content is never deleted automatically; the Admin page lists channels no one follows any more, and an administrator may purge one with its videos, transcripts and summaries (ADR-0019).
 
 ## 6. Reaching NT2W from other machines
 
-The stack publishes one port, the frontend's, on 127.0.0.1 only. PostgreSQL, Redis, the API and Ollama are on Docker's private network and stay there. To let others in, put a reverse proxy on the same host, in front of `127.0.0.1:3000`, that serves HTTPS with a valid certificate. Spec §12 requires TLS and access controls for any access beyond localhost. Bring the proxy you know: NT2W ships none.
+The stack publishes one port, the frontend's, on 127.0.0.1 only. PostgreSQL, Redis, the API and Ollama stay on Docker's private network. Spec §12 requires TLS and access controls for any access beyond localhost. NT2W ships no reverse proxy: bring the one you know.
 
-What the proxy must do:
+1. Put a reverse proxy on the same host, in front of `127.0.0.1:3000`. It must:
+   - serve HTTPS only, with a valid certificate, and redirect HTTP to it;
+   - pass the original `Host`, and put the client's address last in `X-Forwarded-For`, as Caddy, nginx (`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`) and Traefik do;
+   - allow request bodies and responses of ordinary size; NT2W uploads nothing large.
 
-- Serve HTTPS only, and redirect HTTP to it.
-- Pass the original `Host`, and put the client's address last in `X-Forwarded-For`, as Caddy, nginx (`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`) and Traefik do. Then set `NT2W_TRUSTED_PROXY_HOPS=1`. Never set it higher than the number of proxies that append to the header: a client could then choose its own address and escape the sign-in limit.
-- Allow request bodies and responses of ordinary size; NT2W uploads nothing large.
+   A minimal Caddy configuration, which also obtains the certificate:
 
-A minimal Caddy configuration, which also obtains the certificate:
+   ```
+   nt2w.example.org {
+       reverse_proxy 127.0.0.1:3000
+   }
+   ```
 
-```
-nt2w.example.org {
-    reverse_proxy 127.0.0.1:3000
-}
-```
+2. In `.env`, set `NT2W_SESSION_COOKIE_SECURE=true`, `NT2W_PUBLIC_URL=https://nt2w.example.org` and `NT2W_TRUSTED_PROXY_HOPS=1`, then `make up`.
+3. Open the host's firewall for the proxy's ports: 443, and 80 for the redirect and certificate checks. NT2W needs no other port open.
 
-Then, in `.env`: `NT2W_SESSION_COOKIE_SECURE=true`, `NT2W_PUBLIC_URL=https://nt2w.example.org`, `NT2W_TRUSTED_PROXY_HOPS=1`, and `make up`.
+Never set `NT2W_TRUSTED_PROXY_HOPS` higher than the number of proxies that append to `X-Forwarded-For`: a client could then choose its own address and escape the sign-in limit.
 
-Access control is NT2W's own: every page but Login and Request an account needs an account, and accounts are created by an administrator or approved by one. A proxy may add more (an allow-list of networks, a VPN, single sign-on in front), never less. Open the host's firewall for the proxy's ports (443, and 80 for the redirect and certificate checks) and nothing else NT2W needs.
+Access control is NT2W's own: every page but Login and Request an account needs an account, and accounts are created or approved by an administrator. A proxy may add more (an allow-list of networks, a VPN, single sign-on in front), never less.
 
 **AGPL.** NT2W is licensed under the AGPL-3.0. If you change its code and let others use your instance, you must offer them your changed source (AGPL §13). An unchanged instance meets this by pointing to the public repository.
 
 ## 7. Metrics
 
-`/api/metrics` serves Prometheus metrics: jobs waiting and running per stage, the oldest due job's wait, recent failures and retries, the scheduler's heartbeat age and the open alerts. An administrator's session may read it; so may a Prometheus that sends the metrics token.
+`/api/metrics` serves Prometheus metrics: jobs waiting and running per stage, the oldest due job's wait, recent failures and retries, the scheduler's heartbeat age and the open alerts. An administrator's session may read it, and so may a Prometheus that sends the metrics token.
 
-1. Make a token of at least 32 characters, `openssl rand -hex 32`, and set it as `NT2W_METRICS_TOKEN` in `.env`; `make up`.
-2. Put the same token in a file that only Prometheus can read, and scrape through the proxy:
+1. Make a token of at least 32 characters with `openssl rand -hex 32`, set it as `NT2W_METRICS_TOKEN` in `.env`, and `make up`.
+2. Put the same token in a file only Prometheus can read, and scrape through the proxy:
 
-```yaml
-scrape_configs:
-  - job_name: nt2w
-    scheme: https
-    metrics_path: /api/metrics
-    authorization:
-      type: Bearer
-      credentials_file: /etc/prometheus/nt2w-metrics-token
-    static_configs:
-      - targets: ["nt2w.example.org"]
-```
+   ```yaml
+   scrape_configs:
+     - job_name: nt2w
+       scheme: https
+       metrics_path: /api/metrics
+       authorization:
+         type: Bearer
+         credentials_file: /etc/prometheus/nt2w-metrics-token
+       static_configs:
+         - targets: ["nt2w.example.org"]
+   ```
 
 Without the token or a session the answer is 401, so the path may stay public; a proxy may also refuse `/api/metrics` to everyone but Prometheus's address.
 
 ## 8. Alerts and monitoring
 
-**Alerts from NT2W.** The scheduler checks, every `NT2W_ALERT_CHECK_SECONDS`: low free disk space, a scheduler that stopped ticking, a stage whose jobs wait without any starting, repeated failures in a stage, and a backup that failed or is too old. Each new alert goes to every destination of every active administrator, and is shown on Admin, then Jobs. The thresholds are the `NT2W_ALERT_*` settings in `.env.example`.
+**Alerts from NT2W.** Every `NT2W_ALERT_CHECK_SECONDS` the scheduler checks for: low free disk space, a scheduler that stopped ticking, a stage whose jobs wait without any starting, repeated failures in a stage, and a backup that failed or is too old. Each new alert goes to every destination of every active administrator, and is shown on Admin, then Jobs. The thresholds are the `NT2W_ALERT_*` settings in `.env.example`. An administrator with no destination receives nothing: add one (section 5).
 
-- **Disk.** `NT2W_ALERT_DISK_PATH` is a path as the scheduler's container sees it. The default, `/`, is the disk on which Docker keeps its images and named volumes, which in a single-host install also holds the database, the models and the backups. If the data lives on another disk (Docker's data root moved, or `NT2W_BACKUP_FOLDER` on a disk of its own), the scheduler must see that disk: add a compose file that mounts it, such as `compose.disk.yaml` with `services: { scheduler: { volumes: ["/srv/nt2w-backups:/watched:ro"] } }`, add it to `COMPOSE_FILE` (`COMPOSE_FILE=compose.yaml:compose.disk.yaml`), and set `NT2W_ALERT_DISK_PATH=/watched`. On a Mac, `/` is Docker Desktop's virtual disk, not the Mac's.
-- An administrator with no destination receives nothing: add one in section 5.
+**Disk.** `NT2W_ALERT_DISK_PATH` is a path as the scheduler's container sees it. The default, `/`, is the disk on which Docker keeps its images and named volumes, which in a single-host install also holds the database, the models and the backups. On a Mac, `/` is Docker Desktop's virtual disk, not the Mac's. If the data lives on another disk (Docker's data root moved, or `NT2W_BACKUP_FOLDER` on a disk of its own), the scheduler must see that disk:
+
+1. Write a compose file that mounts it, such as `compose.disk.yaml` with `services: { scheduler: { volumes: ["/srv/nt2w-backups:/watched:ro"] } }`.
+2. Add it to `COMPOSE_FILE`: `COMPOSE_FILE=compose.yaml:compose.disk.yaml`.
+3. Set `NT2W_ALERT_DISK_PATH=/watched`, and `make up`.
 
 **When NT2W is entirely down.** Alerts come from NT2W itself: when the host, Docker, PostgreSQL or the scheduler is down, nothing is sent. Watch it from outside as well, with any uptime monitor you already run, on:
 
@@ -159,19 +167,21 @@ It answers `200` with `{"status":"ok","database":"ok"}` when the frontend, the A
 
 ## 9. Backups
 
-The `backup` service dumps the database every `NT2W_BACKUP_INTERVAL_HOURS` and keeps the newest `NT2W_BACKUP_KEEP`, in a Docker volume or in `NT2W_BACKUP_FOLDER`. Copy the dumps off the machine with your own tool, and keep the key backup of section 2 apart from them. `docs/operations/backup-and-restore.md` has everything: where the dumps are, `make backup` now, `make restore BACKUP=<file>`, the key, and why Redis is rebuilt rather than restored.
+The `backup` service dumps the database every `NT2W_BACKUP_INTERVAL_HOURS` and keeps the newest `NT2W_BACKUP_KEEP`, in a Docker volume or in `NT2W_BACKUP_FOLDER`. Copy the dumps off the machine with your own tool, and keep the key backup of section 2 apart from them. Everything else, from `make backup` to `make restore BACKUP=<file>`, is in `docs/operations/backup-and-restore.md`.
 
 ## 10. Upgrades
 
 1. `make backup`, and note the dump's name and the current commit (`git rev-parse --short HEAD`).
 2. Get the new release: `git pull`, or `git checkout <tag>`.
-3. Read `.env.example` for new and changed settings (`git diff <previous> -- .env.example`); add those you want to `.env`. A `.env` written by `make install` before this release holds every setting at the default of its day, and keeps those values: remove the lines you never changed, keeping the secrets, so that the release's defaults apply. From ADR-0028 on, the model settings have defaults: if your `.env` left `NT2W_SUMMARY_MODEL` unset to keep summaries off, set it empty (`NT2W_SUMMARY_MODEL=`) now, or the upgraded worker runs summaries with `qwen3:4b-instruct`.
-4. `make up`. It rebuilds the images; the `migrate` job applies any new migration revision once, before the API and the workers start. If it fails, nothing new starts, and `docker compose logs migrate` says why.
+3. Read the new and changed settings (`git diff <previous> -- .env.example`), and add those you want to `.env`.
+   - A `.env` that `make install` wrote before this release holds every setting at the default of its day, and keeps those values. Remove the lines you never changed, keeping the secrets, so that the release's defaults apply.
+   - From ADR-0028 on, the model settings have defaults. If your `.env` left `NT2W_SUMMARY_MODEL` unset to keep summaries off, set it empty (`NT2W_SUMMARY_MODEL=`) now, or the upgraded worker runs summaries with `qwen3:4b-instruct`.
+4. `make up`. It rebuilds the images, and the `migrate` job applies any new migration revision once, before the API and the workers start. If it fails, nothing new starts, and `docker compose logs migrate` says why.
 
-   **Until the first release whose data is kept**, the schema is one migration revision edited in place (ADR-0004). Its revision number does not change, so `migrate` sees nothing to do and an existing database keeps the old schema. The dispatcher and scheduler then fail on every pass and never report healthy. Rebuild the database with `make db-reset`, which deletes its data, then `make create-admin` again. The first kept release replaces ADR-0004 with one new revision per schema change, and from then on this step needs nothing extra.
-5. `make version-manifest` writes `.local/version-manifest-host.md`: this host's CPU architecture, GPU, Docker's versions and runtimes, and the IDs of the images just built. Keep it with your notes for this deployment. It also rewrites `docs/release/version-manifest.md`, which stays unchanged unless you changed a pinned file; `git checkout -- docs/release/version-manifest.md` puts it back before the next `git pull`.
+   **Until the first release whose data is kept**, the schema is one migration revision edited in place (ADR-0004). Its revision number does not change, so `migrate` sees nothing to do and an existing database keeps the old schema; the dispatcher and scheduler then fail on every pass and never report healthy. Rebuild the database with `make db-reset`, which deletes its data, then `make create-admin` again. The first kept release replaces ADR-0004 with one new revision per schema change, and from then on this step needs nothing extra.
+5. `make version-manifest`. It writes `.local/version-manifest-host.md`, with this host's CPU architecture, GPU, Docker's versions and runtimes, and the IDs of the images just built: keep it with your notes for this deployment. It also rewrites `docs/release/version-manifest.md`, which stays unchanged unless you changed a pinned file; `git checkout -- docs/release/version-manifest.md` puts it back before the next `git pull`.
 
-Going back to the previous release, with or without a schema change, is in `docs/operations/backup-and-restore.md` ("Upgrades, and going back"). Before the first release whose data is kept, an upgrade that changes the schema needs the database rebuilt (step 4).
+Going back to the previous release is in `docs/operations/backup-and-restore.md` ("Upgrades, and going back").
 
 ## 11. Logs
 

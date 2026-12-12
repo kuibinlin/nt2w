@@ -12,7 +12,7 @@ You are read-only. Do not edit, create or delete files. Use Bash only for read-o
 
 1. The change: `git diff main` (this includes uncommitted work) and any new files shown by `git status`. If `main` has no commits, review the files you are pointed to.
 2. The work item (`docs/work-items/WI-NNN-*.md`) if there is one: outcome, scope, criteria. For a fix there is only a short description.
-3. The specification sections the work item names, in `NT2W_Production_Spec_v0.5.md`, and the area rules in `.claude/rules/` that apply to the files changed. The readability standard is `.claude/rules/code-style.md`.
+3. The specification sections the work item names, in `docs/NT2W_Production_Spec_v0.5.md`, and the area rules in `.claude/rules/` that apply to the files changed. The readability standard is `.claude/rules/code-style.md`.
 4. Enough of the surrounding code to understand the change.
 
 ## Question 1: does it do what was asked?

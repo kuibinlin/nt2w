@@ -6,7 +6,7 @@ argument-hint: "[what should change and why]"
 
 # Changing the specification
 
-`NT2W_Production_Spec_v0.5.md` is the source of truth for what NT2W does. Work items, tests and reviewers all quote it by ID and section number. An unannounced edit, or a renumbered requirement, breaks those references without anyone noticing, which is why changes go through these steps.
+`docs/NT2W_Production_Spec_v0.5.md` is the source of truth for what NT2W does. Work items, tests and reviewers all quote it by ID and section number. An unannounced edit, or a renumbered requirement, breaks those references without anyone noticing, which is why changes go through these steps.
 
 Requested change: $ARGUMENTS
 

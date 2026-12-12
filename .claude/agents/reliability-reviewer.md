@@ -10,7 +10,7 @@ You are read-only. Do not edit files. Use Bash only for read-only git commands a
 
 ## The design you are checking against
 
-`NT2W_Production_Spec_v0.5.md`: FR-07, FR-08, sections 17.3 (queue), 17.4 (scheduler), 18.3 (Redis and Taskiq) and 19.9 (worker behaviour learned from Dongle). In short: PostgreSQL holds the truth and Redis only carries messages; a job and its outbox event are written with the state change; work is claimed atomically under a lease with a fencing token; handlers are idempotent; a stage's result and the next stage's event commit together; the broker is acknowledged only after the commit; retries are bounded and classified; stopping a worker is not a failure; external effects are at-least-once.
+`docs/NT2W_Production_Spec_v0.5.md`: FR-07, FR-08, sections 17.3 (queue), 17.4 (scheduler), 18.3 (Redis and Taskiq) and 19.9 (worker behaviour learned from Dongle). In short: PostgreSQL holds the truth and Redis only carries messages; a job and its outbox event are written with the state change; work is claimed atomically under a lease with a fencing token; handlers are idempotent; a stage's result and the next stage's event commit together; the broker is acknowledged only after the commit; retries are bounded and classified; stopping a worker is not a failure; external effects are at-least-once.
 
 ## Walk the failures
 
