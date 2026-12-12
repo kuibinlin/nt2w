@@ -317,6 +317,7 @@ async def _begin_attempt(
                 youtube_url=video.youtube_url,
                 nt2w_url=_video_page(settings, video.youtube_video_id),
                 duration_seconds=video.duration_seconds,
+                kind=delivery.kind,
             ),
             timezone=user_timezone(row.User, settings.default_timezone),
             sent_before=sent_before,

@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from nt2w.discovery.windows import Publication
+from nt2w.notifications.history import DeliveryKind
 from nt2w.notifications.message import VideoNotice, message_text
 from nt2w.notifications.notifier import Notifier
 from nt2w.notifications.platforms import Platform, notifier_for
@@ -60,6 +61,7 @@ BASE = VideoNotice(
     youtube_url="https://www.youtube.com/watch?v=EXAMPLE_ID1",
     nt2w_url=None,
     duration_seconds=None,
+    kind=DeliveryKind.NEW,
 )
 
 MORE_IN_NT2W = "More in NT2W: the full summary and the transcript."
@@ -117,6 +119,39 @@ def test_t9_a_date_only_publication_shows_the_date_and_no_made_up_time() -> None
 
     assert "Published 5 Dec 2026." in text
     assert "00:00" not in text
+
+
+@pytest.mark.parametrize("kind", [DeliveryKind.INITIAL, DeliveryKind.HISTORICAL])
+def test_wi033_c2_an_earlier_video_starts_by_saying_so(kind: DeliveryKind) -> None:
+    lines = sent_text("telegram", notice(kind=kind)).splitlines()
+
+    assert lines[0] == "Earlier video, published 7 Dec 2026"
+    assert lines[1] == "The Future of AI in Singapore · AI Technology"
+
+
+def test_wi033_c2_the_earlier_videos_date_is_the_users_day() -> None:
+    # 20:00 on 6 December in UTC is 04:00 on 7 December in Singapore.
+    evening_in_utc = Publication.exact(datetime(2026, 12, 6, 20, 0, tzinfo=UTC))
+
+    text = sent_text("telegram", notice(kind=DeliveryKind.INITIAL, publication=evening_in_utc))
+
+    assert text.startswith("Earlier video, published 7 Dec 2026\n")
+
+
+def test_wi033_c2_an_earlier_video_with_a_date_only_shows_that_date() -> None:
+    text = sent_text(
+        "telegram",
+        notice(kind=DeliveryKind.HISTORICAL, publication=Publication.date_only(date(2026, 12, 5))),
+    )
+
+    assert text.startswith("Earlier video, published 5 Dec 2026\n")
+
+
+def test_wi033_c2_a_new_upload_does_not_say_it_is_earlier() -> None:
+    text = sent_text("telegram", notice(kind=DeliveryKind.NEW))
+
+    assert text.startswith("The Future of AI in Singapore · AI Technology\n")
+    assert "Earlier video" not in text
 
 
 @pytest.mark.parametrize(
@@ -346,6 +381,22 @@ def test_c7_an_overview_too_long_for_one_message_is_cut_and_the_rest_kept(
     assert lines[0] == "The Future of AI in Singapore · AI Technology"
     assert lines[1].endswith("…")
     assert text.endswith("https://nt2w.example/videos/EXAMPLE_ID1")
+
+
+@pytest.mark.parametrize("platform", NOTIFIERS)
+def test_wi033_c6_an_earlier_videos_first_lines_stay_when_the_overview_is_cut(
+    platform: str,
+) -> None:
+    notifier = NOTIFIERS[platform]
+    long_summary = "Overview\n" + "word " * 5000
+
+    text = sent_text(platform, notice(kind=DeliveryKind.HISTORICAL, summary_text=long_summary))
+
+    assert utf16_length(text) <= notifier.max_message_length
+    lines = text.splitlines()
+    assert lines[0] == "Earlier video, published 7 Dec 2026"
+    assert lines[1] == "The Future of AI in Singapore · AI Technology"
+    assert lines[2].endswith("…")
 
 
 def test_c7_a_very_long_title_is_shortened_so_that_the_message_still_fits() -> None:
