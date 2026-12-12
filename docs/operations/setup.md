@@ -28,7 +28,7 @@ make backup-key KEY_BACKUP=/path/apart/from/the/dumps/nt2w-notification-key.enc
 
 ## 3. Settings
 
-Every setting is listed in `.env.example`, commented out, with its default and one line on what it does; a value set in `.env` replaces the default. To change one, copy its line into `.env`, remove the `# ` and change the value, then `make up` again. Keep only what you change in `.env`: a setting left out takes a later release's default when that improves. A wrong value stops the service at start with a message that names the setting (`docker compose logs <service>`).
+Every setting is listed in `.env.example`, commented out, with its default and one line on what it does; a value set in `.env` replaces the default. To change one, copy its line into `.env`, remove the `# ` and change the value, then `make up` again. Keep only what you change in `.env`: a setting left out takes a later release's default when that improves. `make up` warns about any name in `.env` that is not a setting, such as a misspelt or lowercase one, since nothing would read it. A wrong value stops the service at start with a message that names the setting (`docker compose logs <service>`).
 
 Set these before anyone else uses the instance:
 
