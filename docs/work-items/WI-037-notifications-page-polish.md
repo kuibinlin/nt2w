@@ -1,6 +1,6 @@
 # WI-037: The Notifications page says what was lost and whether a fix worked, and warns before a form that cannot succeed
 
-- **Status:** Draft
+- **Status:** In progress
 - **Milestone:** M6
 - **Requirements:** FR-15 (destinations, test messages); FR-01, FR-02 (the access rule, for the lost video's title)
 - **Spec sections:** §9 (FR-15), §12 Interface; `docs/ux/design-brief.md` (task T6); ADR-0018 (deliveries)
@@ -79,6 +79,8 @@ Failure cases tested: wrong user (C2); a video the user may no longer see (C2); 
 ## Progress
 
 2026-12-12: drafted from roadmap slice 13; the owner chose the visible buttons (UX-021), a test result shown without storing it (UX-071), and naming the video with a link (UX-073).
+
+2026-12-12: the owner approved the item; building on branch `wi-037-notifications-page-polish`.
 
 ## Done checklist
 
