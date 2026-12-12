@@ -1,6 +1,6 @@
 # WI-033: The chat message says what the video is at a glance, how long it is, whether it is new, and that there is more
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M6
 - **Requirements:** FR-16 (what a notification includes); AC-32
 - **Spec sections:** §9 (FR-16), §12 Interface; `docs/ux/design-brief.md` (task T9); ADR-0018 (one message per video; kinds of delivery)
@@ -57,16 +57,41 @@ The rest of what WI-032 handed on, now its own slices on the roadmap (M6, slices
 
 2026-12-12: the owner approved the item; building on branch `wi-033-chat-message-polish`.
 
+2026-12-12: built in the four steps, reviewed, and handed over for review.
+
 ## Done checklist
 
-- [ ] Every criterion has a passing test, recorded in `docs/traceability.md` for AC-32
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] No secret, credential or transcript text in logs, fixtures or commits
-- [ ] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done; findings handled
-- [ ] What was not verified is stated
+- [x] Every criterion has a passing test, recorded in `docs/traceability.md` for AC-32
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [x] No secret, credential or transcript text in logs, fixtures or commits
+- [x] Specification, ADRs, open decisions and code agree
+- [x] Independent review done; findings handled
+- [x] What was not verified is stated
 
 ## Evidence
 
+Run on 2026-12-12, after the last code change (the review fixes; the commit after it changes only this file):
+
+- `make check`: exit 0. "All checks passed!", "Contracts: 1 kept, 0 broken.", "Success: no issues found in 299 source files", "1704 passed in 222.24s"; Vitest "Test Files 23 passed (23)", "Tests 252 passed (252)"; API types up to date.
+
+Tests by criterion (unit tests in `backend/tests/unit/notifications/test_message.py`, integration tests in `backend/tests/integration/notifications/test_deliveries.py`):
+
+- C1: `test_wi033_c1_a_title_with_a_colon_of_its_own_reads_unambiguously`; `test_t9_the_first_line_says_what_the_video_is_and_the_second_why_it_matters`; `test_t9_a_missing_title_or_channel_name_is_said_plainly`.
+- C2: `test_wi033_c2_*` in both files: both earlier kinds, the user's day (20:00 UTC on 6 December is 7 December in Singapore), a date only, a new upload; the integration test checks each delivery's kind and the first line sent.
+- C3: `test_wi033_c3_*`: 940 s, 3,720 s, 7,200 s, 20 s and 150 s (half a minute rounds up, as in the Feed), and an unknown length; the integration `test_ac32_*` sees the stored 600 s as "10 min".
+- C4: `test_ac32_*` in both files (AC-32 in `docs/traceability.md`).
+- C5: `test_wi033_c5_*`, Chinese and English.
+- C6: `test_c6_*` and `test_c7_*`, run with the new lines; `test_wi033_c6_an_earlier_videos_first_lines_stay_when_the_overview_is_cut`.
+
+Each change was undone on purpose and a test failed: the overview joined with spaces; Python's `round`, which rounds 2.5 to 2; the date taken in UTC; the old "Channel: Title" line; the kind or the length not passed by `deliveries.py`.
+
+Assertions changed on purpose: the AC-32 tests without an address expected no "NT2W:" in the text, and now expect the "More in NT2W" line, with exactly one link (YouTube's); one C6 test's expected ending now includes that line.
+
+Review (`change-reviewer`): ready, no defects; checked that joining with `join_texts` cannot undo the mention and link protections. Fixed: the cut-overview test now checks the footer stays; the module docstring's opening no longer calls the title the first line. Not changed: the integration C2 test checks the age line's prefix, not the time zone, which the unit test proves and which reaches the message by the same argument as before. Noted, older than this item: a domain in non-Latin script (`例子.中国`) is not broken up.
+
+Not verified: a real message on a phone or in Telegram, Google Chat or Slack (sending one is the owner's to allow); whether those platforms make a link of a domain in non-Latin script.
+
 ## Follow-ups
+
+- Domains in non-Latin script in titles and summaries are not broken up, so a platform may make a link of them (found in review; older than this item).
