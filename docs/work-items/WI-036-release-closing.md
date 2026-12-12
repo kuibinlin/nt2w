@@ -1,6 +1,6 @@
 # WI-036: M6 closes: the owner's last decisions recorded and the exit gate checked
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6
 - **Requirements:** §16, §17.3, §17.8
 - **Spec sections:** §16

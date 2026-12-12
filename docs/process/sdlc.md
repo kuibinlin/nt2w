@@ -67,7 +67,7 @@ Confirmed by the owner on 2026-12-07 (OD-32) and set up in the walking skeleton,
 | TypeScript format | Prettier with the Tailwind class-sorting plugin, listed last | Formatting never goes through ESLint |
 | Import boundaries | Two or three contracts: import-linter (Python), a restricted-paths rule (TypeScript) | Cheap, and the agent does not remember architecture between sessions |
 | Format on edit | A `PostToolUse` hook on Edit and Write that formats the changed file: `.claude/hooks/format-on-edit.sh` | It uses the formatter installed in the edited file's project. It formats only; lint fixes on every edit would delete an import the next edit needs |
-| The check | One command that runs format, lint, types and tests | Listed in `CLAUDE.md`; optionally run by a `Stop` hook for type checking |
+| The check | One command that runs format, lint, types and tests | `make check`, listed in `CLAUDE.md`; CI runs the same |
 | Accessibility | `jsx-a11y` lint, `@axe-core/playwright` on key pages with the target-size rule enabled | Automation finds a minority of problems; see section 7 |
 | Secrets | A secret scan before commit and in CI | |
 
