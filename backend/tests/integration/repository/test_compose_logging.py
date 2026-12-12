@@ -5,12 +5,9 @@ Docker Compose resolves the files as it would when the stack starts, with
 native compose file the operator may add (`COMPOSE_FILE` in `.env.example`).
 """
 
-import json
-import subprocess
-
 import pytest
 
-from tests.conftest import REPOSITORY
+from tests.integration.compose_support import EVERY_PROFILE, resolved_services
 
 FILE_COMBINATIONS = [
     ["compose.yaml"],
@@ -24,34 +21,9 @@ FILE_COMBINATIONS = [
 ]
 
 
-def resolved_services(files: list[str]) -> dict[str, dict[str, object]]:
-    file_arguments = [argument for name in files for argument in ("--file", str(REPOSITORY / name))]
-    resolved = subprocess.run(
-        [
-            "docker",
-            "compose",
-            *file_arguments,
-            "--env-file",
-            str(REPOSITORY / ".env.example"),
-            "--profile",
-            "asr",
-            "--profile",
-            "ollama",
-            "config",
-            "--format",
-            "json",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    services: dict[str, dict[str, object]] = json.loads(resolved.stdout)["services"]
-    return services
-
-
 @pytest.mark.parametrize("files", FILE_COMBINATIONS, ids=lambda files: "+".join(files))
 def test_c13_every_service_logs_to_rotated_files_of_bounded_size(files: list[str]) -> None:
-    services = resolved_services(files)
+    services = resolved_services(*files, profiles=EVERY_PROFILE)
 
     unbounded = {
         name: service.get("logging")

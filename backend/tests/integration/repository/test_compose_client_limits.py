@@ -4,11 +4,10 @@ Docker Compose resolves the file as it would when the stack starts, with
 `.env.example` standing in for `.env`.
 """
 
-import json
-import subprocess
 from typing import Any
 
 from tests.conftest import REPOSITORY
+from tests.integration.compose_support import resolved_services
 
 LIMIT_SETTINGS = [
     "NT2W_CHANNELS_PER_USER",
@@ -24,23 +23,7 @@ LIMIT_SETTINGS = [
 
 
 def resolved_api() -> dict[str, Any]:
-    resolved = subprocess.run(
-        [
-            "docker",
-            "compose",
-            "--file",
-            str(REPOSITORY / "compose.yaml"),
-            "--env-file",
-            str(REPOSITORY / ".env.example"),
-            "config",
-            "--format",
-            "json",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    api: dict[str, Any] = json.loads(resolved.stdout)["services"]["api"]
+    api: dict[str, Any] = resolved_services()["api"]
     return api
 
 

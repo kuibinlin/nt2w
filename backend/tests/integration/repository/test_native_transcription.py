@@ -27,19 +27,12 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import REPOSITORY
+from tests.integration.compose_support import EVERY_PROFILE, resolved_services
 
 
 def published_ports(*compose_files: str) -> dict[str, list[tuple[str, str]]]:
     """Each service's published ports, as (host address, port), with these Compose files."""
-    files = [argument for name in compose_files for argument in ("--file", str(REPOSITORY / name))]
-    resolved = subprocess.run(
-        ["docker", "compose", *files, "--env-file", str(REPOSITORY / ".env.example")]
-        + ["--profile", "asr", "--profile", "ollama", "config", "--format", "json"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    services = json.loads(resolved.stdout)["services"]
+    services = resolved_services(*compose_files, profiles=EVERY_PROFILE)
     return {
         name: [(port["host_ip"], port["published"]) for port in service["ports"]]
         for name, service in services.items()

@@ -8,36 +8,13 @@ resolves the file's anchors and variables as it would when the stack starts,
 here with `.env.example`'s placeholder secrets and every other setting at its default.
 """
 
-import json
-import subprocess
-
-from tests.conftest import REPOSITORY
+from tests.integration.compose_support import EVERY_PROFILE, resolved_services
 
 
 def test_c9_only_the_api_the_worker_and_the_scheduler_get_the_notification_key() -> None:
-    resolved = subprocess.run(
-        [
-            "docker",
-            "compose",
-            "--file",
-            str(REPOSITORY / "compose.yaml"),
-            "--env-file",
-            str(REPOSITORY / ".env.example"),
-            # Every service, those behind profiles too: the transcription
-            # worker, which handles downloaded media, must never get the key.
-            "--profile",
-            "asr",
-            "--profile",
-            "ollama",
-            "config",
-            "--format",
-            "json",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    services = json.loads(resolved.stdout)["services"]
+    # Every service, those behind profiles too: the transcription worker, which
+    # handles downloaded media, must never get the key.
+    services = resolved_services(profiles=EVERY_PROFILE)
 
     holders = {
         name

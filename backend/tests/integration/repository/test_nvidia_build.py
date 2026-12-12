@@ -4,32 +4,19 @@ Docker Compose resolves the files as it would when the stack starts, with
 `.env.example`'s placeholder secrets and every other setting at its default. Nothing is built or started.
 """
 
-import json
-import subprocess
 from pathlib import Path
-from typing import Any
 
 from tests.conftest import REPOSITORY
+from tests.integration.compose_support import EVERY_PROFILE, resolved_services
 
 ALL_NVIDIA_GPUS = [{"capabilities": ["gpu"], "driver": "nvidia", "count": -1}]
 
 
-def resolved_services(*compose_files: str) -> dict[str, Any]:
-    files = [argument for name in compose_files for argument in ("--file", str(REPOSITORY / name))]
-    resolved = subprocess.run(
-        ["docker", "compose", *files, "--env-file", str(REPOSITORY / ".env.example")]
-        + ["--profile", "asr", "--profile", "ollama", "config", "--format", "json"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    services: dict[str, Any] = json.loads(resolved.stdout)["services"]
-    return services
-
-
 def test_c3_the_transcription_worker_gets_the_cuda_build_and_the_gpu_and_keeps_its_limits() -> None:
-    plain = resolved_services("compose.yaml")["transcription-worker"]
-    nvidia = resolved_services("compose.yaml", "compose.nvidia.yaml")["transcription-worker"]
+    plain = resolved_services("compose.yaml", profiles=EVERY_PROFILE)["transcription-worker"]
+    nvidia = resolved_services("compose.yaml", "compose.nvidia.yaml", profiles=EVERY_PROFILE)[
+        "transcription-worker"
+    ]
 
     assert "args" not in plain["build"]
     assert nvidia["build"]["args"] == {"TORCH_BUILD": "cuda"}
@@ -42,7 +29,9 @@ def test_c3_the_transcription_worker_gets_the_cuda_build_and_the_gpu_and_keeps_i
 
 def test_the_transcription_image_copies_its_environment_from_the_folder_compose_passes() -> None:
     """The Dockerfile reads `asr-env/` as a named build context; nothing in CI builds that image."""
-    build = resolved_services("compose.yaml")["transcription-worker"]["build"]
+    build = resolved_services("compose.yaml", profiles=EVERY_PROFILE)["transcription-worker"][
+        "build"
+    ]
     dockerfile = (REPOSITORY / "backend" / "Dockerfile").read_text()
 
     assert (Path(build["additional_contexts"]["asr-env"]) / "uv.lock").is_file()
@@ -50,8 +39,8 @@ def test_the_transcription_image_copies_its_environment_from_the_folder_compose_
 
 
 def test_c3_ollama_gets_the_gpu_and_nothing_else_changes() -> None:
-    plain = resolved_services("compose.yaml")
-    nvidia = resolved_services("compose.yaml", "compose.nvidia.yaml")
+    plain = resolved_services("compose.yaml", profiles=EVERY_PROFILE)
+    nvidia = resolved_services("compose.yaml", "compose.nvidia.yaml", profiles=EVERY_PROFILE)
 
     assert nvidia["ollama"]["deploy"]["resources"]["reservations"]["devices"] == ALL_NVIDIA_GPUS
     assert "reservations" not in plain["ollama"]["deploy"]["resources"]

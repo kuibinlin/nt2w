@@ -11,42 +11,17 @@ each new backup container from leaving an empty unnamed volume behind.
 """
 
 import json
-import os
 import re
 import subprocess
 from typing import Any
 
 from tests.conftest import REPOSITORY
+from tests.integration.compose_support import resolved_services
 from tests.integration.conftest import compose_image
 
 
-def resolved_backup_service(extra_environment: dict[str, str] | None = None) -> dict[str, Any]:
-    resolved = subprocess.run(
-        [
-            "docker",
-            "compose",
-            "--file",
-            str(REPOSITORY / "compose.yaml"),
-            "--env-file",
-            str(REPOSITORY / ".env.example"),
-            "config",
-            "--format",
-            "json",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-        # Only what the test sets: the settings of whoever runs the tests must not count.
-        env={
-            **{
-                name: value
-                for name, value in os.environ.items()
-                if not name.startswith(("NT2W_", "COMPOSE_"))
-            },
-            **(extra_environment or {}),
-        },
-    )
-    service: dict[str, Any] = json.loads(resolved.stdout)["services"]["backup"]
+def resolved_backup_service(environment: dict[str, str] | None = None) -> dict[str, Any]:
+    service: dict[str, Any] = resolved_services(environment=environment)["backup"]
     return service
 
 
