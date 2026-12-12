@@ -23,7 +23,7 @@ Spec: sections 11, 12, 17.1, 17.2. General style is in `code-style.md`; this fil
 ## Configuration and seams
 
 - **One settings module** in the shared core: every setting typed, with a default where one is safe, validated when the process starts. A missing or invalid value stops start-up with a message that names the variable. Nothing else reads `os.environ`.
-- Every setting appears in `.env.example` with a placeholder and one line saying what it does. Secrets are typed as secrets.
+- Every setting appears in `.env.example`, commented out with its default, and one line saying what it does; only secrets have placeholders (uncommented, because they have no default). Its default is the same in the settings module, `compose.yaml` and `.env.example`: `tests/unit/test_env_defaults.py` checks it. Secrets are typed as secrets.
 - Settings reach code as arguments or through `Depends`, so a test builds the settings it needs and patches nothing.
 - **One place lists the variants** of each seam (transcriber backends, summary providers, notifiers): a mapping from the configured name to the adapter. Adding a platform is a new adapter file, one entry there, and its tests; the code that sends a notification does not change.
 - A feature's routes, schemas and tables are its own. Another feature that needs its data calls its service functions.

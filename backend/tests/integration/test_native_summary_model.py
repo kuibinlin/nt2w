@@ -2,8 +2,7 @@
 
 C1: `compose.native-summary-model.yaml` points the worker at that server
 through host.docker.internal and publishes no port. Docker Compose resolves the
-files as it would when the stack starts, with the placeholder values of
-`.env.example`.
+files as it would when the stack starts, with `.env.example`'s placeholder secrets and every other setting at its default.
 
 C2: `scripts/summary-model-native.sh start` (make up), when `.env` chooses it,
 starts the server with the context the worker sizes its prompts for, pulls the
@@ -20,7 +19,7 @@ import stat
 import subprocess
 from pathlib import Path
 
-from nt2w.core.settings import DEFAULT_SUMMARY_MODEL
+from nt2w.core.settings import DEFAULT_SUMMARY_MODEL, JobSettings
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "summary-model-native.sh"
@@ -189,16 +188,18 @@ def test_c2_make_up_starts_the_server_pulls_and_loads_the_model_and_make_down_st
     assert not pid_file.exists()
 
 
-def test_c2_a_model_already_on_this_machine_is_not_pulled_and_the_context_defaults_to_8192(
+def test_c2_a_model_already_on_this_machine_is_not_pulled_and_the_context_is_the_workers_default(
     tmp_path: Path,
 ) -> None:
+    """With no context length set, the server gets the one the worker sizes its prompts for."""
+    workers_default = JobSettings.model_fields["summary_context_tokens"].default
     prepare(tmp_path, "NT2W_SUMMARY_MODEL=summary-model:placeholder\n" + CHOSEN)
     (tmp_path / "has-model").touch()
 
     try:
         started = run_script(tmp_path, "start")
         assert started.returncode == 0, started.stderr
-        assert server_environment(tmp_path)["OLLAMA_CONTEXT_LENGTH"] == "8192"
+        assert server_environment(tmp_path)["OLLAMA_CONTEXT_LENGTH"] == str(workers_default)
         assert not (tmp_path / "pulled").exists()
         assert (tmp_path / "loaded").exists()
     finally:

@@ -1,7 +1,7 @@
 """WI-026 C13: every service's log is rotated, so that no log grows without bound (spec §17.8).
 
-Docker Compose resolves the files as it would when the stack starts, from the
-placeholder values in `.env.example`, with every profile and with each
+Docker Compose resolves the files as it would when the stack starts, with
+`.env.example`'s placeholder secrets and every other setting at its default, with every profile and with each
 native compose file the operator may add (`COMPOSE_FILE` in `.env.example`).
 """
 

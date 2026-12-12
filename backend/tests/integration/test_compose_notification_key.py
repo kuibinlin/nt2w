@@ -5,7 +5,7 @@ scheduler sends alerts to administrators' destinations (ADR-0021). The
 dispatcher, the transcription worker and the migration job never read a
 credential, so a leak from one of them must not reveal the key. Docker Compose
 resolves the file's anchors and variables as it would when the stack starts,
-here from the placeholder values in `.env.example`.
+here with `.env.example`'s placeholder secrets and every other setting at its default.
 """
 
 import json

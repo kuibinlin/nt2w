@@ -53,14 +53,8 @@ pinned_images() {
     '
 }
 
-# The value .env.example sets for a setting, or nothing when its line is
-# commented out.
-env_example_value() {
-  sed -n "s/^$1=//p" .env.example
-}
-
 # A default the code holds, as .env.example shows it on a line left commented
-# out (the models of ADR-0028; a unit test keeps the two the same).
+# out (tests/unit/test_env_defaults.py keeps the two the same).
 code_default() {
   value=$(sed -n "s/^# $1=//p" .env.example)
   [ "$(printf '%s\n' "$value" | grep -c .)" -eq 1 ] || {
@@ -137,7 +131,7 @@ The weights are downloaded on first use, not shipped. A revision is a 40-charact
 
 | Model | Default | Revision |
 |---|---|---|
-| Speech recognition (\`NT2W_TRANSCRIPTION_MODEL\`) | $(env_example_value NT2W_TRANSCRIPTION_MODEL), loaded as its \`-hf\` checkpoint | \`NT2W_TRANSCRIPTION_MODEL_REVISION\`: \`$model_revision\` |
+| Speech recognition (\`NT2W_TRANSCRIPTION_MODEL\`) | $transcription_model, loaded as its \`-hf\` checkpoint | \`NT2W_TRANSCRIPTION_MODEL_REVISION\`: \`$model_revision\` |
 | Forced alignment | $(sed -n 's/^ALIGNER_MODEL = "\(.*\)"$/\1/p' backend/src/nt2w/asr/transformers_models.py), loaded as its \`-hf\` checkpoint | \`NT2W_TRANSCRIPTION_ALIGNER_REVISION\`: \`$aligner_revision\` |
 | Summaries (\`NT2W_SUMMARY_MODEL\`, an Ollama tag) | $summary_model by default (ADR-0027, ADR-0028); empty switches summaries off | The tag's ID, shown by \`ollama list\` on the server that runs it; the default's is in \`docs/dependency-baseline.md\` |
 
@@ -227,6 +221,7 @@ EOF
 }
 
 summary_model=$(code_default NT2W_SUMMARY_MODEL)
+transcription_model=$(code_default NT2W_TRANSCRIPTION_MODEL)
 model_revision=$(code_default NT2W_TRANSCRIPTION_MODEL_REVISION)
 aligner_revision=$(code_default NT2W_TRANSCRIPTION_ALIGNER_REVISION)
 work=$(mktemp)

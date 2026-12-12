@@ -112,7 +112,9 @@ else
   if answers; then
     fail "Something else already answers on $OLLAMA_HOST; stop it first."
   fi
-  # Of .env, only the context length reaches the server.
+  # Of .env, only the context length reaches the server. Unset, the default of
+  # NT2W_SUMMARY_CONTEXT_TOKENS in backend/src/nt2w/core/settings.py (a test
+  # keeps the two the same).
   context_tokens=${NT2W_SUMMARY_CONTEXT_TOKENS:-$(env_value NT2W_SUMMARY_CONTEXT_TOKENS)}
   mkdir -p "$state_dir"
   # No prompt cache, as in compose.yaml: it would only hold memory.

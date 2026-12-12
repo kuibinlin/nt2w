@@ -4,7 +4,7 @@ C2: the worker reaches PostgreSQL and Redis through ports that
 `compose.native-transcription.yaml` publishes on this machine only; without
 that file, only the frontend publishes a port (spec §17.1, the infra rule).
 Docker Compose resolves the files as it would when the stack starts, here with
-the placeholder values of `.env.example`.
+`.env.example`'s placeholder secrets and every other setting at its default.
 
 C3: `scripts/transcription-worker-native.sh` gives the worker what the
 container's worker gets, never the notification key (ADR-0013), and does not
@@ -57,6 +57,33 @@ def test_c2_the_override_opens_postgres_and_redis_on_this_machine_only() -> None
     assert ports.keys() == {"frontend", "postgres", "redis"}
     assert ports["postgres"] == [("127.0.0.1", "55432")]
     assert ports["redis"] == [("127.0.0.1", "56379")]
+
+
+def transcription_worker_environment(env_file: Path) -> dict[str, str | None]:
+    resolved = subprocess.run(
+        ["docker", "compose", "--file", str(ROOT / "compose.yaml"), "--env-file", str(env_file)]
+        + ["--profile", "asr", "config", "--format", "json"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    environment: dict[str, str | None] = json.loads(resolved.stdout)["services"][
+        "transcription-worker"
+    ]["environment"]
+    return environment
+
+
+def test_c3_the_download_folder_set_in_env_reaches_the_containers_worker_too(
+    tmp_path: Path,
+) -> None:
+    """The native worker reads NT2W_DOWNLOAD_FOLDER from .env; so does the container's."""
+    env_file = tmp_path / ".env"
+    placeholder_secrets = (ROOT / ".env.example").read_text()
+    env_file.write_text(placeholder_secrets + "NT2W_DOWNLOAD_FOLDER=/srv/nt2w-jobs\n")
+
+    assert transcription_worker_environment(env_file)["NT2W_DOWNLOAD_FOLDER"] == "/srv/nt2w-jobs"
+    # Unset, the container keeps the settings' default, the system's temporary folder.
+    assert transcription_worker_environment(ROOT / ".env.example")["NT2W_DOWNLOAD_FOLDER"] is None
 
 
 SCRIPT = ROOT / "scripts" / "transcription-worker-native.sh"
