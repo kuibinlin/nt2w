@@ -97,6 +97,7 @@ export function DestinationItem({
           <LastFailure
             lastDelivery={destination.last_delivery}
             testWentThrough={test.data?.sent === true}
+            enabled={destination.enabled}
           />
         </div>
         {/* Not `disabled` while busy: a disabled button drops the keyboard focus. */}
@@ -201,9 +202,11 @@ function LastSent({
 function LastFailure({
   lastDelivery,
   testWentThrough,
+  enabled,
 }: {
   lastDelivery: Destination["last_delivery"];
   testWentThrough: boolean;
+  enabled: boolean;
 }) {
   const timeZone = useTimeZone();
   if (lastDelivery === null || lastDelivery.sent) return null;
@@ -228,7 +231,9 @@ function LastFailure({
       was not sent: NT2W gave up {formatMoment(lastDelivery.at, timeZone)}.{" "}
       {lastDelivery.reason}
       {testWentThrough &&
-        " A test message went through since, so new summaries should arrive."}
+        (enabled
+          ? " A test message went through since, so new summaries should arrive."
+          : " A test message went through since; turn it on to have new summaries sent here.")}
     </p>
   );
 }

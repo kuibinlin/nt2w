@@ -632,6 +632,23 @@ describe("a test message after a failed summary (WI-037 C3, UX-071)", () => {
     expect(failureLine(reloaded).className).toContain("text-destructive");
   });
 
+  it("says a turned-off destination must be turned on before summaries arrive", async () => {
+    serve([{ ...failed(), enabled: false }]);
+    renderPage();
+
+    const row = itemWith(await textOf("Team"));
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Send test message" }),
+    );
+
+    await waitFor(() =>
+      expect(failureLine(row).textContent).toContain(
+        "A test message went through since; turn it on to have new summaries sent here.",
+      ),
+    );
+    expect(failureLine(row).textContent).not.toContain(WENT_THROUGH);
+  });
+
   it("leaves the failure line red when the test fails too", async () => {
     serve([failed()], (_, path) =>
       path.endsWith("/test")
