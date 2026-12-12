@@ -27,7 +27,7 @@ Look these up at the primary source (PyPI, the npm registry, the project's relea
 
 ## 3. Install with the project's tools only
 
-- Python: uv, with an exact version, in the right environment (the application and, if it exists, the separate ASR environment have separate locks).
+- Python: uv, with an exact version, in the right environment: `backend/` for the application, `asr-env/` for the speech-model libraries of the transcription worker. Each has its own lockfile.
 - JavaScript: pnpm, with an exact version. Node itself through fnm and `.node-version`.
 - Never pip, Poetry, Conda, npm or yarn for project dependencies; mixed lockfiles are what section 18.2 rules out.
 - Images: an exact tag and digest. Models: the exact revision hash.

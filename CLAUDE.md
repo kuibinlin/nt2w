@@ -39,7 +39,7 @@ The specification is long; start here and read the sections you need, in full.
 1. **Readability.** Someone new reads a file once and understands it. When clean and readable pull apart, choose readable. The standard is `.claude/rules/code-style.md`.
 2. **Modular, extensible, configurable, through clear edges.** Features keep to themselves behind a small surface; what the specification says will vary has one seam; what an operator tunes is a typed setting. No machinery beyond that.
 3. **The simplest thing that meets the need.** No speculative abstraction, option, layer or dependency.
-4. **Proof before "done".** Run the checks, read the output, look at the page.
+4. **Proof before "done", and a look before advice.** Run the checks, read the output, look at the page. Before recommending a change, read what is already there (the settings, the tests, the configuration) and say what was checked.
 5. **Judgment over ceremony.** The rules here are few and each has a reason. Where one makes the result worse, say so and do the sensible thing.
 
 ## How much process
@@ -123,6 +123,8 @@ Prerequisites: uv, fnm (with `fnm env --use-on-cd`), pnpm, Docker with `docker c
 |---|---|
 | `/work-item` | Starting or continuing a slice of the roadmap |
 | `/done-check` | Verifying before anything is handed over |
+| `/merged` | Cleaning up after the owner has merged a pull request |
+| `/tidy-check` | Reviewing a folder, a file or the configuration for correctness and order, before changing it |
 | `/ux-review` | Recording interface feedback and reviewing a page |
 | `/adr`, `/spec-change` | Recording a decision; editing the specification |
 | `/dependency` | Adding or changing a package, image, tool or model |
@@ -140,3 +142,4 @@ The owner's earlier project, normally at `../dongle`: YouTube audio → Qwen3-AS
 - British spelling and short declarative sentences in documents, as in the specification.
 - `FR-`, `AC-`, `OD-`, `WI-`, `UX-` and ADR numbers are permanent: never renumbered, never reused.
 - **Commit messages are one line**: Conventional Commits, naming the work item and criteria, as in `feat(search): match phrases across segments (WI-023, AC-14)`. No body and no trailers; the detail belongs in the work item.
+- **A pull request is its title**: one plain sentence that says what changed and names the work item or ADR, as in `Backups leave no empty unnamed volume behind (ADR-0023)`. The description stays empty. The merge squashes the branch, so the title is the commit on `main`; the evidence goes in the work item and the hand-over report.
