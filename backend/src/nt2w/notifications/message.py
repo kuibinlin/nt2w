@@ -2,8 +2,8 @@
 
 On many days the chat message is all a user sees of NT2W (design brief,
 task T9). Its first line says what the video is (title and channel) and its
-second why it matters (the summary's overview); the key takeaways, when it
-was published, and the links follow (FR-16, AC-32):
+second why it matters (the summary's overview); the key takeaways, how long
+the video is, when it was published, and the links follow (FR-16, AC-32):
 
     The Future of AI in Singapore · AI Technology
     The speaker argues that Singapore has invested heavily in AI.
@@ -11,9 +11,12 @@ was published, and the links follow (FR-16, AC-32):
     Key takeaways
     - Investment is rising.
 
-    Published 7 Dec 2026, 10:30 (Singapore time). Summary written by a machine; it may contain errors.
+    16 min, published 7 Dec 2026, 10:30 (Singapore time). Summary written by a machine; it may contain errors.
     Watch on YouTube: https://www.youtube.com/watch?v=…
     Read the full summary in NT2W: https://…/videos/…
+
+Without the instance's public address the last line has no link: "More in
+NT2W: the full summary and the transcript."
 
 The title, the channel's name and the summary come from outside and are
 untrusted: control and text-direction characters are removed, and an
@@ -67,6 +70,7 @@ class VideoNotice:
     youtube_url: str
     nt2w_url: str | None
     """The video's page in NT2W, when the instance's public address is set (AC-32)."""
+    duration_seconds: int | None
 
 
 def message_text(notice: VideoNotice, timezone: ZoneInfo, notifier: Notifier) -> str:
@@ -80,13 +84,19 @@ def message_text(notice: VideoNotice, timezone: ZoneInfo, notifier: Notifier) ->
     )
     # The title first, as the Feed shows it; a middle dot, because titles have colons.
     first_line = f"{title} · {channel}"
+    published = _published(notice.publication, timezone)
+    when = (
+        f"Published {published}."
+        if notice.duration_seconds is None
+        else f"{_length(notice.duration_seconds)}, published {published}."
+    )
     footer = [
-        f"Published {_published(notice.publication, timezone)}. "
-        "Summary written by a machine; it may contain errors.",
+        f"{when} Summary written by a machine; it may contain errors.",
         f"Watch on YouTube: {notice.youtube_url}",
+        "More in NT2W: the full summary and the transcript."
+        if notice.nt2w_url is None
+        else f"Read the full summary in NT2W: {notice.nt2w_url}",
     ]
-    if notice.nt2w_url is not None:
-        footer.append(f"Read the full summary in NT2W: {notice.nt2w_url}")
 
     parts = summary_parts(_untrusted(notice.summary_text))
     # Joined as transcript text is, so that Chinese gets no space between sentences.
@@ -153,6 +163,19 @@ def _published(publication: Publication, timezone: ZoneInfo) -> str:
         return _date(publication.publication_date)
     local = publication.published_at.astimezone(timezone)
     return f"{_date(local)}, {local:%H:%M} ({_zone_name(timezone)})"
+
+
+def _length(seconds: int) -> str:
+    """ "16 min", "1 hr 2 min", "2 hr", "Under 1 min": the Feed's words (`formatDuration`)."""
+    minutes = (seconds + 30) // 60  # Half a minute rounds up, as JavaScript's Math.round does.
+    if minutes == 0:
+        return "Under 1 min"
+    hours, minutes_past_the_hour = divmod(minutes, 60)
+    if hours == 0:
+        return f"{minutes} min"
+    if minutes_past_the_hour == 0:
+        return f"{hours} hr"
+    return f"{hours} hr {minutes_past_the_hour} min"
 
 
 def _date(day: date) -> str:

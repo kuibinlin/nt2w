@@ -59,7 +59,10 @@ BASE = VideoNotice(
     summary_text=SUMMARY,
     youtube_url="https://www.youtube.com/watch?v=EXAMPLE_ID1",
     nt2w_url=None,
+    duration_seconds=None,
 )
+
+MORE_IN_NT2W = "More in NT2W: the full summary and the transcript."
 
 
 def notice(**changes: Any) -> VideoNotice:
@@ -116,6 +119,32 @@ def test_t9_a_date_only_publication_shows_the_date_and_no_made_up_time() -> None
     assert "00:00" not in text
 
 
+@pytest.mark.parametrize(
+    ("duration_seconds", "length"),
+    [
+        (940, "16 min"),
+        (3720, "1 hr 2 min"),
+        (7200, "2 hr"),
+        (20, "Under 1 min"),
+        # Half a minute rounds up, as in the Feed, and not to the nearest even number.
+        (150, "3 min"),
+    ],
+)
+def test_wi033_c3_a_known_length_is_in_the_footer_in_the_feeds_words(
+    duration_seconds: int, length: str
+) -> None:
+    text = sent_text("telegram", notice(duration_seconds=duration_seconds))
+
+    assert f"\n{length}, published 7 Dec 2026, 10:30 (Singapore time). Summary written" in text
+
+
+def test_wi033_c3_an_unknown_length_is_left_out() -> None:
+    text = sent_text("telegram", notice(duration_seconds=None))
+
+    assert "\nPublished 7 Dec 2026, 10:30 (Singapore time). Summary written" in text
+    assert " min" not in text
+
+
 def test_t9_a_missing_title_or_channel_name_is_said_plainly() -> None:
     first_line = sent_text("telegram", notice(title=None, channel_name=None)).splitlines()[0]
 
@@ -158,8 +187,11 @@ def test_wi033_c5_an_english_overview_over_several_lines_is_joined_with_spaces()
 def test_ac32_without_a_public_address_the_message_links_to_youtube_only() -> None:
     text = sent_text("telegram", notice())
 
-    assert text.endswith("Watch on YouTube: https://www.youtube.com/watch?v=EXAMPLE_ID1")
-    assert "NT2W:" not in text
+    # WI-033 C4: it still says there is more in NT2W, without a link.
+    assert text.endswith(
+        f"Watch on YouTube: https://www.youtube.com/watch?v=EXAMPLE_ID1\n{MORE_IN_NT2W}"
+    )
+    assert text.count("https://") == 1
 
 
 def test_ac32_with_a_public_address_the_message_links_to_the_video_page_and_to_youtube() -> None:
@@ -167,6 +199,7 @@ def test_ac32_with_a_public_address_the_message_links_to_the_video_page_and_to_y
 
     assert "Watch on YouTube: https://www.youtube.com/watch?v=EXAMPLE_ID1" in text
     assert text.endswith("Read the full summary in NT2W: https://nt2w.example/videos/EXAMPLE_ID1")
+    assert MORE_IN_NT2W not in text
 
 
 # C6: hostile text becomes no markup, mention or link of the platform
@@ -259,8 +292,10 @@ def test_c6_a_link_in_untrusted_text_is_not_a_link_and_cannot_pass_for_ours(plat
     # Still readable: the joiner is invisible, and numbers keep their dots.
     assert "nt2w-login.\u2060example" in text
     assert "Version 3.5 is out." in text
-    # Our own links come last and are untouched.
-    assert text.endswith("Watch on YouTube: https://www.youtube.com/watch?v=EXAMPLE_ID1")
+    # Our own lines come last and are untouched.
+    assert text.endswith(
+        f"Watch on YouTube: https://www.youtube.com/watch?v=EXAMPLE_ID1\n{MORE_IN_NT2W}"
+    )
 
 
 @pytest.mark.parametrize("platform", NOTIFIERS)
