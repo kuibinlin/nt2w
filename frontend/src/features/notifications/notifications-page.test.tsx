@@ -57,7 +57,7 @@ function serve(destinations: Destination[], answer: Answer = () => null) {
     const [, , , id, action] = url.pathname.split("/");
     if (method === "GET") {
       return Promise.resolve(
-        json(200, { items: destinations, next_cursor: null }),
+        json(200, { items: destinations, next_cursor: null, can_add: true }),
       );
     }
     if (method === "POST" && id === undefined) {
@@ -600,5 +600,45 @@ describe("a test message after a failed summary (WI-037 C3, UX-071)", () => {
     );
     expect(failureLine(row).textContent).not.toContain(WENT_THROUGH);
     expect(failureLine(row).className).toContain("text-destructive");
+  });
+});
+
+describe("a server with no notification key (WI-037 C4, UX-018)", () => {
+  const keyless = (items: Destination[]) => (method: string) =>
+    method === "GET"
+      ? json(200, { items, next_cursor: null, can_add: false })
+      : null;
+  const NOT_SET_UP =
+    "Notifications are not set up on this server yet, so destinations cannot be added or tested. Ask an administrator to set its notification key.";
+
+  it("says so in place of the form, and still lists the destinations", async () => {
+    serve([], keyless([destination("1", "Team")]));
+    renderPage();
+
+    expect(await screen.findByText(NOT_SET_UP)).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Add destination" }),
+    ).toBeNull();
+    expect(screen.getByText("Team")).toBeTruthy();
+  });
+
+  it("does not point to a form that is not there when the list is empty", async () => {
+    serve([], keyless([]));
+    renderPage();
+
+    expect(await screen.findByText(NOT_SET_UP)).toBeTruthy();
+    expect(await screen.findByText("No destinations yet")).toBeTruthy();
+    expect(screen.queryByText(/Add one above/)).toBeNull();
+  });
+
+  it("shows the form when destinations can be added", async () => {
+    serve([]);
+    renderPage();
+
+    expect(await screen.findByText("No destinations yet")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Add destination" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(NOT_SET_UP)).toBeNull();
   });
 });

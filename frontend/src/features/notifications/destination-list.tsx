@@ -5,10 +5,7 @@ import { BellIcon } from "lucide-react";
 import { useRef } from "react";
 
 import { DestinationItem } from "@/features/notifications/destination-item";
-import {
-  destinationsKey,
-  fetchDestinationPage,
-} from "@/features/notifications/destinations-api";
+import { destinationsQuery } from "@/features/notifications/destinations-api";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { ErrorState } from "@/shared/ui/error-state";
@@ -27,12 +24,7 @@ export function DestinationList({
   focusAddForm: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const destinations = useInfiniteQuery({
-    queryKey: destinationsKey,
-    queryFn: ({ pageParam }) => fetchDestinationPage(pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (lastPage) => lastPage.next_cursor,
-  });
+  const destinations = useInfiniteQuery(destinationsQuery);
 
   if (destinations.isPending) {
     return <LoadingState label="Loading your destinations…" />;
@@ -53,11 +45,16 @@ export function DestinationList({
 
   const items = destinations.data.pages.flatMap((page) => page.items);
   if (items.length === 0) {
+    const canAdd = destinations.data.pages[0]?.can_add ?? true;
     return (
       <EmptyState
         icon={<BellIcon />}
         title="No destinations yet"
-        description="Add one above and send it a test message. Summaries of new videos are then sent there."
+        description={
+          canAdd
+            ? "Add one above and send it a test message. Summaries of new videos are then sent there."
+            : "Once notifications are set up on this server, you can add one here."
+        }
         action={null}
       />
     );

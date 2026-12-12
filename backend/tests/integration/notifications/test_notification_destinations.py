@@ -275,6 +275,24 @@ def test_c2_without_a_key_destinations_cannot_be_saved_or_tested(
     assert fake_platforms.requests == []
 
 
+def test_wi037_c4_the_list_says_whether_destinations_can_be_added_and_still_lists_them(
+    api_settings: Settings, two_users: TwoUsers, fake_platforms: FakePlatforms
+) -> None:
+    first = two_users.first
+    destination = added(first)
+    with_key = first.get("/notification-destinations")
+    without_key = api_settings.model_copy(update={"notification_key": None})
+    app = create_app(without_key, notification_transport=fake_platforms.transport)
+    with TestClient(app) as client:
+        signed_in = SignedInUser(first.id, first.username, first.session_token, client)
+        keyless = signed_in.get("/notification-destinations")
+
+    assert with_key.json()["can_add"] is True
+    assert keyless.status_code == HTTPStatus.OK
+    assert keyless.json()["can_add"] is False
+    assert [item["id"] for item in keyless.json()["items"]] == [destination["id"]]
+
+
 def test_c2_under_another_key_a_test_is_refused_without_sending_and_the_operator_is_told(
     api_settings: Settings,
     two_users: TwoUsers,

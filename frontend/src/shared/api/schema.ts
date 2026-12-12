@@ -659,6 +659,8 @@ export interface components {
     };
     /** DestinationList */
     DestinationList: {
+      /** Can Add */
+      can_add: boolean;
       /** Items */
       items: components["schemas"]["DestinationResponse"][];
       /** Next Cursor */

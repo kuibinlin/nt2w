@@ -97,6 +97,8 @@ class DestinationList(BaseModel):
     items: list[DestinationResponse]
     next_cursor: str | None
     """Pass it as `cursor` for the next page; null on the last page."""
+    can_add: bool
+    """False while the server has no notification key: adding and testing are refused (UX-018)."""
 
 
 class DestinationTestResult(BaseModel):

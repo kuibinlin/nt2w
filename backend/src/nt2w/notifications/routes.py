@@ -66,6 +66,7 @@ Cipher = Annotated[CredentialCipher, Depends(_cipher)]
 
 @router.get("/notification-destinations")
 async def list_destinations(
+    request: Request,
     user: CurrentUser,
     session: DatabaseSession,
     cursor: str | None = None,
@@ -92,6 +93,7 @@ async def list_destinations(
             for destination, last_delivery in page
         ],
         next_cursor=next_cursor,
+        can_add=request.app.state.credential_cipher is not None,
     )
 
 

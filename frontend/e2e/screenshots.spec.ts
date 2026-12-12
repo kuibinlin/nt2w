@@ -324,9 +324,12 @@ for (const colourScheme of ["light", "dark"] as const) {
       // The list and the test's outcome are made up here, so that every
       // screenshot shows the same states and no test message is ever sent.
       let listed: unknown[] = [];
+      let canAdd = true;
       await page.route("**/api/notification-destinations", (route) =>
         route.request().method() === "GET"
-          ? route.fulfill({ json: { items: listed, next_cursor: null } })
+          ? route.fulfill({
+              json: { items: listed, next_cursor: null, can_add: canAdd },
+            })
           : route.fallback(),
       );
       // The failed Google Chat space now works; the others refuse.
@@ -414,6 +417,14 @@ for (const colourScheme of ["light", "dark"] as const) {
         .getByRole("button", { name: "Add destination" })
         .scrollIntoViewIfNeeded();
       await capture(page, `${prefix}-refused`);
+
+      // A server with no notification key: the page says so before any form (UX-018).
+      canAdd = false;
+      await page.reload();
+      await page
+        .getByText("Notifications are not set up on this server yet")
+        .waitFor();
+      await capture(page, `${prefix}-not-set-up`);
     },
   );
 
