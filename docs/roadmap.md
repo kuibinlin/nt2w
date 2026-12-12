@@ -103,6 +103,9 @@ Exit gate: AC-19, AC-20, AC-22, AC-24, AC-32; the webhook SSRF gate check.
 | 9 | Native summary model | Ollama run outside Docker on a Mac, on its GPU, started and stopped with the stack | | Done (WI-024) |
 | 10 | NVIDIA GPU | The transcription image built with PyTorch's CUDA build, and the transcription worker and Ollama given the host's NVIDIA GPU, by one Compose file (ADR-0026) | | Done (WI-035) |
 | 11 | Closing | The owner's last decisions recorded (SLOs, the speech model's size, the default summary model, ADR-0027); the exit gate checked | | Done (WI-036) |
-| 12 | Set-up and message polish | The set-up pages' and the chat message's findings handed on by WI-032, and the owner's four design choices (UX-006, UX-008 and UX-021, UX-033, UX-076) | | Not started (WI-033, Draft) |
+| 12 | Chat message polish | The title before the channel, the length, an age line for older videos, a pointer to NT2W without a link, Chinese overviews without stray spaces (UX-075 to 078, UX-100) | | Not started (WI-033, Draft) |
+| 13 | Notifications page polish | UX-018, 021, 022, 071, 073, 074, 102, handed on by WI-032 | | Not started |
+| 14 | Schedule page polish | UX-054, 057, 070, 099, handed on by WI-032 | | Not started |
+| 15 | Channels and Admin polish | UX-008, 098, 101, handed on by WI-032 | | Not started |
 
 Exit gate: every row of `docs/traceability.md` has evidence; no Open decision remains that the first release needs.
