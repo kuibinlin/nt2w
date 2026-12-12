@@ -1,34 +1,38 @@
-# Secrets and machine-specific settings. Never commit these.
+# What git must not track, grouped by what makes each file.
+# Check a path with: git check-ignore -v <path>
+
+# Secrets and personal settings. Never commit these.
 .env
 .env.*
 !.env.example
-
-# Personal Claude Code settings and notes for this project (not shared).
 .claude/settings.local.json
 CLAUDE.local.md
 
+# Operating system.
 .DS_Store
 
-# Local environments and dependencies.
+# Python: environments and the tools' caches.
 .venv/
 __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.import_linter_cache/
 
-# Frontend: dependencies, build output and caches.
+# Frontend: dependencies, build output and generated files.
 node_modules/
 .next/
 next-env.d.ts
 *.tsbuildinfo
 
-# Worktrees of parallel agents (Claude Code).
-.claude/worktrees/
-
-# Browser test output and screenshots (make browser-test, make screenshots).
+# Browser tests and screenshots (make browser-test, make screenshots).
 frontend/test-results/
 frontend/e2e/.session.json
 frontend/screenshots/
 
-# The native transcription worker's process ID and log (make up, make down).
+# What make targets write on this machine: the native workers' logs and
+# process IDs, scan caches, SBOMs and load-test results.
 .local/
+
+# Worktrees of parallel agents (Claude Code).
+.claude/worktrees/
