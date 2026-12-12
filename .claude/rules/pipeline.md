@@ -1,6 +1,6 @@
 ---
 paths:
-  - "asr/**"
+  - "asr-env/**"
   - "backend/**/pipeline/**"
   - "backend/**/transcri*/**"
   - "backend/**/asr/**"

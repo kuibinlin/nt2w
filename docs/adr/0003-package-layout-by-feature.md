@@ -36,7 +36,7 @@ nt2w/
     tests/
       unit/                   pure logic, no database
       integration/            real PostgreSQL (Testcontainers)
-  asr/                        separate transcription environment (ADR-0001), from M3
+  asr-env/                    separate transcription environment (ADR-0001), from M3; named asr/ until 2026-12-12
   frontend/
     src/app/                  Next.js routes: thin, compose features
     src/features/<feature>/   components, hooks, API calls and types of one feature
@@ -63,3 +63,11 @@ A change regularly touches three or more features at once, or the import contrac
 ## Amendment (2026-12-08, WI-013; under the owner's delegation, confirmed by the owner on 2026-12-11)
 
 Pure logic that several features build on has a layer of its own, below the features and above `accounts` and `core`. The first is `transcription` (chunking, reconciliation, segment building, the joining rule): transcript storage (`videos`) needs its segment type, its order check and its joining rule now, and the transcription worker and search (FR-12) will need them later. Such a package imports nothing from the database, the web or the queue, which its purity test checks, so features may import any of its modules. The rule above, that a feature imports no other feature's modules but its `service.py`, still holds between features. Code that touches the database or a model, such as the transcription worker of M3 slice 4, is a feature, not part of `transcription`.
+
+## Amendment (2026-12-12; the owner's decision)
+
+The transcription environment's folder is `asr-env/`, not `asr/`. It holds an environment and no code: a `pyproject.toml`, its lockfile and the Python version. The code that needs it is the backend package `backend/src/nt2w/asr/`, so two folders called `asr` read as one, and the top-level one was named for code it does not hold. The folder was renamed before the first release, while no deployment depends on its path.
+
+Nothing else is renamed. The backend package `asr`, the project name `nt2w-asr` in the lockfile, the Dockerfile's `asr` stage and the Compose profile `asr` keep their names; an operator's `.env` names the profile, and Compose ignores a profile it does not know without an error. The lockfile is unchanged, byte for byte.
+
+Documents written before this date (earlier ADRs, the open-decisions register and work items) say `asr/` for this folder and are left as they were written.

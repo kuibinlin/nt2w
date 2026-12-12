@@ -1,6 +1,6 @@
 """The transformers adapter's parts that need no model (WI-014 C7, C8, AC-29; Dongle's qwen_torch tests).
 
-Recognition and alignment themselves need the weights and the asr/ environment;
+Recognition and alignment themselves need the weights and the asr-env/ environment;
 they are checked by hand on real videos (WI-017).
 """
 
@@ -121,7 +121,7 @@ def test_c8_without_pytorch_loading_raises_a_transcription_error(
 ) -> None:
     monkeypatch.setitem(sys.modules, "torch", None)
 
-    with pytest.raises(TranscriptionError, match="asr/ environment"):
+    with pytest.raises(TranscriptionError, match="asr-env/ environment"):
         transformers_models.TransformersSpeechModels(
             model="Qwen/Qwen3-ASR-0.6B",
             model_revision=REVISION,

@@ -13,7 +13,7 @@
 #
 # Only one runs at a time: each takes jobs and needs about 12 GB.
 #
-# It runs the same program as the container's worker, from the asr/
+# It runs the same program as the container's worker, from the asr-env/
 # environment, with the settings compose.yaml gives that worker, read from
 # .env; it reaches PostgreSQL and Redis on 127.0.0.1 and logs for a terminal.
 # It needs FFmpeg on this machine. The models are downloaded on the first job
@@ -26,7 +26,7 @@ POSTGRES_PORT=55432
 REDIS_PORT=56379
 # Long enough for a job to be given back (a few seconds); its lease covers the rest.
 STOP_WAIT_SECONDS=30
-# Long enough to rebuild the asr/ environment's copy of the backend and load it.
+# Long enough to rebuild the asr-env/ environment's copy of the backend and load it.
 START_WAIT_SECONDS=120
 # Another .env and another folder only for the tests of this script.
 env_file=${NT2W_ENV_FILE:-.env}
@@ -126,9 +126,9 @@ for name in $(grep -oE '^NT2W_(TRANSCRIPTION|DOWNLOAD|JOB)_[A-Z0-9_]+|^NT2W_LOG_
   fi
 done
 
-# The worker. The asr/ environment installs its own copy of the backend;
+# The worker. The asr-env/ environment installs its own copy of the backend;
 # rebuilding it each time runs the code as it is now, not as at the last install.
-set -- uv run --locked --project asr --reinstall-package nt2w \
+set -- uv run --locked --project asr-env --reinstall-package nt2w \
   python -m nt2w.worker_main transcription
 
 mkdir -p "$state_dir"

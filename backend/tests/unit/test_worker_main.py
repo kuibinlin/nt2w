@@ -107,7 +107,7 @@ def test_wi017_c6_the_transcription_worker_names_everything_it_lacks(
     assert problems == [
         "NT2W_TRANSCRIPTION_MODEL_REVISION is not set, and Qwen/Qwen3-ASR-1.7B has no "
         "tested commit to use instead",
-        "torch not installed: run the worker in the asr/ environment",
+        "torch not installed: run the worker in the asr-env/ environment",
         "ffmpeg is not installed",
     ]
     with pytest.raises(WorkerCannotStart, match="TRANSCRIPTION_MODEL_REVISION is not set"):

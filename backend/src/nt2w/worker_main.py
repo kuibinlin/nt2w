@@ -3,7 +3,7 @@
 Run as `python -m nt2w.worker_main ROLE`, where ROLE is
   general        discovery, no-op, summary and delivery jobs (compose service `worker`);
   transcription  `process_video` jobs, which download and transcribe (compose
-                 service `transcription-worker`, in the asr/ environment).
+                 service `transcription-worker`, in the asr-env/ environment).
 
 `jobs/worker.py` claims, leases and completes jobs. Each stage has its own
 stream and its own number of jobs at once (spec §17.3, ADR-0013), so a job
@@ -146,7 +146,7 @@ def transcription_problems(settings: JobSettings) -> list[str]:
     missing = missing_model_libraries()
     if missing:
         problems.append(
-            f"{', '.join(missing)} not installed: run the worker in the asr/ environment"
+            f"{', '.join(missing)} not installed: run the worker in the asr-env/ environment"
         )
     if shutil.which("ffmpeg") is None:
         problems.append("ffmpeg is not installed")

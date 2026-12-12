@@ -72,7 +72,7 @@ mypy_path = ["src", "."]
 module = ["yt_dlp", "yt_dlp.*"]
 ignore_missing_imports = true
 
-# PyTorch, transformers and numpy are installed in the asr/ environment only
+# PyTorch, transformers and numpy are installed in the asr-env/ environment only
 # (spec §18.2); asr/transformers_models.py imports them when loading the models.
 [[tool.mypy.overrides]]
 module = ["numpy", "torch", "transformers"]

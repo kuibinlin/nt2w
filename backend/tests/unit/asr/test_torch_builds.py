@@ -1,6 +1,6 @@
-"""WI-035 C1: the asr/ environment installs PyTorch's CPU build unless the CUDA build is named.
+"""WI-035 C1: the asr-env/ environment installs PyTorch's CPU build unless the CUDA build is named.
 
-`asr/pyproject.toml` holds PyTorch in two groups that cannot be installed
+`asr-env/pyproject.toml` holds PyTorch in two groups that cannot be installed
 together (ADR-0026). Every `uv sync` and `uv run` that names no group gets the
 `cpu` one, and the version manifest lists that group's pin for both builds.
 """
@@ -9,7 +9,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-ASR_PROJECT = Path(__file__).resolve().parents[4] / "asr" / "pyproject.toml"
+ASR_PROJECT = Path(__file__).resolve().parents[4] / "asr-env" / "pyproject.toml"
 
 
 def asr_project() -> dict[str, Any]:
