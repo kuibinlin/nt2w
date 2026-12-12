@@ -15,15 +15,15 @@ from sqlalchemy import (
     CheckConstraint,
     Computed,
     DateTime,
-    Enum,
     ForeignKey,
+    Identity,
     UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from nt2w.core.database import Base
+from nt2w.core.database import Base, stored_as_values
 
 
 class TranscriptStatus(StrEnum):
@@ -65,14 +65,7 @@ class Video(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     publication_date: Mapped[date]
     publication_precision: Mapped[PublicationPrecision] = mapped_column(
-        Enum(
-            PublicationPrecision,
-            name="publication_precision",
-            native_enum=False,
-            create_constraint=True,
-            length=16,
-            values_callable=lambda members: [member.value for member in members],
-        )
+        stored_as_values(PublicationPrecision, "publication_precision")
     )
     duration_seconds: Mapped[int | None]  # unknown until a source gives it
     # The language heard over the most audio, as `en` or `zh`; None if unknown or not supported.
@@ -86,14 +79,7 @@ class Video(Base):
         Computed("lower(normalize(full_transcript, NFC))", persisted=True), deferred=True
     )
     transcript_status: Mapped[TranscriptStatus] = mapped_column(
-        Enum(
-            TranscriptStatus,
-            name="transcript_status",
-            native_enum=False,
-            create_constraint=True,
-            length=16,
-            values_callable=lambda members: [member.value for member in members],
-        ),
+        stored_as_values(TranscriptStatus, "transcript_status"),
         default=TranscriptStatus.PENDING,
     )
     transcript_truncated: Mapped[bool] = mapped_column(default=False)
@@ -121,7 +107,7 @@ class TranscriptSegment(Base):
         CheckConstraint("jsonb_typeof(tokens) = 'array'", name="tokens_a_list"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     video_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("videos.id", ondelete="CASCADE"))
     segment_index: Mapped[int]
     start_ms: Mapped[int]

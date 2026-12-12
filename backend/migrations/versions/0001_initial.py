@@ -145,11 +145,11 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint(
             "stage IN ('noop', 'discovery', 'process_video', 'summarise_video', 'delivery')",
-            name="ck_processing_jobs_stage",
+            name="stage",
         ),
         sa.CheckConstraint(
             "status IN ('queued', 'running', 'retry_wait', 'succeeded', 'failed')",
-            name="ck_processing_jobs_status",
+            name="status",
         ),
         sa.PrimaryKeyConstraint("id", name="pk_processing_jobs"),
     )

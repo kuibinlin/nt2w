@@ -7,7 +7,6 @@ from enum import StrEnum
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
-    Enum,
     ForeignKey,
     Index,
     LargeBinary,
@@ -19,7 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from nt2w.core.database import Base
+from nt2w.core.database import Base, stored_as_values
 
 # How much earlier than a moment a playback link starts (FR-13, FR-14), in seconds.
 DEFAULT_LEAD_IN_SECONDS = 3
@@ -42,18 +41,6 @@ class UserStatus(StrEnum):
     SUSPENDED = "suspended"
 
 
-def _stored_as_values(enum: type[StrEnum], name: str, length: int = 16) -> Enum:
-    """Text checked against the enum's values, not a PostgreSQL enum type, which is harder to change."""
-    return Enum(
-        enum,
-        name=name,
-        native_enum=False,
-        create_constraint=True,
-        length=length,
-        values_callable=lambda members: [member.value for member in members],
-    )
-
-
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (
@@ -70,8 +57,8 @@ class User(Base):
     username: Mapped[str] = mapped_column(unique=True)
     email: Mapped[str]
     password_hash: Mapped[str]
-    role: Mapped[UserRole] = mapped_column(_stored_as_values(UserRole, "user_role"))
-    status: Mapped[UserStatus] = mapped_column(_stored_as_values(UserStatus, "user_status"))
+    role: Mapped[UserRole] = mapped_column(stored_as_values(UserRole, "user_role"))
+    status: Mapped[UserStatus] = mapped_column(stored_as_values(UserStatus, "user_status"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -126,7 +113,7 @@ class AuditEvent(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     actor_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     action: Mapped[AuditAction] = mapped_column(
-        _stored_as_values(AuditAction, "audit_action", length=32)
+        stored_as_values(AuditAction, "audit_action", length=32)
     )
     target_id: Mapped[uuid.UUID]
     """The account acted on; for `channel_purged`, the channel, whose row is gone.

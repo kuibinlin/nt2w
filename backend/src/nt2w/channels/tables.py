@@ -15,7 +15,6 @@ from enum import StrEnum
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
-    Enum,
     ForeignKey,
     Index,
     UniqueConstraint,
@@ -25,7 +24,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from nt2w.core.database import Base
+from nt2w.core.database import Base, stored_as_values
 
 
 class Channel(Base):
@@ -92,17 +91,6 @@ class SyncStatus(StrEnum):
     """The subscription was paused or removed before discovery ran."""
 
 
-def _stored_as_values(enum: type[StrEnum], name: str) -> Enum:
-    return Enum(
-        enum,
-        name=name,
-        native_enum=False,
-        create_constraint=True,
-        length=16,
-        values_callable=lambda members: [member.value for member in members],
-    )
-
-
 class SyncRequest(Base):
     """One check of a user's channels: their first sync of one, a scheduled check, or one they asked for.
 
@@ -121,9 +109,7 @@ class SyncRequest(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    trigger_type: Mapped[SyncTrigger] = mapped_column(
-        _stored_as_values(SyncTrigger, "sync_trigger")
-    )
+    trigger_type: Mapped[SyncTrigger] = mapped_column(stored_as_values(SyncTrigger, "sync_trigger"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     from_date: Mapped[date | None]
     """The first local date asked for, for a manual request; None otherwise."""
@@ -160,7 +146,7 @@ class SyncRun(Base):
     window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[SyncStatus] = mapped_column(
-        _stored_as_values(SyncStatus, "sync_status"), default=SyncStatus.PENDING
+        stored_as_values(SyncStatus, "sync_status"), default=SyncStatus.PENDING
     )
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
