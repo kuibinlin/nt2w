@@ -100,6 +100,7 @@ function renderPage() {
       </TimeZoneProvider>
     </QueryClientProvider>,
   );
+  return queryClient;
 }
 
 function requests(method: string) {
@@ -602,11 +603,11 @@ describe("a test message after a failed summary (WI-037 C3, UX-071)", () => {
     within(row).getByText((_, element) =>
       Boolean(
         element?.tagName === "P" &&
-        element.textContent?.startsWith("The latest summary was not sent"),
+        element.textContent?.includes("latest summary was not sent"),
       ),
     );
   const WENT_THROUGH =
-    "A test message went through since, so new summaries should arrive.";
+    "A test message went through, so new summaries should arrive. Before that, the latest summary was not sent";
 
   it("turns the failure line grey and says so when the test works, until the page is loaded again", async () => {
     serve([failed()]);
@@ -619,7 +620,9 @@ describe("a test message after a failed summary (WI-037 C3, UX-071)", () => {
     );
 
     await waitFor(() =>
-      expect(failureLine(row).textContent).toContain(WENT_THROUGH),
+      expect(failureLine(row).textContent).toMatch(
+        new RegExp(`^${WENT_THROUGH}`),
+      ),
     );
     expect(failureLine(row).className).not.toContain("text-destructive");
     expect(failureLine(row).className).toContain("text-muted-foreground");
@@ -630,6 +633,41 @@ describe("a test message after a failed summary (WI-037 C3, UX-071)", () => {
     const reloaded = itemWith(await textOf("Team"));
     expect(failureLine(reloaded).textContent).not.toContain(WENT_THROUGH);
     expect(failureLine(reloaded).className).toContain("text-destructive");
+  });
+
+  it("turns the line red again when a summary fails after the test", async () => {
+    serve([failed()]);
+    const queryClient = renderPage();
+
+    const row = itemWith(await textOf("Team"));
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Send test message" }),
+    );
+    await waitFor(() =>
+      expect(failureLine(row).textContent).toMatch(
+        new RegExp(`^${WENT_THROUGH}`),
+      ),
+    );
+
+    // The test was sent on 10 December (the faked clock); this failure is later.
+    serve([
+      {
+        ...failed(),
+        last_delivery: {
+          sent: false,
+          at: "2026-12-11T12:00:00Z",
+          reason: "Slack refused the message (HTTP 404): “no_service”.",
+          video: null,
+        },
+      },
+    ]);
+    await queryClient.invalidateQueries();
+
+    await waitFor(() =>
+      expect(failureLine(row).textContent).toContain("Fri 11 Dec"),
+    );
+    expect(failureLine(row).textContent).not.toContain(WENT_THROUGH);
+    expect(failureLine(row).className).toContain("text-destructive");
   });
 
   it("says a turned-off destination must be turned on before summaries arrive", async () => {
@@ -643,7 +681,7 @@ describe("a test message after a failed summary (WI-037 C3, UX-071)", () => {
 
     await waitFor(() =>
       expect(failureLine(row).textContent).toContain(
-        "A test message went through since; turn it on to have new summaries sent here.",
+        "A test message went through; turn it on to have new summaries sent here. Before that,",
       ),
     );
     expect(failureLine(row).textContent).not.toContain(WENT_THROUGH);

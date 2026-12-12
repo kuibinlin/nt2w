@@ -96,7 +96,7 @@ export function DestinationItem({
           </p>
           <LastFailure
             lastDelivery={destination.last_delivery}
-            testWentThrough={test.data?.sent === true}
+            testSentAt={test.data?.sent === true ? test.submittedAt : null}
             enabled={destination.enabled}
           />
         </div>
@@ -196,29 +196,40 @@ function LastSent({
 /**
  * Why the latest summary was not sent, naming its video when the API gives it:
  * only while the user may still see that video (UX-073). A test message that
- * went through on this page since turns it from an alarm into a note (UX-071);
- * tests are not stored, so loaded again the row shows the real delivery.
+ * went through on this page after the failure turns it from an alarm into a
+ * note (UX-071); tests are not stored, so loaded again the row shows the real
+ * delivery.
  */
 function LastFailure({
   lastDelivery,
-  testWentThrough,
+  testSentAt,
   enabled,
 }: {
   lastDelivery: Destination["last_delivery"];
-  testWentThrough: boolean;
+  /** When a test that went through was sent, in epoch milliseconds. */
+  testSentAt: number | null;
   enabled: boolean;
 }) {
   const timeZone = useTimeZone();
   if (lastDelivery === null || lastDelivery.sent) return null;
+  // A failure that arrives after the test, when the list is fetched again, is news.
+  const testWentThrough =
+    testSentAt !== null && testSentAt > Date.parse(lastDelivery.at);
   const { video } = lastDelivery;
   const colour = testWentThrough ? "text-muted-foreground" : "text-destructive";
+  // After a working test the news comes first, so that the failure's advice
+  // reads as what happened before, not as something still to do.
+  const testNote = enabled
+    ? "A test message went through, so new summaries should arrive."
+    : "A test message went through; turn it on to have new summaries sent here.";
+  const opening = testWentThrough ? `${testNote} Before that, the` : "The";
   return (
     <p className={`mt-1 text-sm [overflow-wrap:anywhere] ${colour}`}>
       {video === null ? (
-        "The latest summary"
+        `${opening} latest summary`
       ) : (
         <>
-          The summary of{" "}
+          {opening} summary of{" "}
           <Link
             href={`/videos/${video.youtube_video_id}`}
             lang=""
@@ -230,10 +241,6 @@ function LastFailure({
       )}{" "}
       was not sent: NT2W gave up {formatMoment(lastDelivery.at, timeZone)}.{" "}
       {lastDelivery.reason}
-      {testWentThrough &&
-        (enabled
-          ? " A test message went through since, so new summaries should arrive."
-          : " A test message went through since; turn it on to have new summaries sent here.")}
     </p>
   );
 }
