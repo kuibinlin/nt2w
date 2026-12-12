@@ -1,8 +1,8 @@
 # Benchmark on the host, and the SLOs
 
-How fast NT2W is on the host it runs on, and the service levels it promises there (WI-034; spec §12, §16, §17.9). **The host is the owner's Mac for now (ADR-0025): every figure here holds for that machine only.** On another host, measure again with the commands at the end and set the SLOs again.
+How fast NT2W is on the host it runs on, and the service levels it promises there (WI-034; spec §12, §16, §17.9). **The host is the owner's Mac for now (ADR-0025): every figure here holds for that machine only.** On another host, measure again as "Measuring again" says, and set the SLOs again.
 
-**Status of the SLOs:** set on 2026-12-11 under the owner's delegation, and confirmed by the owner the same day (OD-24). They hold for this Mac; another host sets its own.
+**Status of the SLOs:** set on 2026-12-11 under the owner's delegation, and confirmed by the owner the same day (OD-24).
 
 ## The host
 
@@ -118,6 +118,8 @@ Each holds for this Mac, at up to 10 people using NT2W at the same moment, a lib
 
 ## Measuring again
 
-- `make pipeline-timings` with the stack up: the table above, for every video the stack has processed.
-- `make load-test`: the requests, isolation and the queue (about 15 minutes; Docker).
-- Run both on the new host, with the limits it will have, and set the SLOs again from the results.
+On the new host, with the limits it will have:
+
+1. `make pipeline-timings`, with the stack up: the table of real videos above, for every video the stack has processed.
+2. `make load-test`: the requests, isolation and the queue (about 15 minutes; Docker).
+3. Set the SLOs again from the results.
