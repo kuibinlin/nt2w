@@ -1,6 +1,6 @@
 # WI-033: The chat message says what the video is at a glance, how long it is, whether it is new, and that there is more
 
-- **Status:** Draft
+- **Status:** In progress
 - **Milestone:** M6
 - **Requirements:** FR-16 (what a notification includes); AC-32
 - **Spec sections:** §9 (FR-16), §12 Interface; `docs/ux/design-brief.md` (task T9); ADR-0018 (one message per video; kinds of delivery)
@@ -54,6 +54,8 @@ The rest of what WI-032 handed on, now its own slices on the roadmap (M6, slices
 ## Progress
 
 2026-12-12: drafted from WI-032's hand-over; cut to the chat message, and the owner chose the first line, the age line and the split.
+
+2026-12-12: the owner approved the item; building on branch `wi-033-chat-message-polish`.
 
 ## Done checklist
 
