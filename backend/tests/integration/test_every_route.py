@@ -62,7 +62,7 @@ from tests.integration.library_support import (
     TwoUserLibrary,
     without_request_id,
 )
-from tests.integration.test_notification_destinations import DESTINATIONS
+from tests.integration.notifications.test_notification_destinations import DESTINATIONS
 
 
 class Access(Enum):

@@ -14,12 +14,10 @@ import json
 import os
 import re
 import subprocess
-from pathlib import Path
 from typing import Any
 
+from tests.conftest import REPOSITORY
 from tests.integration.conftest import compose_image
-
-ROOT = Path(__file__).resolve().parents[4]
 
 
 def resolved_backup_service(extra_environment: dict[str, str] | None = None) -> dict[str, Any]:
@@ -28,9 +26,9 @@ def resolved_backup_service(extra_environment: dict[str, str] | None = None) -> 
             "docker",
             "compose",
             "--file",
-            str(ROOT / "compose.yaml"),
+            str(REPOSITORY / "compose.yaml"),
             "--env-file",
-            str(ROOT / ".env.example"),
+            str(REPOSITORY / ".env.example"),
             "config",
             "--format",
             "json",
@@ -53,7 +51,7 @@ def resolved_backup_service(extra_environment: dict[str, str] | None = None) -> 
 
 
 def test_c7_the_backup_image_is_built_on_the_databases_image() -> None:
-    dockerfile = (ROOT / "backup" / "Dockerfile").read_text()
+    dockerfile = (REPOSITORY / "backup" / "Dockerfile").read_text()
 
     [base] = re.findall(r"^FROM\s+(\S+)\s*$", dockerfile, re.MULTILINE)
 

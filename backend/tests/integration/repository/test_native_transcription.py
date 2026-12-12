@@ -26,14 +26,14 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
+from tests.conftest import REPOSITORY
 
 
 def published_ports(*compose_files: str) -> dict[str, list[tuple[str, str]]]:
     """Each service's published ports, as (host address, port), with these Compose files."""
-    files = [argument for name in compose_files for argument in ("--file", str(ROOT / name))]
+    files = [argument for name in compose_files for argument in ("--file", str(REPOSITORY / name))]
     resolved = subprocess.run(
-        ["docker", "compose", *files, "--env-file", str(ROOT / ".env.example")]
+        ["docker", "compose", *files, "--env-file", str(REPOSITORY / ".env.example")]
         + ["--profile", "asr", "--profile", "ollama", "config", "--format", "json"],
         capture_output=True,
         text=True,
@@ -61,7 +61,14 @@ def test_c2_the_override_opens_postgres_and_redis_on_this_machine_only() -> None
 
 def transcription_worker_environment(env_file: Path) -> dict[str, str | None]:
     resolved = subprocess.run(
-        ["docker", "compose", "--file", str(ROOT / "compose.yaml"), "--env-file", str(env_file)]
+        [
+            "docker",
+            "compose",
+            "--file",
+            str(REPOSITORY / "compose.yaml"),
+            "--env-file",
+            str(env_file),
+        ]
         + ["--profile", "asr", "config", "--format", "json"],
         capture_output=True,
         text=True,
@@ -78,15 +85,18 @@ def test_c3_the_download_folder_set_in_env_reaches_the_containers_worker_too(
 ) -> None:
     """The native worker reads NT2W_DOWNLOAD_FOLDER from .env; so does the container's."""
     env_file = tmp_path / ".env"
-    placeholder_secrets = (ROOT / ".env.example").read_text()
+    placeholder_secrets = (REPOSITORY / ".env.example").read_text()
     env_file.write_text(placeholder_secrets + "NT2W_DOWNLOAD_FOLDER=/srv/nt2w-jobs\n")
 
     assert transcription_worker_environment(env_file)["NT2W_DOWNLOAD_FOLDER"] == "/srv/nt2w-jobs"
     # Unset, the container keeps the settings' default, the system's temporary folder.
-    assert transcription_worker_environment(ROOT / ".env.example")["NT2W_DOWNLOAD_FOLDER"] is None
+    assert (
+        transcription_worker_environment(REPOSITORY / ".env.example")["NT2W_DOWNLOAD_FOLDER"]
+        is None
+    )
 
 
-SCRIPT = ROOT / "scripts" / "transcription-worker-native.sh"
+SCRIPT = REPOSITORY / "scripts" / "transcription-worker-native.sh"
 
 ENV_FILE = """\
 NT2W_POSTGRES_PASSWORD=postgrespassword1
@@ -199,7 +209,7 @@ def test_the_worker_runs_in_an_environment_folder_the_repository_has(tmp_path: P
     arguments = (tmp_path / "arguments").read_text().split()
     project = arguments[arguments.index("--project") + 1]
     assert result.returncode == 0, result.stderr
-    assert (ROOT / project / "uv.lock").is_file()
+    assert (REPOSITORY / project / "uv.lock").is_file()
 
 
 def test_c3_the_worker_does_not_start_beside_the_containers_worker(tmp_path: Path) -> None:

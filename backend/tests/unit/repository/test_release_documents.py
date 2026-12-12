@@ -19,15 +19,15 @@ from nt2w.core.settings import (
     TESTED_ALIGNER_REVISION,
     TESTED_MODEL_REVISIONS,
 )
+from tests.conftest import REPOSITORY
 
-ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = ROOT / "scripts" / "version-manifest.sh"
-SETUP_GUIDE = ROOT / "docs" / "operations" / "setup.md"
+SCRIPT = REPOSITORY / "scripts" / "version-manifest.sh"
+SETUP_GUIDE = REPOSITORY / "docs" / "operations" / "setup.md"
 
 
 def test_c1_every_make_target_the_setup_guide_names_exists() -> None:
     guide = SETUP_GUIDE.read_text()
-    makefile = (ROOT / "Makefile").read_text()
+    makefile = (REPOSITORY / "Makefile").read_text()
     targets = set(re.findall(r"^([a-z-]+):", makefile, flags=re.MULTILINE))
 
     named = set(re.findall(r"\bmake ([a-z-]+)", guide))
@@ -42,7 +42,7 @@ OPERATORS_OWN_FILES = {"compose.disk.yaml"}
 
 def test_c1_every_file_and_setting_the_setup_guide_names_exists() -> None:
     guide = SETUP_GUIDE.read_text()
-    env_example = (ROOT / ".env.example").read_text()
+    env_example = (REPOSITORY / ".env.example").read_text()
     settings = set(re.findall(r"^#? ?(NT2W_[A-Z0-9_]+)=", env_example, flags=re.MULTILINE))
 
     # A name ending in "_" is a family, such as NT2W_ALERT_*, not one setting.
@@ -52,7 +52,7 @@ def test_c1_every_file_and_setting_the_setup_guide_names_exists() -> None:
     assert named_settings and named_files
     assert sorted(named_settings - settings) == []
     missing_files = named_files - OPERATORS_OWN_FILES
-    assert sorted(name for name in missing_files if not (ROOT / name).exists()) == []
+    assert sorted(name for name in missing_files if not (REPOSITORY / name).exists()) == []
 
 
 def run_check(manifest: Path | None = None) -> subprocess.CompletedProcess[str]:
@@ -72,7 +72,7 @@ def test_c2_the_committed_manifest_is_current() -> None:
 
 def test_c2_a_stale_manifest_fails_the_check_and_says_how_to_fix_it(tmp_path: Path) -> None:
     stale = tmp_path / "version-manifest.md"
-    current = (ROOT / "docs" / "release" / "version-manifest.md").read_text()
+    current = (REPOSITORY / "docs" / "release" / "version-manifest.md").read_text()
     stale.write_text(current + "| a package since removed | 1.0.0 |\n")
 
     result = run_check(stale)
@@ -83,7 +83,7 @@ def test_c2_a_stale_manifest_fails_the_check_and_says_how_to_fix_it(tmp_path: Pa
 
 def test_env_example_shows_the_model_defaults_the_code_holds() -> None:
     """ADR-0028: the version manifest and the notices read them from .env.example."""
-    shown = set((ROOT / ".env.example").read_text().splitlines())
+    shown = set((REPOSITORY / ".env.example").read_text().splitlines())
 
     assert {
         f"# NT2W_TRANSCRIPTION_MODEL_REVISION={TESTED_MODEL_REVISIONS['Qwen/Qwen3-ASR-0.6B']}",

@@ -9,14 +9,15 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[3]
+from tests.conftest import REPOSITORY
+
 ALL_NVIDIA_GPUS = [{"capabilities": ["gpu"], "driver": "nvidia", "count": -1}]
 
 
 def resolved_services(*compose_files: str) -> dict[str, Any]:
-    files = [argument for name in compose_files for argument in ("--file", str(ROOT / name))]
+    files = [argument for name in compose_files for argument in ("--file", str(REPOSITORY / name))]
     resolved = subprocess.run(
-        ["docker", "compose", *files, "--env-file", str(ROOT / ".env.example")]
+        ["docker", "compose", *files, "--env-file", str(REPOSITORY / ".env.example")]
         + ["--profile", "asr", "--profile", "ollama", "config", "--format", "json"],
         capture_output=True,
         text=True,
@@ -42,7 +43,7 @@ def test_c3_the_transcription_worker_gets_the_cuda_build_and_the_gpu_and_keeps_i
 def test_the_transcription_image_copies_its_environment_from_the_folder_compose_passes() -> None:
     """The Dockerfile reads `asr-env/` as a named build context; nothing in CI builds that image."""
     build = resolved_services("compose.yaml")["transcription-worker"]["build"]
-    dockerfile = (ROOT / "backend" / "Dockerfile").read_text()
+    dockerfile = (REPOSITORY / "backend" / "Dockerfile").read_text()
 
     assert (Path(build["additional_contexts"]["asr-env"]) / "uv.lock").is_file()
     assert "COPY --from=asr-env pyproject.toml uv.lock" in dockerfile

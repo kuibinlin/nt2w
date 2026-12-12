@@ -7,11 +7,10 @@ native compose file the operator may add (`COMPOSE_FILE` in `.env.example`).
 
 import json
 import subprocess
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
+from tests.conftest import REPOSITORY
 
 FILE_COMBINATIONS = [
     ["compose.yaml"],
@@ -26,14 +25,14 @@ FILE_COMBINATIONS = [
 
 
 def resolved_services(files: list[str]) -> dict[str, dict[str, object]]:
-    file_arguments = [argument for name in files for argument in ("--file", str(ROOT / name))]
+    file_arguments = [argument for name in files for argument in ("--file", str(REPOSITORY / name))]
     resolved = subprocess.run(
         [
             "docker",
             "compose",
             *file_arguments,
             "--env-file",
-            str(ROOT / ".env.example"),
+            str(REPOSITORY / ".env.example"),
             "--profile",
             "asr",
             "--profile",

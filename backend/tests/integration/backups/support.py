@@ -4,8 +4,9 @@ import os
 import subprocess
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[4]
-SCRIPT = ROOT / "scripts" / "notification-key.sh"
+from tests.conftest import REPOSITORY
+
+SCRIPT = REPOSITORY / "scripts" / "notification-key.sh"
 PASSPHRASE = "a made-up passphrase for this test"
 OTHER_LINES = "# Settings\nNT2W_POSTGRES_PASSWORD=placeholder\nNT2W_PORT=3000\n"
 

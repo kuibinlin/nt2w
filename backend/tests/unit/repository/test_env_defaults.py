@@ -22,13 +22,13 @@ from pathlib import Path
 import pytest
 
 from nt2w.core.settings import JobSettings, Settings
+from tests.conftest import REPOSITORY
 
-ROOT = Path(__file__).resolve().parents[3]
-ENV_EXAMPLE = ROOT / ".env.example"
-CREATE_ENV = ROOT / "scripts" / "create-env.sh"
-COMPOSE_FILES = sorted(ROOT.glob("compose*.yaml"))
+ENV_EXAMPLE = REPOSITORY / ".env.example"
+CREATE_ENV = REPOSITORY / "scripts" / "create-env.sh"
+COMPOSE_FILES = sorted(REPOSITORY.glob("compose*.yaml"))
 # The backup service is a shell script, so it holds its own defaults too.
-BACKUP_SCRIPT = ROOT / "backup" / "backup.sh"
+BACKUP_SCRIPT = REPOSITORY / "backup" / "backup.sh"
 
 # The secrets: required, so `.env.example` shows each set to a placeholder.
 SECRETS = {"NT2W_POSTGRES_PASSWORD", "NT2W_REDIS_PASSWORD", "NT2W_NOTIFICATION_KEY"}

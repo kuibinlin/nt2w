@@ -10,9 +10,8 @@ here with `.env.example`'s placeholder secrets and every other setting at its de
 
 import json
 import subprocess
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
+from tests.conftest import REPOSITORY
 
 
 def test_c9_only_the_api_the_worker_and_the_scheduler_get_the_notification_key() -> None:
@@ -21,9 +20,9 @@ def test_c9_only_the_api_the_worker_and_the_scheduler_get_the_notification_key()
             "docker",
             "compose",
             "--file",
-            str(ROOT / "compose.yaml"),
+            str(REPOSITORY / "compose.yaml"),
             "--env-file",
-            str(ROOT / ".env.example"),
+            str(REPOSITORY / ".env.example"),
             # Every service, those behind profiles too: the transcription
             # worker, which handles downloaded media, must never get the key.
             "--profile",

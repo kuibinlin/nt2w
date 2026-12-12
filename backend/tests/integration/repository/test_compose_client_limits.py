@@ -6,10 +6,9 @@ Docker Compose resolves the file as it would when the stack starts, with
 
 import json
 import subprocess
-from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[3]
+from tests.conftest import REPOSITORY
 
 LIMIT_SETTINGS = [
     "NT2W_CHANNELS_PER_USER",
@@ -30,9 +29,9 @@ def resolved_api() -> dict[str, Any]:
             "docker",
             "compose",
             "--file",
-            str(ROOT / "compose.yaml"),
+            str(REPOSITORY / "compose.yaml"),
             "--env-file",
-            str(ROOT / ".env.example"),
+            str(REPOSITORY / ".env.example"),
             "config",
             "--format",
             "json",
@@ -46,7 +45,7 @@ def resolved_api() -> dict[str, Any]:
 
 
 def test_c11_every_limit_is_in_env_example_and_reaches_the_api() -> None:
-    documented = (ROOT / ".env.example").read_text()
+    documented = (REPOSITORY / ".env.example").read_text()
     api_environment = resolved_api()["environment"]
 
     for name in LIMIT_SETTINGS:

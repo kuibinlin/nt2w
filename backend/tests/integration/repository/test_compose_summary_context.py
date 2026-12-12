@@ -10,10 +10,9 @@ environment wins over `.env.example`, as it would over `.env`.
 import json
 import os
 import subprocess
-from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[3]
+from tests.conftest import REPOSITORY
 
 
 def resolved_services(environment: dict[str, str]) -> dict[str, Any]:
@@ -22,9 +21,9 @@ def resolved_services(environment: dict[str, str]) -> dict[str, Any]:
             "docker",
             "compose",
             "--file",
-            str(ROOT / "compose.yaml"),
+            str(REPOSITORY / "compose.yaml"),
             "--env-file",
-            str(ROOT / ".env.example"),
+            str(REPOSITORY / ".env.example"),
             "--profile",
             "ollama",
             "config",

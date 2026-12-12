@@ -20,15 +20,15 @@ import subprocess
 from pathlib import Path
 
 from nt2w.core.settings import DEFAULT_SUMMARY_MODEL, JobSettings
+from tests.conftest import REPOSITORY
 
-ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = ROOT / "scripts" / "summary-model-native.sh"
+SCRIPT = REPOSITORY / "scripts" / "summary-model-native.sh"
 
 
 def resolved_services(*compose_files: str) -> dict[str, dict[str, object]]:
-    files = [argument for name in compose_files for argument in ("--file", str(ROOT / name))]
+    files = [argument for name in compose_files for argument in ("--file", str(REPOSITORY / name))]
     resolved = subprocess.run(
-        ["docker", "compose", *files, "--env-file", str(ROOT / ".env.example"), "config"]
+        ["docker", "compose", *files, "--env-file", str(REPOSITORY / ".env.example"), "config"]
         + ["--format", "json"],
         capture_output=True,
         text=True,

@@ -11,16 +11,16 @@ password, as the backup service does.
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from pathlib import Path
 
 import pytest
 from sqlalchemy.engine import make_url
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.core.container import ExecConfig
 
+from tests.conftest import REPOSITORY
 from tests.integration.conftest import compose_image
 
-BACKUP_SOURCES = Path(__file__).resolve().parents[4] / "backup"
+BACKUP_SOURCES = REPOSITORY / "backup"
 # Each script and the name backup/Dockerfile installs it under.
 SCRIPTS = {"backup.sh": "nt2w-backup", "restore.sh": "nt2w-restore"}
 
