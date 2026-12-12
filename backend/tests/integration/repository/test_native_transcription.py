@@ -17,7 +17,6 @@ The script's `uv` and `docker` are stand-ins here, so nothing runs and no job
 is taken.
 """
 
-import json
 import os
 import signal
 import stat
@@ -53,23 +52,8 @@ def test_c2_the_override_opens_postgres_and_redis_on_this_machine_only() -> None
 
 
 def transcription_worker_environment(env_file: Path) -> dict[str, str | None]:
-    resolved = subprocess.run(
-        [
-            "docker",
-            "compose",
-            "--file",
-            str(REPOSITORY / "compose.yaml"),
-            "--env-file",
-            str(env_file),
-        ]
-        + ["--profile", "asr", "config", "--format", "json"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    environment: dict[str, str | None] = json.loads(resolved.stdout)["services"][
-        "transcription-worker"
-    ]["environment"]
+    services = resolved_services(profiles=["asr"], env_file=env_file)
+    environment: dict[str, str | None] = services["transcription-worker"]["environment"]
     return environment
 
 

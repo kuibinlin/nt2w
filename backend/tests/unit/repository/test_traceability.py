@@ -1,4 +1,4 @@
-"""`docs/traceability.md` names the tests that prove each acceptance criterion; each one is there.
+"""`docs/traceability.md` names the tests that prove each criterion and gate check; each one is there.
 
 A test renamed or moved would otherwise leave its criterion pointing at
 nothing, and nobody would notice until someone looked for the proof.
@@ -20,10 +20,14 @@ TEST_NAME = re.compile(r"test_\w+")
 
 
 def citations() -> list[tuple[str, Path, str | None]]:
-    """Each file the register cites, and each test name with the file it is cited from."""
+    """Each file the register cites, and each test name with the file it is cited from.
+
+    Every row of its tables counts, the acceptance criteria and the gate checks,
+    each labelled by its first cell.
+    """
     found: list[tuple[str, Path, str | None]] = []
     for row in REGISTER.read_text().splitlines():
-        if not row.startswith("| AC-"):
+        if not row.startswith("| ") or row.startswith("|---"):
             continue
         criterion = row.split("|")[1].strip()
         current: Path | None = None
@@ -46,8 +50,8 @@ def _beside(previous: Path | None, name: str) -> Path:
 def test_the_register_cites_files_and_tests() -> None:
     cited = citations()
 
-    assert len({path for _, path, _ in cited}) > 40, "the pattern no longer matches the register"
-    assert len([name for _, _, name in cited if name]) > 100
+    assert len({path for _, path, _ in cited}) > 70, "the pattern no longer matches the register"
+    assert len([name for _, _, name in cited if name]) > 150
 
 
 def test_every_file_the_register_cites_exists() -> None:

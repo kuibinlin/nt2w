@@ -4,8 +4,6 @@ Docker Compose resolves the file as it would when the stack starts, with
 `.env.example` standing in for `.env`.
 """
 
-from typing import Any
-
 from tests.conftest import REPOSITORY
 from tests.integration.compose_support import resolved_services
 
@@ -22,14 +20,9 @@ LIMIT_SETTINGS = [
 ]
 
 
-def resolved_api() -> dict[str, Any]:
-    api: dict[str, Any] = resolved_services()["api"]
-    return api
-
-
 def test_c11_every_limit_is_in_env_example_and_reaches_the_api() -> None:
     documented = (REPOSITORY / ".env.example").read_text()
-    api_environment = resolved_api()["environment"]
+    api_environment = resolved_services()["api"]["environment"]
 
     for name in LIMIT_SETTINGS:
         assert f"\n# {name}=" in documented, name
@@ -39,7 +32,7 @@ def test_c11_every_limit_is_in_env_example_and_reaches_the_api() -> None:
 
 
 def test_c11_the_api_is_given_redis_and_waits_for_it() -> None:
-    api = resolved_api()
+    api = resolved_services()["api"]
 
     assert api["environment"]["NT2W_REDIS_URL"].startswith("redis://")
     assert api["depends_on"]["redis"]["condition"] == "service_healthy"

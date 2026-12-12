@@ -13,16 +13,10 @@ each new backup container from leaving an empty unnamed volume behind.
 import json
 import re
 import subprocess
-from typing import Any
 
 from tests.conftest import REPOSITORY
 from tests.integration.compose_support import resolved_services
 from tests.integration.conftest import compose_image
-
-
-def resolved_backup_service(environment: dict[str, str] | None = None) -> dict[str, Any]:
-    service: dict[str, Any] = resolved_services(environment=environment)["backup"]
-    return service
 
 
 def test_c7_the_backup_image_is_built_on_the_databases_image() -> None:
@@ -34,7 +28,7 @@ def test_c7_the_backup_image_is_built_on_the_databases_image() -> None:
 
 
 def test_c7_the_backup_service_gets_the_database_password_and_not_the_notification_key() -> None:
-    environment = resolved_backup_service()["environment"]
+    environment = resolved_services()["backup"]["environment"]
 
     assert environment["PGHOST"] == "postgres"
     assert environment["PGDATABASE"] == "nt2w"
@@ -43,8 +37,10 @@ def test_c7_the_backup_service_gets_the_database_password_and_not_the_notificati
 
 
 def test_c7_the_dumps_go_to_a_named_volume_unless_a_host_folder_is_set() -> None:
-    [by_default] = resolved_backup_service()["volumes"]
-    [host_folder] = resolved_backup_service({"NT2W_BACKUP_FOLDER": "/srv/nt2w-backups"})["volumes"]
+    [by_default] = resolved_services()["backup"]["volumes"]
+    [host_folder] = resolved_services(environment={"NT2W_BACKUP_FOLDER": "/srv/nt2w-backups"})[
+        "backup"
+    ]["volumes"]
 
     assert (by_default["type"], by_default["source"], by_default["target"]) == (
         "volume",
@@ -77,7 +73,7 @@ def test_every_volume_the_backup_image_declares_has_a_mount_of_its_own() -> None
     # image declares what its base declares, and
     # test_c7_the_backup_image_is_built_on_the_databases_image keeps that base
     # the postgres image.
-    service = resolved_backup_service()
+    service = resolved_services()["backup"]
     mounted = {mount["target"] for mount in service["volumes"]}
     mounted |= {entry.split(":")[0] for entry in service.get("tmpfs", [])}
 
