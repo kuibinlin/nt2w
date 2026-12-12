@@ -17,6 +17,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Identity,
     UniqueConstraint,
     func,
 )
@@ -121,7 +122,7 @@ class TranscriptSegment(Base):
         CheckConstraint("jsonb_typeof(tokens) = 'array'", name="tokens_a_list"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     video_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("videos.id", ondelete="CASCADE"))
     segment_index: Mapped[int]
     start_ms: Mapped[int]
