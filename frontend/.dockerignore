@@ -1,7 +1,16 @@
+# Kept out of the image build. The Dockerfile copies this whole folder, so
+# anything not listed here reaches the build.
+
+# Installed and built inside the image.
 node_modules/
 .next/
 *.tsbuildinfo
 next-env.d.ts
+
+# Secrets, and the browser tests' signed-in session.
 .env*
+e2e/.session.json
+
+# Output of the browser tests.
 test-results/
 screenshots/
