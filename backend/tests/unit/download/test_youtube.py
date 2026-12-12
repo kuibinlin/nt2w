@@ -1,4 +1,4 @@
-"""The yt-dlp adapter, with yt-dlp replaced by a fake: no network, no YouTube.
+"""WI-011 C1 to C3 and C6: the yt-dlp adapter, with yt-dlp replaced by a fake: no network, no YouTube.
 
 Ported from Dongle's `tests/unit/pipeline/test_download.py` (spec §19.12, "Download").
 """

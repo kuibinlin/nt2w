@@ -1,4 +1,6 @@
-"""Turning recognised text and timed tokens into timed segments.
+"""WI-005 C1 and C2, and WI-007 C1 to C3: turning recognised text and timed tokens into timed segments.
+
+WI-007's tests are named `test_wi007_…`, because both work items have a C1 and a C2.
 
 Ported from Dongle's tests/unit/pipeline/test_sentences.py (sentence → segment,
 seconds → integer milliseconds), with NT2W's checks on the order of the result
@@ -312,7 +314,7 @@ def test_ac28_mixed_chinese_and_english_segments() -> None:
 # --- ASCII quotes (C3) -------------------------------------------------------------
 
 
-def test_c3_an_ascii_quote_after_whitespace_opens_the_next_segment() -> None:
+def test_wi007_c3_an_ascii_quote_after_whitespace_opens_the_next_segment() -> None:
     """C3: the opening quote of `"Stop,"` belongs to the segment it starts."""
     text = "He left. \"Stop,\" she said. 'Why?' he asked."
     units = ["He", "left", "Stop", "she", "said", "Why", "he", "asked"]
@@ -427,7 +429,7 @@ def test_ac28_the_default_maximum_is_30_seconds() -> None:
     assert len(build_segments("one two three.", just_over)) == 2
 
 
-def test_c1_a_symbol_written_after_a_word_stays_with_it_at_a_cut() -> None:
+def test_wi007_c1_a_symbol_written_after_a_word_stays_with_it_at_a_cut() -> None:
     """C1: `35℃` is one written word; the cut after it leaves the ℃ in the first part."""
     words = ["It", "is", "35", "today", "and", "very", "hot"]
     tokens = timed_words(words, 5_000)
@@ -442,7 +444,7 @@ def test_c1_a_symbol_written_after_a_word_stays_with_it_at_a_cut() -> None:
     [("a 3.5", "35"), ("a 1,000", "1000"), ("a COVID-19", "COVID19"), ("a it’s", "its")],
     ids=["decimal", "thousands-comma", "hyphen", "curly-apostrophe"],
 )
-def test_c1_a_long_segment_is_never_cut_inside_a_written_word(text: str, word: str) -> None:
+def test_wi007_c1_a_long_segment_is_never_cut_inside_a_written_word(text: str, word: str) -> None:
     """C1: the cut inside the word would be nearer the middle (and after a comma, in `1,000`),
     but it would split one written word, so the cut goes between words."""
     tokens = [TimedToken("a", 0, 1_000), TimedToken(word, 1_000, 21_000)]
@@ -452,14 +454,14 @@ def test_c1_a_long_segment_is_never_cut_inside_a_written_word(text: str, word: s
     assert [segment.text for segment in segments] == ["a", text.removeprefix("a ")]
 
 
-def test_c1_a_single_word_longer_than_the_maximum_is_kept_whole() -> None:
+def test_wi007_c1_a_single_word_longer_than_the_maximum_is_kept_whole() -> None:
     """C1: cutting it would need a time no token gives."""
     (segment,) = build_segments("Hello.", [TimedToken("Hello", 0, 40_000)], max_segment_ms=30_000)
 
     assert (segment.start_ms, segment.end_ms) == (0, 40_000)
 
 
-def test_c2_cutting_a_long_segment_loses_no_written_character() -> None:
+def test_wi007_c2_cutting_a_long_segment_loses_no_written_character() -> None:
     """C2: punctuation, brackets and quotes all survive the cuts, in order."""
     text = '“Well,” he said (slowly), "we — I mean you — should go; now, 3.5 km away."'
     units = ["Well", "he", "said", "slowly", "we", "I", "mean", "you", "should", "go", "now"]

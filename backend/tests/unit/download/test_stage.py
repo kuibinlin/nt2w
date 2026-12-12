@@ -1,4 +1,4 @@
-"""The download stage: a job's own folder, refusals before download, and clean-up whatever happens.
+"""WI-011 C1, C2, C4 and C5: the download stage: a job's own folder, refusals before download, and clean-up whatever happens.
 
 The source is a fake that writes a synthetic WAV; conversion runs the real
 FFmpeg, so the tests that need converted audio are skipped without it.

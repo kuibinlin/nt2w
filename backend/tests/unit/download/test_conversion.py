@@ -1,4 +1,4 @@
-"""FFmpeg turns the download into 16 kHz mono WAV, run without a shell (spec §19.3).
+"""WI-011 C4: FFmpeg turns the download into 16 kHz mono WAV, run without a shell (spec §19.3).
 
 The tests marked needs_ffmpeg run the real FFmpeg and are skipped where it is
 not installed; the others replace the process call.

@@ -1,4 +1,4 @@
-"""Combining what the models returned for each chunk into one transcript (spec §19.2 step 7, §19.7)."""
+"""WI-007 C2 and C4: combining what the models returned for each chunk into one transcript (spec §19.2 step 7, §19.7)."""
 
 import pytest
 

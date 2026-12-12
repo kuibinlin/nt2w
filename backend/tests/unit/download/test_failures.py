@@ -1,4 +1,4 @@
-"""Each failure says whether a retry could help and what a user may be told (spec §17.3, §19.8, §19.9)."""
+"""WI-011 C3: each failure says whether a retry could help and what a user may be told (spec §17.3, §19.8, §19.9)."""
 
 import pytest
 
