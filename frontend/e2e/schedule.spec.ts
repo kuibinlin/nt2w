@@ -90,7 +90,8 @@ test("WI-041 C5 (UX-057): a check's badge stays on its title's first line, howev
 
 test("UX-107: a check's title breaks between its dates, never inside one", async ({
   page,
-}) => {
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "the title fits on one line");
   const longRange = { ...waitingCheck("2026-11-20"), to_date: "2026-11-26" };
   await page.route("**/api/sync-requests*", (route: Route) =>
     route.fulfill({ json: { items: [longRange], next_cursor: null } }),
@@ -102,18 +103,24 @@ test("UX-107: a check's title breaks between its dates, never inside one", async
     .getByText("Check of 20 Nov 2026 to 26 Nov 2026");
   await expect(title).toBeVisible();
   // A range of text broken across lines has one rectangle for each line.
-  const linesOfEachDate = await title.evaluate((element) => {
+  const lines = await title.evaluate((element) => {
     const text = element.firstChild;
     if (!(text instanceof Text)) throw new Error("the title is not plain text");
     const words = text.data.replaceAll("\u00a0", " ");
-    return ["20 Nov 2026", "26 Nov 2026"].map((date) => {
+    const linesOf = (phrase: string) => {
       const range = document.createRange();
-      range.setStart(text, words.indexOf(date));
-      range.setEnd(text, words.indexOf(date) + date.length);
+      range.setStart(text, words.indexOf(phrase));
+      range.setEnd(text, words.indexOf(phrase) + phrase.length);
       return range.getClientRects().length;
-    });
+    };
+    return {
+      title: linesOf(words),
+      dates: [linesOf("20 Nov 2026"), linesOf("26 Nov 2026")],
+    };
   });
-  expect(linesOfEachDate).toEqual([1, 1]);
+  // Only a title that wraps can break inside a date.
+  expect(lines.title).toBeGreaterThan(1);
+  expect(lines.dates).toEqual([1, 1]);
 });
 
 test("C13: times of day are saved, then an interval, and both survive a reload", async ({
