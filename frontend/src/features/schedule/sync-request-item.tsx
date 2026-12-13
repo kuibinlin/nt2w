@@ -89,14 +89,8 @@ function FoundVideos({ request, run }: { request: SyncRequest; run: SyncRun }) {
   const count = run.discovered_count ?? 0;
   const found = `${plural(count, "video")} found`;
   const { from_date, to_date } = request;
-  if (
-    request.trigger !== "manual" ||
-    from_date === null ||
-    to_date === null ||
-    count === 0
-  ) {
-    return found;
-  }
+  // Only a check of past dates has dates; a scheduled check or a first sync has none.
+  if (from_date === null || to_date === null || count === 0) return found;
   const query = new URLSearchParams({
     channel: run.channel.youtube_channel_id,
     from: from_date,
