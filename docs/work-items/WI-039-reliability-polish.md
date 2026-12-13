@@ -1,6 +1,6 @@
 # WI-039: A failed first sync says so and can be tried again; an approval stays where it was made; a server that cannot send says so on each destination
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6 (release readiness: interface polish)
 - **Requirements:** FR-03, FR-04 (first sync of a followed channel), FR-01 (approving accounts), FR-15 (destinations)
 - **Spec sections:** §4, §3, §9, §11, §17.4

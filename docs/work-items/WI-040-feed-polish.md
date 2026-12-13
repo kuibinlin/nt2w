@@ -1,6 +1,6 @@
 # WI-040: In the Feed, "Watch on YouTube" is a link a thumb can hit, and each overview says a machine wrote it
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6 (release readiness: interface polish)
 - **Requirements:** FR-12 (the feed), FR-11 (summaries)
 - **Spec sections:** §7, §8, §11

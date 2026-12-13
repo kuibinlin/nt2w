@@ -6,8 +6,11 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx2
+from fastapi.testclient import TestClient
 
-from tests.integration.conftest import SignedInUser, TwoUsers
+from nt2w.core.settings import Settings
+from nt2w.main import create_app
+from tests.integration.conftest import FakeChannelResolver, SignedInUser, TwoUsers
 
 
 def save(user: SignedInUser, **schedule: Any) -> httpx2.Response:
@@ -96,3 +99,14 @@ def test_c8_one_users_schedule_is_never_seen_or_changed_by_another(two_users: Tw
 
     assert seen_by_second["is_default"] is True
     assert first.get("/schedule").json() == mine
+
+
+def test_wi041_c2_the_schedule_gives_the_longest_check_the_operator_allows(
+    api_settings: Settings, two_users: TwoUsers, channel_resolver: FakeChannelResolver
+) -> None:
+    settings = api_settings.model_copy(update={"sync_max_days": 14})
+    with TestClient(create_app(settings, channel_resolver=channel_resolver)) as client:
+        first = two_users.first
+        user = SignedInUser(first.id, first.username, first.session_token, client)
+
+        assert user.get("/schedule").json()["max_check_days"] == 14

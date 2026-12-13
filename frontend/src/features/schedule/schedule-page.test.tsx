@@ -29,6 +29,7 @@ const DEFAULT_SCHEDULE: Schedule = {
   timezone: "Asia/Singapore",
   timezone_is_default: false,
   min_interval_minutes: 5,
+  max_check_days: 31,
 };
 
 function run(name: string | null, changes: Partial<SyncRun> = {}): SyncRun {
@@ -439,6 +440,172 @@ describe("checking a date", () => {
     );
 
     expect((await screen.findByRole("alert")).textContent).toBe(detail);
+  });
+});
+
+describe("checking a date, made clearer (WI-041)", () => {
+  it("C1 (UX-054): with no channel switched on, says there is nothing to check and links to Channels instead of the form", async () => {
+    serve(DEFAULT_SCHEDULE, [], (method, path) =>
+      path === "/api/subscriptions"
+        ? json(200, {
+            // Paused: there is nothing to check.
+            items: [
+              {
+                id: "sub-1",
+                enabled: false,
+                created_at: "2026-12-01T00:00:00Z",
+                initial_sync_completed_at: "2026-12-01T00:01:00Z",
+                channel: run("Example Channel").channel,
+              },
+            ],
+            next_cursor: null,
+          })
+        : null,
+    );
+    renderPage();
+
+    const link = await screen.findByRole("link", {
+      name: "Follow or resume one on Channels",
+    });
+    expect(link.getAttribute("href")).toBe("/channels");
+    expect(paragraph(/^You have no channels switched on/)).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Check for videos" }),
+    ).toBeNull();
+  });
+
+  it("C1: with a channel switched on, offers the form", async () => {
+    serve(DEFAULT_SCHEDULE, []);
+    renderPage();
+
+    await screen.findByRole("option", { name: "Example Channel" });
+    expect(
+      screen.getByRole("button", { name: "Check for videos" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/You have no channels switched on/)).toBeNull();
+  });
+
+  it("C3, C4 (UX-057): says the operator's range limit before anything is sent, and writes each chosen date out", async () => {
+    serve({ ...DEFAULT_SCHEDULE, max_check_days: 14 }, []);
+    renderPage();
+
+    fireEvent.click(await screen.findByLabelText("Several dates"));
+    expect(
+      screen.getByText("Up to 14 days from the first date to the last."),
+    ).toBeTruthy();
+    for (const field of ["From", "To"]) {
+      expect(
+        screen.getByLabelText(field).getAttribute("aria-describedby"),
+      ).toContain("check-range-limit");
+    }
+    fireEvent.change(screen.getByLabelText("From"), {
+      target: { value: "2026-11-28" },
+    });
+    fireEvent.change(screen.getByLabelText("To"), {
+      target: { value: "2026-12-05" },
+    });
+
+    expect(
+      screen.getByLabelText("From").getAttribute("aria-describedby"),
+    ).toContain("check-from-chosen");
+    expect(document.getElementById("check-from-chosen")?.textContent).toBe(
+      "28 Nov 2026",
+    );
+    expect(document.getElementById("check-to-chosen")?.textContent).toBe(
+      "5 Dec 2026",
+    );
+    expect(sentBodies("POST")).toEqual([]);
+  });
+});
+
+describe("leaving with unsaved changes (WI-041 C6, UX-070)", () => {
+  async function changeATime() {
+    await screen.findByLabelText("Check time 1");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove check time 2" }),
+    );
+    await waitFor(() => expect(statusTexts()).toContain("Not saved yet."));
+  }
+
+  it("asks before following Change it in Settings, and Stay keeps the changes", async () => {
+    serve(DEFAULT_SCHEDULE, []);
+    renderPage();
+    await changeATime();
+
+    const settings = screen.getByRole("link", {
+      name: "Change it in Settings",
+    });
+    const followed = fireEvent.click(settings);
+
+    expect(followed).toBe(false); // the navigation was stopped
+    const question = screen.getByRole("group", {
+      name: "Leave without saving?",
+    });
+    expect(
+      within(question)
+        .getByRole("link", { name: "Leave without saving" })
+        .getAttribute("href"),
+    ).toBe("/settings");
+    fireEvent.click(
+      within(question).getByRole("button", { name: "Stay and keep editing" }),
+    );
+    expect(
+      screen.queryByRole("group", { name: "Leave without saving?" }),
+    ).toBeNull();
+    expect(document.activeElement).toBe(settings);
+    expect(statusTexts()).toContain("Not saved yet.");
+  });
+
+  it("does not ask again by itself once the changes are saved", async () => {
+    serve(DEFAULT_SCHEDULE, []);
+    renderPage();
+    await changeATime();
+    fireEvent.click(
+      screen.getByRole("link", { name: "Change it in Settings" }),
+    );
+    screen.getByRole("group", { name: "Leave without saving?" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save schedule" }));
+    await waitFor(() => expect(statusTexts()).not.toContain("Not saved yet."));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove check time 1" }),
+    );
+
+    await waitFor(() => expect(statusTexts()).toContain("Not saved yet."));
+    expect(
+      screen.queryByRole("group", { name: "Leave without saving?" }),
+    ).toBeNull();
+  });
+
+  it("follows the link at once when nothing is unsaved", async () => {
+    serve(DEFAULT_SCHEDULE, []);
+    renderPage();
+    await screen.findByLabelText("Check time 1");
+
+    const followed = fireEvent.click(
+      screen.getByRole("link", { name: "Change it in Settings" }),
+    );
+
+    expect(followed).toBe(true);
+    expect(
+      screen.queryByRole("group", { name: "Leave without saving?" }),
+    ).toBeNull();
+  });
+
+  it("asks the browser to confirm closing the tab only while changes are unsaved", async () => {
+    serve(DEFAULT_SCHEDULE, []);
+    renderPage();
+    await screen.findByLabelText("Check time 1");
+    const unload = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(unload()).toBe(false);
+
+    await changeATime();
+
+    expect(unload()).toBe(true);
   });
 });
 

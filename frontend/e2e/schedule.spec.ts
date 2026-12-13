@@ -66,6 +66,28 @@ function timeField(page: Page, position: number) {
   return page.getByRole("textbox", { name: `Check time ${position}` });
 }
 
+test("WI-041 C5 (UX-057): a check's badge stays on its title's first line, however long the title", async ({
+  page,
+}) => {
+  const longRange = { ...waitingCheck("2026-11-20"), to_date: "2026-11-26" };
+  await page.route("**/api/sync-requests*", (route: Route) =>
+    route.fulfill({ json: { items: [longRange], next_cursor: null } }),
+  );
+  await page.goto("/schedule");
+
+  const check = page
+    .getByRole("region", { name: "Recent checks" })
+    .getByRole("listitem")
+    .first();
+  const title = await check
+    .getByText("Check of 20 Nov 2026 to 26 Nov 2026")
+    .boundingBox();
+  const badge = await check.getByText("Waiting", { exact: true }).boundingBox();
+  if (title === null || badge === null)
+    throw new Error("title or badge not shown");
+  expect(Math.abs(badge.y - title.y)).toBeLessThan(8);
+});
+
 test("C13: times of day are saved, then an interval, and both survive a reload", async ({
   page,
 }, testInfo) => {

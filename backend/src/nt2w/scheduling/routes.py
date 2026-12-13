@@ -163,7 +163,11 @@ def _schedule_response(
     schedule: schedules.UserSchedule, timezone: ZoneInfo, user: User, settings: AppSettings
 ) -> ScheduleResponse:
     return ScheduleResponse.of(
-        schedule, timezone.key, user.timezone is None, settings.schedule_min_interval_minutes
+        schedule,
+        timezone.key,
+        user.timezone is None,
+        settings.schedule_min_interval_minutes,
+        settings.sync_max_days,
     )
 
 

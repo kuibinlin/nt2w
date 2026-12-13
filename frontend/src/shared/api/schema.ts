@@ -1056,6 +1056,8 @@ export interface components {
       interval_minutes: number | null;
       /** Is Default */
       is_default: boolean;
+      /** Max Check Days */
+      max_check_days: number;
       /** Min Interval Minutes */
       min_interval_minutes: number;
       /** Next Check At */

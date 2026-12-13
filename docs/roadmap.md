@@ -105,10 +105,10 @@ Exit gate: AC-19, AC-20, AC-22, AC-24, AC-32; the webhook SSRF gate check.
 | 11 | Closing | The owner's last decisions recorded (SLOs, the speech model's size, the default summary model, ADR-0027); the exit gate checked | | Done (WI-036) |
 | 12 | Chat message polish | The title before the channel, the length, an age line for older videos, a pointer to NT2W without a link, Chinese overviews without stray spaces (UX-075 to 078, UX-100) | | Done (WI-033) |
 | 13 | Notifications page polish | UX-018, 021, 022, 071, 073, 074, 102, handed on by WI-032 | | Done (WI-037) |
-| 16 | Videos by date | The Videos page filtered by publication dates, reached from a channel's name on Channels and from a check of past dates that links to the videos it found (UX-099); split out of slice 14 and done before it (the owner, 2026-12-13) | | In review (WI-038) |
-| 14 | Schedule page polish | UX-054, 057, 070, handed on by WI-032; the owner chose a calendar date picker (UX-057) and a question before leaving with unsaved edits (UX-070), 2026-12-13 | | Not started |
-| 15 | Channels and Admin polish | UX-008, 098, 101, handed on by WI-032; UX-103 joins it | | In review (WI-039): UX-098, 101 and 103, and the follow limit refusing a resume; UX-008 waits for people to be watched using NT2W |
-| 17 | A check of several channels | A check of past dates for some of the channels a person follows, not only one or all; changes FR-06 (the owner, 2026-12-13) | | Not started |
-| 18 | Feed polish | UX-093, UX-094 (owner's plan of 2026-12-13) | | In review (WI-040) |
+| 16 | Videos by date | The Videos page filtered by publication dates, reached from a channel's name on Channels and from a check of past dates that links to the videos it found (UX-099); split out of slice 14 and done before it (the owner, 2026-12-13) | | Done (WI-038) |
+| 14 | Schedule page polish | UX-054, 057, 070, 099, handed on by WI-032; UX-099 went to WI-038; the owner dropped a custom calendar on 2026-12-13 | | In review (WI-041): UX-054, the cheaper UX-057, UX-070 |
+| 15 | Channels and Admin polish | UX-008, 098, 101, handed on by WI-032; UX-103 joins it | | Done (WI-039): UX-098, 101 and 103, and the follow limit refusing a resume; UX-008 waits for people to be watched using NT2W |
+| 17 | A check of several channels | A check of past dates for some of the channels a person follows, not only one or all; changes FR-06 (the owner, 2026-12-13) | | Dropped for now (the owner, 2026-12-13): watching people use NT2W comes first |
+| 18 | Feed polish | UX-093, UX-094 (owner's plan of 2026-12-13) | | Done (WI-040) |
 
 Exit gate: every row of `docs/traceability.md` has evidence; no Open decision remains that the first release needs.
