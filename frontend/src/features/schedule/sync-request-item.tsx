@@ -224,7 +224,9 @@ export function SyncRequestItem({
 
   return (
     <li className="py-4">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+      {/* The badge stays on the title's first line however long the title:
+          it no longer drops under some titles only (UX-057). */}
+      <div className="flex items-start justify-between gap-4">
         <p lang="" className="min-w-0 font-medium [overflow-wrap:anywhere]">
           {title(request)}
         </p>

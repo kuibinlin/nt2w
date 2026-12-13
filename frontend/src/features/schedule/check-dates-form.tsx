@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState } from "react";
 import { useForm, useWatch, type UseFormRegisterReturn } from "react-hook-form";
 import { cn } from "cn";
@@ -17,7 +18,7 @@ import {
 } from "@/features/schedule/schedule-api";
 import { ApiError } from "@/shared/api/request";
 import { fieldError } from "@/shared/api/problem";
-import { localDate } from "@/shared/lib/formatting";
+import { formatCalendarDate, localDate } from "@/shared/lib/formatting";
 import { Alert, AlertDescription } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -64,12 +65,17 @@ type CheckForm = z.infer<typeof checkSchema>;
  * Ask for a past date or range, for one channel or all (design brief, T7).
  * The request returns at once; the check's progress appears under Recent
  * checks, so nobody waits on this page. Dates are the user's own time zone's.
+ * With no channel switched on there is nothing to check, so a note takes the
+ * form's place (UX-054).
  */
 export function CheckDatesForm({
   timezone,
+  maxCheckDays,
   onRequested,
 }: {
   timezone: string;
+  /** The most dates one check may cover: the operator's setting. */
+  maxCheckDays: number;
   onRequested: (request: AcceptedSyncRequest) => void;
 }) {
   const queryClient = useQueryClient();
@@ -95,7 +101,10 @@ export function CheckDatesForm({
       channel: ALL_CHANNELS,
     },
   });
-  const dates = useWatch({ control, name: "dates" });
+  const [dates, fromDate, toDate] = useWatch({
+    control,
+    name: ["dates", "fromDate", "toDate"],
+  });
 
   async function submit(values: CheckForm) {
     setFailure(null);
@@ -144,6 +153,22 @@ export function CheckDatesForm({
     }
   }
 
+  // While the list loads, the form shows: most people have a channel.
+  if (channels.data?.length === 0) {
+    return (
+      <p className="text-sm">
+        You have no channels switched on, so there is nothing to check.{" "}
+        <Link
+          href="/channels"
+          className="font-medium text-primary underline underline-offset-4"
+        >
+          Follow or resume one on Channels
+        </Link>
+        .
+      </p>
+    );
+  }
+
   return (
     <form
       noValidate
@@ -174,22 +199,32 @@ export function CheckDatesForm({
       </fieldset>
 
       {(dates === "date" || dates === "range") && (
-        <div className="flex flex-wrap gap-4">
-          <DateField
-            id="check-from"
-            label={dates === "range" ? "From" : "Date"}
-            max={today}
-            error={errors.fromDate?.message}
-            registration={register("fromDate")}
-          />
-          {dates === "range" && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-4">
             <DateField
-              id="check-to"
-              label="To"
+              id="check-from"
+              label={dates === "range" ? "From" : "Date"}
               max={today}
-              error={errors.toDate?.message}
-              registration={register("toDate")}
+              chosen={fromDate}
+              error={errors.fromDate?.message}
+              registration={register("fromDate")}
             />
+            {dates === "range" && (
+              <DateField
+                id="check-to"
+                label="To"
+                max={today}
+                chosen={toDate}
+                error={errors.toDate?.message}
+                registration={register("toDate")}
+              />
+            )}
+          </div>
+          {/* Said before anything is sent, not learned from a refusal (UX-057). */}
+          {dates === "range" && (
+            <p className="text-sm text-muted-foreground">
+              Up to {maxCheckDays} days.
+            </p>
           )}
         </div>
       )}
@@ -238,19 +273,29 @@ export function CheckDatesForm({
   );
 }
 
+/**
+ * A date field, with the chosen date written out beside it as the page writes
+ * dates ("5 Dec 2026"): the field itself follows the browser's locale (UX-057).
+ */
 function DateField({
   id,
   label,
   max,
+  chosen,
   error,
   registration,
 }: {
   id: string;
   label: string;
   max: string;
+  /** YYYY-MM-DD, or empty until a whole date is chosen. */
+  chosen: string;
   error: string | undefined;
   registration: UseFormRegisterReturn;
 }) {
+  const describedBy = [chosen && `${id}-chosen`, error && `${id}-error`]
+    .filter(Boolean)
+    .join(" ");
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
@@ -260,9 +305,14 @@ function DateField({
         max={max}
         className="h-11 w-44 md:text-base"
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
+        aria-describedby={describedBy || undefined}
         {...registration}
       />
+      {chosen && (
+        <p id={`${id}-chosen`} className="text-sm text-muted-foreground">
+          {formatCalendarDate(chosen)}
+        </p>
+      )}
       {error && (
         <p id={`${id}-error`} className="max-w-xs text-sm text-destructive">
           {error}

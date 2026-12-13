@@ -80,6 +80,7 @@ export function SchedulePage() {
         <div className="mt-4">
           <CheckDatesForm
             timezone={timezone}
+            maxCheckDays={schedule.data.max_check_days}
             onRequested={(request) =>
               setRequestedMessage(requestedSentence(request))
             }

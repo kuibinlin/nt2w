@@ -26,6 +26,8 @@ def test_c10_a_user_who_never_saved_a_schedule_has_the_operators_default(
         True,
     )
     assert (schedule["timezone"], schedule["min_interval_minutes"]) == ("Asia/Singapore", 5)
+    # WI-041 C2: the longest range one check may cover (NT2W_SYNC_MAX_DAYS).
+    assert schedule["max_check_days"] == 31
     next_check_at = datetime.fromisoformat(schedule["next_check_at"])
     assert timedelta(0) < next_check_at - datetime.now(next_check_at.tzinfo) <= timedelta(hours=12)
 

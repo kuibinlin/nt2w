@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { XIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { cn } from "cn";
 import { z } from "zod";
@@ -110,6 +110,19 @@ export function AutomaticChecksForm({ schedule }: { schedule: Schedule }) {
     defaultValues: formOf(schedule),
   });
   const times = useFieldArray({ control, name: "times" });
+  const [askingToLeave, setAskingToLeave] = useState(false);
+  const settingsLink = useRef<HTMLAnchorElement>(null);
+
+  // Closing or reloading the tab with unsaved changes asks first; the
+  // browser's own prompt is the only one a page may show then (UX-070).
+  useEffect(() => {
+    if (!isDirty) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isDirty]);
   const mode = useWatch({ control, name: "mode" });
   const enabled = useWatch({ control, name: "enabled" });
   const zone = zoneLabel(schedule.timezone, new Date());
@@ -181,12 +194,26 @@ export function AutomaticChecksForm({ schedule }: { schedule: Schedule }) {
           ? `Times are in NT2W's default time zone, ${zone}, until you choose yours.`
           : `Times are in your time zone, ${zone}.`}{" "}
         <Link
+          ref={settingsLink}
           href="/settings"
           className="font-medium text-primary underline-offset-4 hover:underline"
+          onClick={(event) => {
+            if (!isDirty) return;
+            event.preventDefault();
+            setAskingToLeave(true);
+          }}
         >
           Change it in Settings
         </Link>
       </p>
+      {askingToLeave && isDirty && (
+        <LeaveQuestion
+          onStay={() => {
+            setAskingToLeave(false);
+            settingsLink.current?.focus();
+          }}
+        />
+      )}
 
       <fieldset
         disabled={!enabled}
@@ -323,5 +350,38 @@ export function AutomaticChecksForm({ schedule }: { schedule: Schedule }) {
         </Alert>
       )}
     </form>
+  );
+}
+
+/** Asked before "Change it in Settings" drops unsaved changes (UX-070). */
+function LeaveQuestion({ onStay }: { onStay: () => void }) {
+  const stayButton = useRef<HTMLButtonElement>(null);
+  // The safe choice has the focus when the question appears.
+  useEffect(() => stayButton.current?.focus(), []);
+
+  return (
+    <div
+      role="group"
+      aria-label="Leave without saving?"
+      className="rounded-md bg-muted p-3"
+    >
+      <p className="text-sm">
+        Your changes to the automatic checks are not saved yet. Leave without
+        saving them?
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button asChild variant="outline" className="h-11 md:h-9">
+          <Link href="/settings">Leave without saving</Link>
+        </Button>
+        <Button
+          ref={stayButton}
+          type="button"
+          className="h-11 md:h-9"
+          onClick={onStay}
+        >
+          Stay and keep editing
+        </Button>
+      </div>
+    </div>
   );
 }

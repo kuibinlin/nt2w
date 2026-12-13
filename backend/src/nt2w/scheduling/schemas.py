@@ -57,6 +57,8 @@ class ScheduleResponse(BaseModel):
     timezone_is_default: bool
     """The user has not chosen a zone: the operator's default applies."""
     min_interval_minutes: int
+    max_check_days: int
+    """The most dates one check of past dates may cover (`NT2W_SYNC_MAX_DAYS`)."""
 
     @classmethod
     def of(
@@ -65,6 +67,7 @@ class ScheduleResponse(BaseModel):
         timezone: str,
         timezone_is_default: bool,
         min_interval_minutes: int,
+        max_check_days: int,
     ) -> ScheduleResponse:
         return cls(
             check_times=schedule.check_times,
@@ -75,6 +78,7 @@ class ScheduleResponse(BaseModel):
             timezone=timezone,
             timezone_is_default=timezone_is_default,
             min_interval_minutes=min_interval_minutes,
+            max_check_days=max_check_days,
         )
 
 
