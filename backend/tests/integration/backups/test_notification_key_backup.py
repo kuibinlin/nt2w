@@ -5,6 +5,7 @@ the passphrase from NT2W_KEY_BACKUP_PASSPHRASE, as an unattended run would.
 """
 
 import os
+import re
 import stat
 import subprocess
 from pathlib import Path
@@ -14,6 +15,7 @@ from cryptography.fernet import Fernet
 from tests.integration.backups.support import (
     OTHER_LINES,
     PASSPHRASE,
+    SCRIPT,
     env_file_with_key,
     key_script,
 )
@@ -120,22 +122,8 @@ def test_c6_a_backup_that_opens_but_holds_no_key_is_answered_as_a_wrong_passphra
     """What the one wrong passphrase in 256 does: openssl decrypts it, to bytes that are no key."""
     opens_to_no_key = tmp_path / "notification-key.enc"
     subprocess.run(
-        [
-            "openssl",
-            "enc",
-            "-aes-256-cbc",
-            "-md",
-            "sha256",
-            "-pbkdf2",
-            "-iter",
-            "600000",
-            "-base64",
-            "-salt",
-            "-out",
-            str(opens_to_no_key),
-            "-pass",
-            "env:NT2W_KEY_BACKUP_PASSPHRASE",
-        ],
+        ["openssl", "enc", *_script_cipher_options(), "-salt", "-out", str(opens_to_no_key)]
+        + ["-pass", "env:NT2W_KEY_BACKUP_PASSPHRASE"],
         input=b"\x8f\x02 bytes that are no key\n",
         check=True,
         env={"PATH": os.environ["PATH"], "NT2W_KEY_BACKUP_PASSPHRASE": PASSPHRASE},
@@ -148,6 +136,13 @@ def test_c6_a_backup_that_opens_but_holds_no_key_is_answered_as_a_wrong_passphra
     assert result.returncode == 1
     assert NOT_OPENED in result.stderr
     assert env_file.read_text() == before
+
+
+def _script_cipher_options() -> list[str]:
+    """The script's own openssl options, so that this file opens as its backups do."""
+    found = re.search(r'^CIPHER_OPTIONS="([^"]+)"$', SCRIPT.read_text(), re.MULTILINE)
+    assert found is not None
+    return found.group(1).split()
 
 
 def test_c6_a_file_that_is_not_a_key_backup_leaves_the_env_file_as_it_was(
