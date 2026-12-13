@@ -163,6 +163,25 @@ test("C7: the Videos page lists the followed channel's videos and filters by cha
   ).toBeVisible();
 });
 
+test("WI-038 C4: the Videos page narrows to publication dates in the address, and says when none match", async ({
+  page,
+}) => {
+  // A month either side of today holds every seeded video, whatever the zone.
+  const day = (offsetDays: number) =>
+    new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
+  await page.goto(`/videos?from=${day(-30)}&to=${day(30)}`);
+  await expect(videoLink(page, ENGLISH)).toBeVisible();
+  await expect(page.getByText(/^Published \d/)).toBeVisible();
+
+  await page.goto("/videos?from=2005-01-01&to=2005-01-31");
+  await expect(
+    page.getByRole("heading", { name: "No videos published on these dates" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Show all dates" }).first().click();
+  await expect(page).toHaveURL("/videos");
+  await expect(videoLink(page, ENGLISH)).toBeVisible();
+});
+
 test("C7, AC-18: a video of a channel the person does not follow looks exactly like one that does not exist", async ({
   page,
 }) => {
@@ -198,6 +217,15 @@ for (const colourScheme of ["light", "dark"] as const) {
 
     await page.goto("/videos");
     await expect(videoLink(page, ENGLISH)).toBeVisible();
+    await checkWithAxe(page);
+
+    // WI-038: dates chosen, their fields open, and none matching.
+    await page.goto("/videos?from=2005-01-01&to=2005-01-31");
+    await expect(
+      page.getByRole("heading", { name: "No videos published on these dates" }),
+    ).toBeVisible();
+    await page.getByText("Change dates").click();
+    await expect(page.getByLabel("Published from")).toBeVisible();
     await checkWithAxe(page);
 
     for (const tab of ["summary", "transcript", "timestamps"]) {

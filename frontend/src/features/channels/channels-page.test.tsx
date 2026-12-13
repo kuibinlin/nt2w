@@ -186,8 +186,10 @@ describe("the list of followed channels", () => {
     renderPage();
 
     expect(await screen.findAllByRole("listitem")).toHaveLength(5);
-    expect(screen.getByText(longName).className).toContain("line-clamp-2");
-    expect(screen.getByText("新闻频道").getAttribute("lang")).toBe("");
+    // The name is a link inside its line, which is clamped and carries the language.
+    const lineOf = (text: string) => screen.getByText(text).closest("p");
+    expect(lineOf(longName)?.className).toContain("line-clamp-2");
+    expect(lineOf("新闻频道")?.getAttribute("lang")).toBe("");
     expect(itemWith("新闻频道").textContent).toContain(
       "Waiting for first sync",
     );
@@ -206,6 +208,32 @@ describe("the list of followed channels", () => {
         .getByRole("link", { name: "Open Synced Channel on YouTube" })
         .getAttribute("rel"),
     ).toBe("noopener noreferrer");
+  });
+
+  it("opens an active channel's videos from its name, and a paused one's name opens nothing (WI-038 C6)", async () => {
+    serve([
+      subscription("a", "Example Channel"),
+      subscription("c", null),
+      subscription("d", "Paused Channel", { enabled: false }),
+    ]);
+    renderPage();
+    await screen.findAllByRole("listitem");
+
+    expect(
+      within(itemWith("Example Channel"))
+        .getByRole("link", { name: "Example Channel" })
+        .getAttribute("href"),
+    ).toBe("/videos?channel=UCaxxxxxxxxxxxxxxxxxxxxx");
+    expect(
+      screen
+        .getByRole("link", { name: "UCcxxxxxxxxxxxxxxxxxxxxx" })
+        .getAttribute("href"),
+    ).toBe("/videos?channel=UCcxxxxxxxxxxxxxxxxxxxxx");
+    expect(
+      within(itemWith("Paused Channel")).queryByRole("link", {
+        name: "Paused Channel",
+      }),
+    ).toBeNull();
   });
 
   it("loads the next page when asked", async () => {

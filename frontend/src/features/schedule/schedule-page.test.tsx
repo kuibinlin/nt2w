@@ -534,6 +534,73 @@ describe("recent checks", () => {
     }
   });
 
+  describe("the videos a check of past dates found (WI-038 C5, UX-099)", () => {
+    const linksNamed = (name: string) =>
+      screen
+        .queryAllByRole("link", { name })
+        .map((link) => link.getAttribute("href"));
+
+    it("links each channel's videos of the checked dates, and nothing that found none", async () => {
+      serve(DEFAULT_SCHEDULE, [
+        request("one", { from_date: "2026-11-20", to_date: "2026-11-26" }),
+        request("several", { from_date: "2026-11-01", to_date: "2026-11-02" }, [
+          run("<b>Example</b> Channel", {
+            discovered_count: 3,
+            channel: {
+              youtube_channel_id: "UCexample000000000000000",
+              name: "<b>Example</b> Channel",
+              youtube_url: "",
+            },
+          }),
+          run("Quiet Channel", { discovered_count: 0 }),
+        ]),
+      ]);
+      renderPage();
+      await screen.findByText("Check of 20 Nov 2026 to 26 Nov 2026");
+
+      expect(linksNamed("2 videos found")).toEqual([
+        "/videos?channel=UCabcdefghijklmnopqrstuv&from=2026-11-20&to=2026-11-26",
+      ]);
+      expect(screen.getByText("<b>Example</b> Channel")).toBeTruthy();
+      expect(screen.getByText("0 videos found")).toBeTruthy();
+      expect(linksNamed("0 videos found")).toEqual([]);
+      // The sentence for all the channels links to all of them on those dates.
+      expect(paragraph(/· 2 channels checked, 3 videos found\.$/)).toBeTruthy();
+      expect(linksNamed("3 videos found")).toEqual([
+        "/videos?from=2026-11-01&to=2026-11-02",
+        "/videos?channel=UCexample000000000000000&from=2026-11-01&to=2026-11-02",
+      ]);
+    });
+
+    it("links nothing for a scheduled check or a first sync, whose videos are in the Feed", async () => {
+      serve(DEFAULT_SCHEDULE, [
+        request("scheduled", {
+          trigger: "scheduled",
+          from_date: null,
+          to_date: null,
+        }),
+        request(
+          "initial",
+          { trigger: "initial", from_date: null, to_date: null },
+          [run("Second Channel")],
+        ),
+      ]);
+      renderPage();
+      await screen.findByText("Scheduled check");
+
+      expect(
+        paragraph(/· Example Channel checked, 2 videos found\.$/),
+      ).toBeTruthy();
+      expect(
+        paragraph(/· Second Channel checked, 2 videos found\.$/),
+      ).toBeTruthy();
+      const toVideos = screen
+        .queryAllByRole("link")
+        .filter((link) => link.getAttribute("href")?.startsWith("/videos"));
+      expect(toVideos).toEqual([]);
+    });
+  });
+
   it("says what will appear when there are no checks yet", async () => {
     serve(DEFAULT_SCHEDULE, []);
     renderPage();
