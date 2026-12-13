@@ -57,10 +57,10 @@ test: ## Unit and integration tests (needs Docker for PostgreSQL)
 api-types: ## Regenerate the frontend's API types after changing the API
 	scripts/api-types.sh
 
-up: ## Build and start the stack, with the parts .env chooses; the frontend is on http://127.0.0.1:3000
+up: ## Build and start the stack, with the parts .env chooses; the frontend is on http://127.0.0.1:3000, and on the local network with NT2W_LAN_ACCESS=true
 	scripts/check-env.sh
 	scripts/summary-model-native.sh start
-	docker compose up --build --detach --wait
+	address=$$(scripts/listen-address.sh) && NT2W_LISTEN_ADDRESS=$$address docker compose up --build --detach --wait
 	scripts/transcription-worker-native.sh start
 
 down: ## Stop the stack, keeping the database and the models

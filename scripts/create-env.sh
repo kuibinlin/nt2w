@@ -1,6 +1,6 @@
 #!/bin/sh
 # Writes .env for a new installation (make install): the secrets, made at
-# random, and the one setting plain HTTP on this machine needs. Every other
+# random, and the two settings plain HTTP on the local network needs. Every other
 # setting keeps its default, so that a later release's better default reaches
 # the installation; .env.example lists them all.
 #
@@ -41,15 +41,20 @@ NT2W_POSTGRES_PASSWORD=$(random_password)
 NT2W_REDIS_PASSWORD=$(random_password)
 NT2W_NOTIFICATION_KEY=$(random_notification_key)
 
-# make up serves plain HTTP on this machine, so the session cookie must be
-# allowed without HTTPS. Behind a reverse proxy with HTTPS, set it to true.
+# make up serves plain HTTP, so the session cookie must be allowed without
+# HTTPS. Behind a reverse proxy with HTTPS, set it to true.
 NT2W_SESSION_COOKIE_SECURE=false
+
+# Reachable from other devices on this network, at http://<this machine's
+# address>:3000, over plain HTTP: only on a network you trust. false keeps it
+# on this machine; behind a reverse proxy with HTTPS, set it to false.
+NT2W_LAN_ACCESS=true
 
 # Where transcription and summaries run: copy the lines of ONE choice from
 # section 2 of .env.example here. Until then, videos are found but wait to be
 # transcribed.
 EOF
-  echo "Created $env_file with random database and Redis passwords and a notification key, for plain HTTP on this machine."
+  echo "Created $env_file with random database and Redis passwords and a notification key, for plain HTTP on the local network."
 fi
 
 # A setting added below would otherwise join the last line.

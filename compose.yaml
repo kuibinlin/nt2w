@@ -1,6 +1,7 @@
 # The NT2W stack. Start it with `make up`; see CLAUDE.md for the commands.
 #
-# Only the frontend publishes a port, and only on this machine (127.0.0.1).
+# Only the frontend publishes a port: on this machine (127.0.0.1), or on the
+# local network too when make up is given NT2W_LAN_ACCESS=true (ADR-0029).
 # Everything else talks over the stack's private network. Secrets come from
 # .env (created by `make install`), never from this file.
 name: nt2w
@@ -385,7 +386,8 @@ services:
     environment:
       NT2W_API_INTERNAL_URL: http://api:8000
     ports:
-      - "127.0.0.1:${NT2W_PORT:-3000}:3000"
+      # make up sets the address from NT2W_LAN_ACCESS (scripts/listen-address.sh).
+      - "${NT2W_LISTEN_ADDRESS:-127.0.0.1}:${NT2W_PORT:-3000}:3000"
     logging: *logging
     depends_on:
       api: { condition: service_healthy }

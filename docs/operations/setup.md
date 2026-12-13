@@ -57,7 +57,8 @@ Set these before anyone else uses the instance:
 
 | Setting | Why |
 |---|---|
-| `NT2W_SESSION_COOKIE_SECURE=true` | `make install` writes `false`, for plain HTTP on this machine. Over HTTPS it must be `true`, or the session cookie could be sent unencrypted |
+| `NT2W_SESSION_COOKIE_SECURE=true` | `make install` writes `false`, for plain HTTP. Over HTTPS it must be `true`, or the session cookie could be sent unencrypted |
+| `NT2W_LAN_ACCESS=false` | `make install` writes `true`, so that other devices on a network you trust can open NT2W over plain HTTP (ADR-0029). Behind a reverse proxy with HTTPS it must be `false`, or anyone on the network could go around the proxy (section 6) |
 | `NT2W_PUBLIC_URL` | The address at which users reach NT2W, such as `https://nt2w.example.org`. Notifications then link to the video's page here, and alerts to the Admin jobs page. Without it, notifications link to YouTube only |
 | `NT2W_TRUSTED_PROXY_HOPS=1` | Behind one reverse proxy (section 6). With `0`, the default, every request seems to come from the frontend: sign-in and registration are then not limited per client, and the API warns at every start (ADR-0024) |
 | `NT2W_DEFAULT_TIMEZONE` | The time zone of every user who has not chosen their own (`Asia/Singapore` by default) |
@@ -68,7 +69,7 @@ Look at these, and keep the defaults if they suit:
 - The quotas and per-client limits: `NT2W_CHANNELS_PER_USER`, `NT2W_FOLLOWS_PER_HOUR`, and the sign-in, registration and search limits (ADR-0020).
 - `NT2W_SCHEDULE_DEFAULT_TIMES`, `NT2W_SYNC_MAX_DAYS`, `NT2W_DISCOVERY_INCLUDE_SHORTS`: when channels are checked, and what is fetched.
 - `NT2W_NOTIFY_INITIAL_SYNC` and `NT2W_NOTIFY_HISTORICAL`: which newly found videos are notified.
-- `NT2W_PORT`: the port on 127.0.0.1 where the frontend listens (3000).
+- `NT2W_PORT`: the port where the frontend listens (3000).
 
 ## 4. Transcription and summaries
 
@@ -115,7 +116,7 @@ COMPOSE_FILE=compose.yaml:compose.native-transcription.yaml:compose.native-summa
 
 1. `make up` builds the images, starts the stack and waits until every service reports healthy. The `migrate` job brings the database's schema up to date before the API starts.
 2. `make create-admin ADMIN_USERNAME=<name> ADMIN_EMAIL=<address>` asks for the password twice. It refuses once an administrator exists.
-3. Sign in at http://127.0.0.1:3000 (or your `NT2W_PORT`). On the **Notifications** page, add a destination (Telegram, Google Chat or Slack) and send a test: alerts reach administrators there (section 8).
+3. Sign in at http://127.0.0.1:3000 (or your `NT2W_PORT`), or, while `NT2W_LAN_ACCESS=true`, from another device at `http://<this machine's address>:3000` (`hostname -I` on Ubuntu shows the address). On the **Notifications** page, add a destination (Telegram, Google Chat or Slack) and send a test: alerts reach administrators there (section 8).
 
 `make down` stops the stack and keeps the data. `docker compose ps` shows each service and its health.
 
@@ -123,7 +124,7 @@ Administrators create accounts, and approve requests for them, on the **Admin** 
 
 ## 6. Reaching NT2W from other machines
 
-The stack publishes one port, the frontend's, on 127.0.0.1 only. PostgreSQL, Redis, the API and Ollama stay on Docker's private network. Spec §12 requires TLS and access controls for any access beyond localhost. NT2W ships no reverse proxy: bring the one you know.
+The stack publishes one port, the frontend's. PostgreSQL, Redis, the API and Ollama stay on Docker's private network. With `NT2W_LAN_ACCESS=true`, which `make install` writes, the port answers on every address of the host, over plain HTTP: enough to try NT2W from a phone on a network you trust, where nobody would read the traffic (ADR-0029). Docker opens the port through its own firewall rules, so a host firewall such as ufw does not close it: `NT2W_LAN_ACCESS=false` does. For anything wider, spec §12 requires TLS and access controls. NT2W ships no reverse proxy: bring the one you know.
 
 1. Put a reverse proxy on the same host, in front of `127.0.0.1:3000`. It must:
    - serve HTTPS only, with a valid certificate, and redirect HTTP to it;
@@ -138,7 +139,7 @@ The stack publishes one port, the frontend's, on 127.0.0.1 only. PostgreSQL, Red
    }
    ```
 
-2. In `.env`, set `NT2W_SESSION_COOKIE_SECURE=true`, `NT2W_PUBLIC_URL=https://nt2w.example.org` and `NT2W_TRUSTED_PROXY_HOPS=1`, then `make up`.
+2. In `.env`, set `NT2W_LAN_ACCESS=false`, `NT2W_SESSION_COOKIE_SECURE=true`, `NT2W_PUBLIC_URL=https://nt2w.example.org` and `NT2W_TRUSTED_PROXY_HOPS=1`, then `make up`. The first keeps the plain-HTTP port on 127.0.0.1, so that the proxy is the only way in.
 3. Open the host's firewall for the proxy's ports: 443, and 80 for the redirect and certificate checks. NT2W needs no other port open.
 
 Never set `NT2W_TRUSTED_PROXY_HOPS` higher than the number of proxies that append to `X-Forwarded-For`: a client could then choose its own address and escape the sign-in limit.
@@ -223,6 +224,6 @@ The backend's logs are one JSON object per line (`NT2W_LOG_FORMAT=json`), with r
 - [ ] Where transcription and summaries run chosen in `.env`; any model other than the defaults tested, and its licence read.
 - [ ] `make up`; `docker compose ps` shows every service healthy.
 - [ ] `make create-admin`; an administrator's destination added and tested.
-- [ ] HTTPS through the reverse proxy; nothing else exposed.
+- [ ] HTTPS through the reverse proxy, and `NT2W_LAN_ACCESS=false`; nothing else exposed.
 - [ ] An outside check on `/api/health`; Prometheus with the metrics token, if you run it.
 - [ ] The first backup in the backup folder (`docker compose logs backup`), copied off the machine.
