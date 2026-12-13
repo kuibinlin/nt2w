@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import {
   CheckIcon,
@@ -77,6 +78,41 @@ function ChannelName({ run }: { run: SyncRun }) {
 }
 
 /**
+ * "2 videos found", linked to the channel's videos of the checked dates when
+ * a check of past dates found any (UX-099): the Feed holds only the last seven
+ * days, so older videos are found there. A check counts a video known only by
+ * its date when that date touches the dates in any time zone (ADR-0011); the
+ * Videos page takes such a date as given, so near an edge it can list one
+ * fewer than the count.
+ */
+function FoundVideos({ request, run }: { request: SyncRequest; run: SyncRun }) {
+  const count = run.discovered_count ?? 0;
+  const found = `${plural(count, "video")} found`;
+  const { from_date, to_date } = request;
+  if (
+    request.trigger !== "manual" ||
+    from_date === null ||
+    to_date === null ||
+    count === 0
+  ) {
+    return found;
+  }
+  const query = new URLSearchParams({
+    channel: run.channel.youtube_channel_id,
+    from: from_date,
+    to: to_date,
+  });
+  return (
+    <Link
+      href={`/videos?${query.toString()}`}
+      className="text-primary underline underline-offset-2"
+    >
+      {found}
+    </Link>
+  );
+}
+
+/**
  * How it went, in a sentence, naming the channel when there is one; never a
  * progress that was not measured, nor a cause the API did not give.
  */
@@ -103,7 +139,7 @@ function outcome(request: SyncRequest): ReactNode {
       case "succeeded":
         return (
           <>
-            {name} checked, {found} found.
+            {name} checked, <FoundVideos request={request} run={onlyRun} />.
           </>
         );
       case "failed":
@@ -135,14 +171,14 @@ function outcome(request: SyncRequest): ReactNode {
   }
 }
 
-function runOutcome(run: SyncRun) {
+function runOutcome(request: SyncRequest, run: SyncRun): ReactNode {
   switch (run.status) {
     case "pending":
       return "Waiting";
     case "running":
       return "Checking";
     case "succeeded":
-      return `${plural(run.discovered_count ?? 0, "video")} found`;
+      return <FoundVideos request={request} run={run} />;
     case "failed":
       return "Could not be checked";
     case "cancelled":
@@ -207,7 +243,9 @@ export function SyncRequestItem({
                 <span lang="" className="min-w-0 [overflow-wrap:anywhere]">
                   {channelName(run)}
                 </span>
-                <span className="text-muted-foreground">{runOutcome(run)}</span>
+                <span className="text-muted-foreground">
+                  {runOutcome(request, run)}
+                </span>
               </li>
             ))}
           </ul>
