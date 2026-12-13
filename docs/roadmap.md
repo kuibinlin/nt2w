@@ -105,7 +105,7 @@ Exit gate: AC-19, AC-20, AC-22, AC-24, AC-32; the webhook SSRF gate check.
 | 11 | Closing | The owner's last decisions recorded (SLOs, the speech model's size, the default summary model, ADR-0027); the exit gate checked | | Done (WI-036) |
 | 12 | Chat message polish | The title before the channel, the length, an age line for older videos, a pointer to NT2W without a link, Chinese overviews without stray spaces (UX-075 to 078, UX-100) | | Done (WI-033) |
 | 13 | Notifications page polish | UX-018, 021, 022, 071, 073, 074, 102, handed on by WI-032 | | In review (WI-037) |
-| 14 | Schedule page polish | UX-054, 057, 070, 099, handed on by WI-032 | | Not started |
+| 14 | Schedule page polish | UX-054, 057, 070, 099, handed on by WI-032; UX-099 went to WI-038; the owner dropped a custom calendar on 2026-12-13 | | In progress (WI-041): UX-054, the cheaper UX-057, UX-070 |
 | 15 | Channels and Admin polish | UX-008, 098, 101, handed on by WI-032 | | Not started |
 
 Exit gate: every row of `docs/traceability.md` has evidence; no Open decision remains that the first release needs.
