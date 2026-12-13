@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ChevronRightIcon, ListVideoIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useState } from "react";
 
 import {
   fetchVideosPage,
@@ -109,54 +110,12 @@ export function VideosPage() {
           pages={videos}
           showSummaries={false}
           empty={
-            channel === null && channels.data?.length === 0 ? (
-              <NoChannelsYet />
-            ) : hasDates ? (
-              <EmptyState
-                icon={<ListVideoIcon />}
-                title="No videos published on these dates"
-                description={
-                  channel === null
-                    ? "None of the videos of the channels you follow were published then."
-                    : "None of this channel's videos were published then, or it is paused."
-                }
-                action={
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    onClick={() => show({ from: null, to: null })}
-                  >
-                    Show all dates
-                  </Button>
-                }
-              />
-            ) : channel === null ? (
-              <EmptyState
-                icon={<ListVideoIcon />}
-                title="No videos yet"
-                description="Videos of the channels you follow appear here once their channels have been checked."
-                action={
-                  <Button asChild size="lg" variant="outline">
-                    <Link href="/channels">See your channels</Link>
-                  </Button>
-                }
-              />
-            ) : (
-              <EmptyState
-                icon={<ListVideoIcon />}
-                title="No videos from this channel"
-                description="Its videos appear here once it has been checked, while you follow it and it is not paused."
-                action={
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    onClick={() => show({ channel: null })}
-                  >
-                    Show all channels
-                  </Button>
-                }
-              />
-            )
+            <NoVideos
+              channel={channel}
+              hasDates={hasDates}
+              followsNone={channels.data?.length === 0}
+              show={show}
+            />
           }
           end={
             <p className="mt-6 text-center text-sm text-muted-foreground">
@@ -169,10 +128,89 @@ export function VideosPage() {
   );
 }
 
-/** A date from the address, if it is one ("2026-11-20"); anything else is ignored. */
+// The API's bounds: YouTube has no older videos, and later dates are no dates.
+const EARLIEST_DATE = "2005-01-01";
+const LATEST_DATE = "9000-01-01";
+
+/**
+ * A date the API takes ("2026-11-20"), or null for anything else: from the
+ * address, so ignored; or a date half typed on a keyboard ("0002-11-20"),
+ * so not applied yet.
+ */
 function calendarDate(text: string | null): string | null {
   if (text === null || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
-  return Number.isNaN(Date.parse(`${text}T00:00:00Z`)) ? null : text;
+  if (text < EARLIEST_DATE || text > LATEST_DATE) return null;
+  // A day the calendar does not have, such as 30 February, would roll over.
+  const day = new Date(`${text}T00:00:00Z`);
+  if (Number.isNaN(day.getTime())) return null;
+  return day.toISOString().slice(0, 10) === text ? text : null;
+}
+
+/** What an empty list means, for the channel and dates chosen, and the way out. */
+function NoVideos({
+  channel,
+  hasDates,
+  followsNone,
+  show,
+}: {
+  channel: string | null;
+  hasDates: boolean;
+  followsNone: boolean;
+  show: (changes: Partial<VideosFilter>) => void;
+}) {
+  if (channel === null && followsNone) return <NoChannelsYet />;
+  if (hasDates) {
+    return (
+      <EmptyState
+        icon={<ListVideoIcon />}
+        title="No videos published on these dates"
+        description={
+          channel === null
+            ? "None of the videos of the channels you follow were published then."
+            : "None of this channel's videos were published then, or it is paused."
+        }
+        action={
+          <Button
+            variant="outline"
+            size="lg"
+            onClick={() => show({ from: null, to: null })}
+          >
+            Show all dates
+          </Button>
+        }
+      />
+    );
+  }
+  if (channel === null) {
+    return (
+      <EmptyState
+        icon={<ListVideoIcon />}
+        title="No videos yet"
+        description="Videos of the channels you follow appear here once their channels have been checked."
+        action={
+          <Button asChild size="lg" variant="outline">
+            <Link href="/channels">See your channels</Link>
+          </Button>
+        }
+      />
+    );
+  }
+  return (
+    <EmptyState
+      icon={<ListVideoIcon />}
+      title="No videos from this channel"
+      description="Its videos appear here once it has been checked, while you follow it and it is not paused."
+      action={
+        <Button
+          variant="outline"
+          size="lg"
+          onClick={() => show({ channel: null })}
+        >
+          Show all channels
+        </Button>
+      }
+    />
+  );
 }
 
 /** "Published 20 Nov 2026 to 26 Nov 2026", for the dates chosen. */
@@ -224,35 +262,75 @@ function DatesFilter({
           />
           {hasDates ? "Change dates" : "Dates"}
         </summary>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2 md:w-[40rem]">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="videos-from" className="text-sm font-medium">
-              Published from
-            </label>
-            <Input
-              id="videos-from"
-              type="date"
-              value={from ?? ""}
-              max={to ?? undefined}
-              onChange={(event) => show({ from: event.target.value || null })}
-              className="h-11 md:text-base"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="videos-to" className="text-sm font-medium">
-              Published until
-            </label>
-            <Input
-              id="videos-to"
-              type="date"
-              value={to ?? ""}
-              min={from ?? undefined}
-              onChange={(event) => show({ to: event.target.value || null })}
-              className="h-11 md:text-base"
-            />
-          </div>
+        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+          <DateField
+            id="videos-from"
+            label="Published from"
+            chosen={from}
+            min={EARLIEST_DATE}
+            max={to ?? LATEST_DATE}
+            choose={(date) => show({ from: date })}
+          />
+          <DateField
+            id="videos-to"
+            label="Published until"
+            chosen={to}
+            min={from ?? EARLIEST_DATE}
+            max={LATEST_DATE}
+            choose={(date) => show({ to: date })}
+          />
         </div>
       </details>
+    </div>
+  );
+}
+
+/**
+ * One date field. What is typed is kept as a draft and chosen only once it is
+ * a whole date: typed on a keyboard, a year passes through 0002, 0020 and 0202
+ * on its way to 2026. The draft starts again whenever the chosen date changes
+ * elsewhere (Back, or "Show all dates").
+ */
+function DateField({
+  id,
+  label,
+  chosen,
+  min,
+  max,
+  choose,
+}: {
+  id: string;
+  label: string;
+  chosen: string | null;
+  min: string;
+  max: string;
+  choose: (date: string | null) => void;
+}) {
+  const [draft, setDraft] = useState(chosen ?? "");
+  const [draftFor, setDraftFor] = useState(chosen);
+  if (chosen !== draftFor) {
+    setDraftFor(chosen);
+    setDraft(chosen ?? "");
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </label>
+      <Input
+        id={id}
+        type="date"
+        value={draft}
+        min={min}
+        max={max}
+        onChange={(event) => {
+          const typed = event.target.value;
+          setDraft(typed);
+          if (typed === "") choose(null);
+          else if (calendarDate(typed) !== null) choose(typed);
+        }}
+        className="h-11 md:text-base"
+      />
     </div>
   );
 }

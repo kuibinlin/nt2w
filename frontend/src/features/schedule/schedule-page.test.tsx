@@ -561,14 +561,15 @@ describe("recent checks", () => {
       expect(linksNamed("2 videos found")).toEqual([
         "/videos?channel=UCabcdefghijklmnopqrstuv&from=2026-11-20&to=2026-11-26",
       ]);
-      expect(linksNamed("3 videos found")).toEqual([
-        "/videos?channel=UCexample000000000000000&from=2026-11-01&to=2026-11-02",
-      ]);
       expect(screen.getByText("<b>Example</b> Channel")).toBeTruthy();
       expect(screen.getByText("0 videos found")).toBeTruthy();
       expect(linksNamed("0 videos found")).toEqual([]);
-      // The sentence for all the channels has no link of its own.
+      // The sentence for all the channels links to all of them on those dates.
       expect(paragraph(/· 2 channels checked, 3 videos found\.$/)).toBeTruthy();
+      expect(linksNamed("3 videos found")).toEqual([
+        "/videos?from=2026-11-01&to=2026-11-02",
+        "/videos?channel=UCexample000000000000000&from=2026-11-01&to=2026-11-02",
+      ]);
     });
 
     it("links nothing for a scheduled check or a first sync, whose videos are in the Feed", async () => {
