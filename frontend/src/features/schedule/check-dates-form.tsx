@@ -101,7 +101,7 @@ export function CheckDatesForm({
       channel: ALL_CHANNELS,
     },
   });
-  const [dates, fromDate, toDate] = useWatch({
+  const [dates, chosenFrom, chosenTo] = useWatch({
     control,
     name: ["dates", "fromDate", "toDate"],
   });
@@ -200,12 +200,19 @@ export function CheckDatesForm({
 
       {(dates === "date" || dates === "range") && (
         <div className="space-y-2">
+          {/* Said before anything is sent, not learned from a refusal (UX-057). */}
+          {dates === "range" && (
+            <p id="check-range-limit" className="text-sm text-muted-foreground">
+              Up to {maxCheckDays} days from the first date to the last.
+            </p>
+          )}
           <div className="flex flex-wrap gap-4">
             <DateField
               id="check-from"
               label={dates === "range" ? "From" : "Date"}
               max={today}
-              chosen={fromDate}
+              chosen={chosenFrom}
+              hintId={dates === "range" ? "check-range-limit" : undefined}
               error={errors.fromDate?.message}
               registration={register("fromDate")}
             />
@@ -214,18 +221,13 @@ export function CheckDatesForm({
                 id="check-to"
                 label="To"
                 max={today}
-                chosen={toDate}
+                chosen={chosenTo}
+                hintId="check-range-limit"
                 error={errors.toDate?.message}
                 registration={register("toDate")}
               />
             )}
           </div>
-          {/* Said before anything is sent, not learned from a refusal (UX-057). */}
-          {dates === "range" && (
-            <p className="text-sm text-muted-foreground">
-              Up to {maxCheckDays} days.
-            </p>
-          )}
         </div>
       )}
 
@@ -282,6 +284,7 @@ function DateField({
   label,
   max,
   chosen,
+  hintId,
   error,
   registration,
 }: {
@@ -290,10 +293,12 @@ function DateField({
   max: string;
   /** YYYY-MM-DD, or empty until a whole date is chosen. */
   chosen: string;
+  /** A note about the field, read with it, such as the range's limit. */
+  hintId?: string | undefined;
   error: string | undefined;
   registration: UseFormRegisterReturn;
 }) {
-  const describedBy = [chosen && `${id}-chosen`, error && `${id}-error`]
+  const describedBy = [chosen && `${id}-chosen`, hintId, error && `${id}-error`]
     .filter(Boolean)
     .join(" ");
   return (

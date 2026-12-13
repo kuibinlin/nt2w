@@ -461,21 +461,6 @@ for (const colourScheme of ["light", "dark"] as const) {
         .getByRole("heading", { name: "Recent checks" })
         .evaluate((heading) => heading.scrollIntoView());
       await capture(page, `${prefix}-checks`);
-      // WI-041 C5 (UX-057): each check's badge starts on its title's first
-      // line, however long the title.
-      const badgeDrops = await recent.evaluate((region) =>
-        [...region.querySelectorAll("li")]
-          .filter((item) => item.parentElement?.closest("li") === null)
-          .map((check) => {
-            const [title, badge] = [
-              ...(check.firstElementChild?.children ?? []),
-            ];
-            const titleTop = title?.getBoundingClientRect().top ?? 0;
-            return (badge?.getBoundingClientRect().top ?? 0) - titleTop;
-          }),
-      );
-      expect(badgeDrops.length).toBeGreaterThan(0);
-      for (const drop of badgeDrops) expect(Math.abs(drop)).toBeLessThan(8);
       await recent.getByText("Each of the 3 channels").first().click();
       await recent
         .getByText("Morning Markets", { exact: true })

@@ -447,7 +447,19 @@ describe("checking a date, made clearer (WI-041)", () => {
   it("C1 (UX-054): with no channel switched on, says there is nothing to check and links to Channels instead of the form", async () => {
     serve(DEFAULT_SCHEDULE, [], (method, path) =>
       path === "/api/subscriptions"
-        ? json(200, { items: [], next_cursor: null })
+        ? json(200, {
+            // Paused: there is nothing to check.
+            items: [
+              {
+                id: "sub-1",
+                enabled: false,
+                created_at: "2026-12-01T00:00:00Z",
+                initial_sync_completed_at: "2026-12-01T00:01:00Z",
+                channel: run("Example Channel").channel,
+              },
+            ],
+            next_cursor: null,
+          })
         : null,
     );
     renderPage();
@@ -473,12 +485,19 @@ describe("checking a date, made clearer (WI-041)", () => {
     expect(screen.queryByText(/You have no channels switched on/)).toBeNull();
   });
 
-  it("C3, C4 (UX-057): says the range limit before anything is sent, and writes each chosen date out", async () => {
-    serve(DEFAULT_SCHEDULE, []);
+  it("C3, C4 (UX-057): says the operator's range limit before anything is sent, and writes each chosen date out", async () => {
+    serve({ ...DEFAULT_SCHEDULE, max_check_days: 14 }, []);
     renderPage();
 
     fireEvent.click(await screen.findByLabelText("Several dates"));
-    expect(screen.getByText("Up to 31 days.")).toBeTruthy();
+    expect(
+      screen.getByText("Up to 14 days from the first date to the last."),
+    ).toBeTruthy();
+    for (const field of ["From", "To"]) {
+      expect(
+        screen.getByLabelText(field).getAttribute("aria-describedby"),
+      ).toContain("check-range-limit");
+    }
     fireEvent.change(screen.getByLabelText("From"), {
       target: { value: "2026-11-28" },
     });
@@ -535,6 +554,27 @@ describe("leaving with unsaved changes (WI-041 C6, UX-070)", () => {
     ).toBeNull();
     expect(document.activeElement).toBe(settings);
     expect(statusTexts()).toContain("Not saved yet.");
+  });
+
+  it("does not ask again by itself once the changes are saved", async () => {
+    serve(DEFAULT_SCHEDULE, []);
+    renderPage();
+    await changeATime();
+    fireEvent.click(
+      screen.getByRole("link", { name: "Change it in Settings" }),
+    );
+    screen.getByRole("group", { name: "Leave without saving?" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save schedule" }));
+    await waitFor(() => expect(statusTexts()).not.toContain("Not saved yet."));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove check time 1" }),
+    );
+
+    await waitFor(() => expect(statusTexts()).toContain("Not saved yet."));
+    expect(
+      screen.queryByRole("group", { name: "Leave without saving?" }),
+    ).toBeNull();
   });
 
   it("follows the link at once when nothing is unsaved", async () => {

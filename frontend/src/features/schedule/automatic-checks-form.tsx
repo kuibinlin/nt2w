@@ -112,6 +112,9 @@ export function AutomaticChecksForm({ schedule }: { schedule: Schedule }) {
   const times = useFieldArray({ control, name: "times" });
   const [askingToLeave, setAskingToLeave] = useState(false);
   const settingsLink = useRef<HTMLAnchorElement>(null);
+  // Saved or undone meanwhile: the question is answered, and must not come
+  // back, taking the focus, at the next edit.
+  if (askingToLeave && !isDirty) setAskingToLeave(false);
 
   // Closing or reloading the tab with unsaved changes asks first; the
   // browser's own prompt is the only one a page may show then (UX-070).
@@ -120,6 +123,7 @@ export function AutomaticChecksForm({ schedule }: { schedule: Schedule }) {
     function warn(event: BeforeUnloadEvent) {
       event.preventDefault();
     }
+    // iOS Safari shows no prompt at all; nothing more can be done there.
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [isDirty]);
@@ -196,7 +200,7 @@ export function AutomaticChecksForm({ schedule }: { schedule: Schedule }) {
         <Link
           ref={settingsLink}
           href="/settings"
-          className="font-medium text-primary underline-offset-4 hover:underline"
+          className="font-medium text-primary underline underline-offset-4"
           onClick={(event) => {
             if (!isDirty) return;
             event.preventDefault();
@@ -206,7 +210,7 @@ export function AutomaticChecksForm({ schedule }: { schedule: Schedule }) {
           Change it in Settings
         </Link>
       </p>
-      {askingToLeave && isDirty && (
+      {askingToLeave && (
         <LeaveQuestion
           onStay={() => {
             setAskingToLeave(false);
@@ -363,9 +367,10 @@ function LeaveQuestion({ onStay }: { onStay: () => void }) {
     <div
       role="group"
       aria-label="Leave without saving?"
+      aria-describedby="leave-question-detail"
       className="rounded-md bg-muted p-3"
     >
-      <p className="text-sm">
+      <p id="leave-question-detail" className="text-sm">
         Your changes to the automatic checks are not saved yet. Leave without
         saving them?
       </p>
