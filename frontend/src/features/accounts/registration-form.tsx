@@ -106,11 +106,17 @@ export function RegistrationForm() {
   }
 
   if (sent) {
+    // The same words whether or not an account was made: a username or email
+    // another account has is not refused, so that nobody learns who has an
+    // account here (spec section 17.2). They say so, so that nobody waits
+    // for an approval that will not come (UX-111).
     return (
       <p role="status" className="text-base">
-        Your request is sent. An administrator will look at it. No email will
-        tell you when they have approved it: try signing in later, with the
-        username and password you chose.
+        Your request is sent. If no account here already uses this username or
+        email address, an administrator will look at it. No email will tell you
+        when they have approved it: try signing in later, with the username and
+        password you chose. If you already have an account, sign in with that
+        one.
       </p>
     );
   }

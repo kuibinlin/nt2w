@@ -43,8 +43,15 @@ describe("RegistrationForm", () => {
 
     fillIn("dave");
 
-    expect((await screen.findByRole("status")).textContent).toContain(
-      "An administrator will look at it",
+    const sent = (await screen.findByRole("status")).textContent;
+    expect(sent).toContain("an administrator will look at it");
+    // UX-111: the same answer comes when an account already has the username
+    // or email, so it says that nothing waits for approval then.
+    expect(sent).toContain(
+      "If no account here already uses this username or email address",
+    );
+    expect(sent).toContain(
+      "If you already have an account, sign in with that one.",
     );
   });
 
