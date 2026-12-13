@@ -41,7 +41,7 @@ From a clean host to a running NT2W that people reach over HTTPS, that tells som
    make install
    ```
 
-   `make install` installs the locked dependencies, sets the repository's git hooks, and writes a short `.env`, readable by you only: random PostgreSQL and Redis passwords, a random notification key, and `NT2W_SESSION_COOKIE_SECURE=false` for plain HTTP on this machine. It never overwrites an existing `.env`. `.env` holds secrets: never commit, share or paste it.
+   `make install` installs the locked dependencies, sets the repository's git hooks, and writes a short `.env`, readable by you only: random PostgreSQL and Redis passwords, a random notification key, `NT2W_SESSION_COOKIE_SECURE=false` for plain HTTP, and `NT2W_LAN_ACCESS=true`, which lets other devices on your network open NT2W over plain HTTP. On a server with a public address, or a laptop that joins other networks, set it to `false` in `.env` before the first `make up`: "your network" is then wider than a network you trust (section 6). It never overwrites an existing `.env`. `.env` holds secrets: never commit, share or paste it.
 
 2. Back up the notification key, once, somewhere apart from the database's backups (section 9):
 
@@ -58,7 +58,7 @@ Set these before anyone else uses the instance:
 | Setting | Why |
 |---|---|
 | `NT2W_SESSION_COOKIE_SECURE=true` | `make install` writes `false`, for plain HTTP. Over HTTPS it must be `true`, or the session cookie could be sent unencrypted |
-| `NT2W_LAN_ACCESS=false` | `make install` writes `true`, so that other devices on a network you trust can open NT2W over plain HTTP (ADR-0029). Behind a reverse proxy with HTTPS it must be `false`, or anyone on the network could go around the proxy (section 6) |
+| `NT2W_LAN_ACCESS=false` | `make install` writes `true`, so that other devices on a network you trust can open NT2W over plain HTTP (ADR-0029). Behind a reverse proxy with HTTPS it must be `false`, or anyone on the network could go around the proxy (section 6); `make up` refuses `true` while `NT2W_TRUSTED_PROXY_HOPS` is above 0 |
 | `NT2W_PUBLIC_URL` | The address at which users reach NT2W, such as `https://nt2w.example.org`. Notifications then link to the video's page here, and alerts to the Admin jobs page. Without it, notifications link to YouTube only |
 | `NT2W_TRUSTED_PROXY_HOPS=1` | Behind one reverse proxy (section 6). With `0`, the default, every request seems to come from the frontend: sign-in and registration are then not limited per client, and the API warns at every start (ADR-0024) |
 | `NT2W_DEFAULT_TIMEZONE` | The time zone of every user who has not chosen their own (`Asia/Singapore` by default) |
@@ -116,7 +116,7 @@ COMPOSE_FILE=compose.yaml:compose.native-transcription.yaml:compose.native-summa
 
 1. `make up` builds the images, starts the stack and waits until every service reports healthy. The `migrate` job brings the database's schema up to date before the API starts.
 2. `make create-admin ADMIN_USERNAME=<name> ADMIN_EMAIL=<address>` asks for the password twice. It refuses once an administrator exists.
-3. Sign in at http://127.0.0.1:3000 (or your `NT2W_PORT`), or, while `NT2W_LAN_ACCESS=true`, from another device at `http://<this machine's address>:3000` (`hostname -I` on Ubuntu shows the address). On the **Notifications** page, add a destination (Telegram, Google Chat or Slack) and send a test: alerts reach administrators there (section 8).
+3. Sign in at http://127.0.0.1:3000 (or your `NT2W_PORT`), or, while `NT2W_LAN_ACCESS=true`, from another device at `http://<this machine's address>:3000` (`hostname -I` shows the address on Ubuntu, `ipconfig getifaddr en0` on a Mac). On the **Notifications** page, add a destination (Telegram, Google Chat or Slack) and send a test: alerts reach administrators there (section 8).
 
 `make down` stops the stack and keeps the data. `docker compose ps` shows each service and its health.
 

@@ -36,9 +36,9 @@ SECRETS = {"NT2W_POSTGRES_PASSWORD", "NT2W_REDIS_PASSWORD", "NT2W_NOTIFICATION_K
 # Section 5 of `.env.example`: compose.yaml builds these for the containers itself.
 COMPOSE_BUILDS_ITSELF = {"NT2W_DATABASE_URL", "NT2W_REDIS_URL", "NT2W_API_INTERNAL_URL"}
 
-# Read by `make up`, which gives the containers what it makes of it
-# (scripts/listen-address.sh, ADR-0029); `make up` sets this other name, so no
-# operator does.
+# ADR-0029: `make up` reads NT2W_LAN_ACCESS, not a container, and sets
+# NT2W_LISTEN_ADDRESS from it for Compose, so `.env` never sets that one
+# (scripts/listen-address.sh).
 READ_BY_MAKE_UP = {"NT2W_LAN_ACCESS"}
 SET_BY_MAKE_UP = {"NT2W_LISTEN_ADDRESS"}
 

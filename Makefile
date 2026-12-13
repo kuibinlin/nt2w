@@ -59,8 +59,9 @@ api-types: ## Regenerate the frontend's API types after changing the API
 
 up: ## Build and start the stack, with the parts .env chooses; the frontend is on http://127.0.0.1:3000, and on the local network with NT2W_LAN_ACCESS=true
 	scripts/check-env.sh
-	scripts/summary-model-native.sh start
-	address=$$(scripts/listen-address.sh) && NT2W_LISTEN_ADDRESS=$$address docker compose up --build --detach --wait
+	address=$$(scripts/listen-address.sh) && \
+	  scripts/summary-model-native.sh start && \
+	  NT2W_LISTEN_ADDRESS=$$address docker compose up --build --detach --wait
 	scripts/transcription-worker-native.sh start
 
 down: ## Stop the stack, keeping the database and the models
