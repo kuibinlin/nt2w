@@ -70,7 +70,10 @@ def test_c1_only_the_newest_dumps_are_kept_and_other_files_are_left_alone(
 def test_c3_each_backup_is_recorded_with_its_file_and_size(
     backup_server: BackupServer, migrated_database_url: str
 ) -> None:
-    before = datetime.now(UTC).replace(microsecond=0)
+    # The service writes its times from the container's clock, which can run a second or more
+    # behind the host's in a Docker virtual machine on a Mac, so the lower bound is read from
+    # the same clock.
+    before = datetime.fromtimestamp(int(backup_server.shell("date +%s")), UTC)
 
     outcome = backup_server.run(["nt2w-backup", "once"], database_name(migrated_database_url))
 
