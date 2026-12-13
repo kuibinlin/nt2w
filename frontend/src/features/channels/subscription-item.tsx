@@ -24,7 +24,7 @@ function syncStatus(subscription: Subscription, timeZone: string) {
     return "Paused: hidden from your feed and search, and not checked";
   }
   if (subscription.first_sync_failed) {
-    return "First sync failed: its videos have not been looked for yet";
+    return "First sync failed: this channel's recent videos have not been checked yet";
   }
   if (subscription.initial_sync_completed_at === null) {
     return "Waiting for first sync";
@@ -35,9 +35,10 @@ function syncStatus(subscription: Subscription, timeZone: string) {
 
 /**
  * One followed channel: its name, its sync status, and pause, resume and
- * remove; a first sync that failed can be started again at once (UX-098). Removing asks once, says what is lost, and offers pausing instead
+ * remove. Removing asks once, says what is lost, and offers pausing instead
  * (design brief, principle 6). After each action the keyboard focus stays on
- * a control of this row, so nobody is sent back to the top of the page.
+ * a control of this row, so nobody is sent back to the top of the page. A
+ * first sync that failed can be started again at once (UX-098).
  */
 export function SubscriptionItem({
   subscription,
@@ -80,10 +81,15 @@ export function SubscriptionItem({
   const restart = useMutation({
     mutationFn: () => restartFailedFirstSync(subscription.id),
     onMutate: () => setLatestAction("restart"),
-    onSuccess: async () => {
-      // The button goes once the list is fresh; Pause stays in its place.
+    onSuccess: async (updated) => {
+      // The button goes once the list is fresh; Pause or Resume stays in its place.
       toggleButton.current?.focus();
-      onAnnounce(`Started the first sync of ${label} again.`);
+      // Paused meanwhile, from another tab: the API changed nothing.
+      onAnnounce(
+        updated.enabled
+          ? `Started the first sync of ${label} again.`
+          : `${label} is paused; resume it to start its first sync.`,
+      );
       await refreshList();
     },
   });

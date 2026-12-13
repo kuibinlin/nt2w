@@ -45,14 +45,14 @@ export function DestinationList({
 
   const items = destinations.data.pages.flatMap((page) => page.items);
   // Without the server's notification key nothing can be added, tested or sent.
-  const canAdd = destinations.data.pages[0]?.can_add ?? true;
+  const serverCanSend = destinations.data.pages[0]?.can_add ?? true;
   if (items.length === 0) {
     return (
       <EmptyState
         icon={<BellIcon />}
         title="No destinations yet"
         description={
-          canAdd
+          serverCanSend
             ? "Add one above and send it a test message. Summaries of new videos are then sent there."
             : "Once notifications are set up on this server, you can add one here."
         }
@@ -84,7 +84,7 @@ export function DestinationList({
           <DestinationItem
             key={destination.id}
             destination={destination}
-            canSend={canAdd}
+            canSend={serverCanSend}
             onAnnounce={onAnnounce}
             onRemoved={announceRemoval}
           />

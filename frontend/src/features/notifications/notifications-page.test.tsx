@@ -763,6 +763,28 @@ describe("a server with no notification key (WI-037 C4, UX-018)", () => {
     expect(within(team).getByRole("button", { name: "Remove" })).toBeTruthy();
   });
 
+  it("WI-039 C8: turning a destination on does not promise what cannot be sent", async () => {
+    serve([], (method) =>
+      method === "GET"
+        ? json(200, {
+            items: [destination("2", "Old", { enabled: false })],
+            next_cursor: null,
+            can_add: false,
+          })
+        : json(200, destination("2", "Old", { enabled: true })),
+    );
+    renderPage();
+    await screen.findByText("Old");
+
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+
+    expect(
+      await screen.findByText(
+        "Turned on Old. Nothing can be sent there until notifications are set up on this server.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("shows the form when destinations can be added", async () => {
     serve([]);
     renderPage();

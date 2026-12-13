@@ -315,7 +315,7 @@ describe("following a channel", () => {
     renderPage();
     await screen.findByText("No channels yet");
     const detail =
-      "You have followed or resumed 20 channels in the last hour. Try again in 12 minutes.";
+      "You have reached the limit of 20 channels followed, resumed or retried in an hour. Try again in 12 minutes.";
     fetchMock.mockResolvedValueOnce(
       json(429, { code: "too_many_follows", detail }),
     );
@@ -521,7 +521,7 @@ describe("a first sync that failed (WI-039 C6, UX-098)", () => {
     renderPage();
     await screen.findByText("Example Channel");
     const detail =
-      "You have started 20 channels' first syncs in the last hour. Try again in 12 minutes.";
+      "You have reached the limit of 20 channels followed, resumed or retried in an hour. Try again in 12 minutes.";
     fetchMock.mockResolvedValueOnce(
       json(429, { code: "too_many_follows", detail }),
     );

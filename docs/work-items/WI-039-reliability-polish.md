@@ -14,7 +14,8 @@ Approved by the owner's plan of 2026-12-13 (the reliability slice, third of five
 
 ## In scope
 
-- **UX-098.** The subscription answer gains `first_sync_failed`: the subscription is on, its first sync has not finished, and the latest first sync's job failed. A new route, `POST /subscriptions/{id}/first-sync`, starts the first sync again when, and only when, that is true; otherwise it changes nothing. A restart counts against the hourly follow limit, as following and resuming do (ADR-0020), and is refused at the limit with when to try again. The row says "First sync failed" and has a "Try again" button.
+- **UX-098.** The subscription answer gains `first_sync_failed`: the subscription is on, its first sync has not finished, and the latest first sync ended without success (its job finished, and the job or the run failed). A new route, `POST /subscriptions/{id}/first-sync`, starts the first sync again when, and only when, that is true; otherwise it changes nothing. A restart counts against the hourly follow limit, as following and resuming do (ADR-0020), and is refused at the limit with when to try again. The row says "First sync failed" and has a "Try again" button.
+- **The hourly limit refuses a resume too.** Spec §11 says a user "follows or resumes at most `NT2W_FOLLOWS_PER_HOUR` channels in an hour", and one more answers 429; the code counted a resume but never refused one, so pausing and resuming a channel whose first sync never finished asked YouTube without limit (found by the security review). One refusal message now serves following, resuming and retrying.
 - **UX-101.** A decided account stays in the waiting list, at the same height, with "Approved X: they can sign in now." or "Rejected X. …" in place of its buttons; the keyboard focus moves to that sentence.
 - **UX-103.** When the server cannot add destinations (`can_add` false), a destination that is on says "On, but nothing can be sent until notifications are set up on this server." in place of "On: new summaries are sent here.", and no row has a "Send test message" button. Turning off and removing stay.
 
@@ -22,7 +23,6 @@ Approved by the owner's plan of 2026-12-13 (the reliability slice, third of five
 
 - The scheduler's own retry of a failed first sync at each check (`scheduling/tick.py`) stays as it is; the owner chose no automatic change.
 - Showing the failure's technical reason: `last_error` holds YouTube's and yt-dlp's wording, which is not written for the person and may name internals. The row says it failed and offers the retry; the Schedule page keeps the per-run detail.
-- Refusing a resume at the hourly limit: resuming already counts towards the limit, but is not refused at it (WI-020's choice). Recorded under Follow-ups.
 - UX-008 (Channels and Admin polish) waits for the owner's watch of real people using NT2W (plan of 2026-12-13).
 
 ## Criteria and test plan
@@ -35,8 +35,9 @@ Approved by the owner's plan of 2026-12-13 (the reliability slice, third of five
 | C4 | Another user's subscription, a missing one and a malformed ID get the same 404; the route needs a signed-in user and refuses a request from another site | integration | Second user posts to the first user's ID; signed-out and cross-site posts |
 | C5 | A restart past the hourly follow limit is answered 429 with Retry-After and writes nothing; a restart counts against the limit | integration | Limit of two: follow two, fail one, restart (refused); follow one, fail it, restart, then a follow is refused |
 | C6 | The row says "First sync failed" with a "Try again" button; pressing it calls the route, refreshes the list and announces it; a refusal is shown in the row; a paused row offers no retry | component | Vitest with the fake API |
-| C7 | After Approve or Reject the account's row stays, the same height, says the outcome where its buttons were, and has the focus; the next row's buttons do not move | component | Vitest; the browser test checks the next row's position |
-| C8 | With `can_add` false each destination says nothing can be sent there and has no test button; with it true, rows are as before | component | Vitest |
+| C7 | After Approve or Reject the account's row stays, the same height, says the outcome where its buttons were, and has the focus, so the next row's buttons do not move | component | Vitest; the browser test checks the row's height before and after |
+| C8 | With `can_add` false a destination that is on says nothing can be sent there, turning one on does not promise it, and no row has a test button; with it true, rows are as before | component | Vitest |
+| C9 | Resuming a channel whose first sync never finished, past the hourly limit, is answered 429 with Retry-After, stays paused and starts nothing; resuming one whose first sync finished is not limited | integration | Limit of two: follow two, pause one, resume it |
 
 Failure cases: wrong user (C4) · duplicate (C3) · rate limit (C5) · a refused retry shown to the person (C6).
 
@@ -48,9 +49,9 @@ Failure cases: wrong user (C4) · duplicate (C3) · rate limit (C5) · a refused
 
 ## Approach
 
-- **Where "failed" comes from.** The first sync's job, not the run: the job's last attempt failing is what ends a first sync (a run left pending by a killed worker has a failed job too), and the scheduling feature's progress reads it the same way. The condition is one SQL expression beside the subscription queries, loaded with each subscription the routes answer with (`with_expression`), so that the list and each change answer alike. A subscription is read afresh at the end of a change, so the answer includes the first sync the change started.
+- **Where "failed" comes from.** The latest first sync's job has finished, and the job failed (which includes a run a killed worker left pending) or the run did (a worker stopped after marking the run failed gives its job back, and the next attempt, with nothing to do, succeeds: found by the reliability review). The Schedule page reads a run the same way (`scheduling/progress.py`). The condition is one SQL expression beside the subscription queries, loaded with each subscription the routes answer with (`with_expression`), so that the list and each change answer alike. A subscription is read afresh at the end of a change, so the answer includes the first sync the change started.
 - **Why not reuse the scheduling feature's progress.** Scheduling sits above channels (import layers); channels cannot import it, and the one condition is short.
-- **The restart** takes the subscription's row lock, as resuming does, re-checks the condition under it, checks the hourly limit, and calls `start_initial_sync`, which already refuses a second active job for the key. A no-op answers 200 with the subscription as it is: the person sees its present state.
+- **The restart** takes the user's row lock, as following does (and now resuming), reads the condition under it, checks the hourly limit, and calls `start_initial_sync`, which already refuses a second active job for the key. A no-op answers 200 with the subscription as it is: the person sees its present state.
 
 ## Steps
 
@@ -63,7 +64,7 @@ Failure cases: wrong user (C4) · duplicate (C3) · rate limit (C5) · a refused
 
 ## Progress
 
-2026-12-13: started from the owner's plan; branch `wi-039-reliability-polish` from `main` at #28.
+2026-12-13: started from the owner's plan; branch `wi-039-reliability-polish` from `main` at #28. Built C1 to C9; reviews answered.
 
 ## Done checklist
 
@@ -81,3 +82,8 @@ Failure cases: wrong user (C4) · duplicate (C3) · rate limit (C5) · a refused
 ## Evidence
 
 ## Follow-ups
+
+- **Why a first sync failed is not shown anywhere a person can read it.** The Channels row and the Schedule page both say only that it failed; `last_error` holds YouTube's and yt-dlp's wording. A short reason in the person's words (channel gone, YouTube unreachable) would tell them whether trying again can help. A row in `docs/ux/findings.md` (UX-104).
+- **The scheduler's own restarts count against the hourly limit.** `scheduling/tick.py` restarts a failed first sync at each check through `start_initial_sync`, which writes a first-sync request in the user's name; a person with several failing channels can find following refused after a check. Pre-existing (WI-019, WI-029); the refusal no longer says "you have followed", only that the limit is reached.
+- **The waiting count does not include decided rows.** After an approval the heading says "(4)" above five rows, one decided, until the page is next loaded. Left: the decided row says what happened.
+- **Old failure advice on a server that cannot send.** A destination's last failure may end with the platform's "remove it and add it again", which cannot be done while the key is missing (UX-105).

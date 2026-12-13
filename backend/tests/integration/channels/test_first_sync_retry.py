@@ -63,6 +63,33 @@ def test_c1_a_first_sync_whose_job_failed_is_listed_as_failed(
     assert listed(first)["first_sync_failed"] is True
 
 
+def test_c1_a_first_sync_whose_run_failed_is_failed_even_if_its_job_then_succeeded(
+    two_users: TwoUsers, api_settings: Settings
+) -> None:
+    # A worker stopped after marking the run failed gives its job back; the
+    # next attempt finds no run to do and succeeds. The Schedule page shows the
+    # run failed, and so does this.
+    first = two_users.first
+    subscription = follow(first)
+    set_jobs(api_settings, "succeeded")
+    run_sql(api_settings, "UPDATE sync_history SET status = 'failed', completed_at = now()")
+
+    assert listed(first)["first_sync_failed"] is True
+    assert restart(first, subscription["id"]).json()["first_sync_failed"] is False
+    assert first_syncs_started(api_settings) == [(2, 2, 2)]
+
+
+def test_c1_a_run_marked_failed_while_its_job_still_runs_is_not_failed_yet(
+    two_users: TwoUsers, api_settings: Settings
+) -> None:
+    first = two_users.first
+    follow(first)
+    set_jobs(api_settings, "running")
+    run_sql(api_settings, "UPDATE sync_history SET status = 'failed', completed_at = now()")
+
+    assert listed(first)["first_sync_failed"] is False
+
+
 def test_c1_a_first_sync_waiting_running_or_retrying_is_not_failed(
     two_users: TwoUsers, api_settings: Settings
 ) -> None:
@@ -109,6 +136,34 @@ def test_c1_resuming_answers_with_the_first_sync_it_started(
     resumed = first.patch(f"/subscriptions/{subscription['id']}", json={"enabled": True})
 
     assert resumed.json()["first_sync_failed"] is False
+    assert listed(first)["first_sync_failed"] is False
+
+
+def test_c1_a_failed_check_of_past_dates_is_not_a_failed_first_sync(
+    two_users: TwoUsers, api_settings: Settings
+) -> None:
+    first = two_users.first
+    subscription = follow(first)
+    asked = first.post(
+        "/sync-requests",
+        json={
+            "from_date": "2025-01-06",
+            "to_date": "2025-01-06",
+            "subscription_id": subscription["id"],
+        },
+    )
+    assert asked.status_code == HTTPStatus.ACCEPTED, asked.text
+    run_sql(
+        api_settings,
+        "UPDATE processing_jobs SET status = 'failed' WHERE id IN (SELECT r.job_id"
+        " FROM sync_history r JOIN sync_requests q ON q.id = r.request_id"
+        " WHERE q.trigger_type = 'manual')",
+    )
+
+    assert run_sql(api_settings, "SELECT status FROM processing_jobs ORDER BY created_at") == [
+        ("queued",),
+        ("failed",),
+    ]
     assert listed(first)["first_sync_failed"] is False
 
 
@@ -214,31 +269,3 @@ def test_c4_another_users_subscription_answers_like_a_missing_one_and_starts_not
         assert response.json()["detail"] == "You do not follow a channel with this ID."
     assert first_syncs_started(api_settings) == [(1, 1, 1)]
     assert listed(first)["first_sync_failed"] is True
-
-
-def test_c1_a_failed_check_of_past_dates_is_not_a_failed_first_sync(
-    two_users: TwoUsers, api_settings: Settings
-) -> None:
-    first = two_users.first
-    subscription = follow(first)
-    asked = first.post(
-        "/sync-requests",
-        json={
-            "from_date": "2025-01-06",
-            "to_date": "2025-01-06",
-            "subscription_id": subscription["id"],
-        },
-    )
-    assert asked.status_code == HTTPStatus.ACCEPTED, asked.text
-    run_sql(
-        api_settings,
-        "UPDATE processing_jobs SET status = 'failed' WHERE id IN (SELECT r.job_id"
-        " FROM sync_history r JOIN sync_requests q ON q.id = r.request_id"
-        " WHERE q.trigger_type = 'manual')",
-    )
-
-    assert run_sql(api_settings, "SELECT status FROM processing_jobs ORDER BY created_at") == [
-        ("queued",),
-        ("failed",),
-    ]
-    assert listed(first)["first_sync_failed"] is False

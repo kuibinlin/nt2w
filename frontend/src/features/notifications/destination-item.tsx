@@ -62,9 +62,11 @@ export function DestinationItem({
       setConfirmingRemoval(false);
       toggleButton.current?.focus();
       onAnnounce(
-        updated.enabled
-          ? `Turned on ${name}. Summaries of new videos will be sent there.`
-          : `Turned off ${name}. Nothing is sent there until you turn it on.`,
+        !updated.enabled
+          ? `Turned off ${name}. Nothing is sent there until you turn it on.`
+          : canSend
+            ? `Turned on ${name}. Summaries of new videos will be sent there.`
+            : `Turned on ${name}. Nothing can be sent there until notifications are set up on this server.`,
       );
       await refreshList();
     },
