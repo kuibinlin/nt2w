@@ -37,8 +37,9 @@ interface Destination {
 }
 
 const primaryDestinations: Destination[] = [
-  { href: "/", label: "Feed", icon: NewspaperIcon },
+  // Search comes first, though the Feed stays the home page (design brief).
   { href: "/search", label: "Search", icon: SearchIcon },
+  { href: "/", label: "Feed", icon: NewspaperIcon },
   { href: "/channels", label: "Channels", icon: TvIcon },
 ];
 

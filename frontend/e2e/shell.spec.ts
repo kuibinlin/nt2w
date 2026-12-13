@@ -195,7 +195,7 @@ test("C7: the keyboard reaches the skip link, every navigation item and the acco
   await expect(skipLink).toBeFocused();
   expect((await box(skipLink)).width).toBeGreaterThan(24);
 
-  for (const name of ["Feed", "Search", "Channels"]) {
+  for (const name of ["Search", "Feed", "Channels"]) {
     await page.keyboard.press("Tab");
     const link = mainNavigation(page).getByRole("link", { name });
     await expect(link).toBeFocused();

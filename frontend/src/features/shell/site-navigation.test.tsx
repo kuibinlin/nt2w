@@ -23,13 +23,13 @@ describe("SiteNavigation", () => {
     pathname = "/";
   });
 
-  it("offers Feed, Search, Channels and Account, in that order", () => {
+  it("offers Search, Feed, Channels and Account, in that order", () => {
     render(<SiteNavigation user={user} />);
 
     const items = mainNavigation()
       .getAllByRole("listitem")
       .map((item) => item.textContent);
-    expect(items).toEqual(["Feed", "Search", "Channels", "Account"]);
+    expect(items).toEqual(["Search", "Feed", "Channels", "Account"]);
     expect(
       mainNavigation()
         .getByRole("link", { name: "Search" })
