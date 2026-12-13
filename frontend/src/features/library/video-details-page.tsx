@@ -195,7 +195,13 @@ function VideoHeader({ video }: { video: VideoDetails }) {
         lang=""
         className="text-sm font-medium [overflow-wrap:anywhere] text-muted-foreground"
       >
-        {channelName(video)}
+        {/* The channel's other videos in NT2W (WI-038). */}
+        <Link
+          href={`/videos?channel=${encodeURIComponent(video.channel.youtube_channel_id)}`}
+          className="text-primary underline-offset-4 hover:underline"
+        >
+          {channelName(video)}
+        </Link>
       </p>
       <h1
         lang=""
