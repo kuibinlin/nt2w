@@ -428,7 +428,7 @@ Pagination and error responses are defined by ADR-0002 (2026-12-07): cursor pagi
 ## 12. Non-functional requirements
 
 - **Reliability:** durable stage completion, retry/backoff, recovery of abandoned jobs, no unnecessary repeated AI work.
-- **Security:** authenticated access, server-side authorisation, secret redaction, safe webhook validation, safe subprocess invocation without shell interpolation, dependency updates, protected database and model services. For network access beyond localhost, configure appropriate TLS and access controls.
+- **Security:** authenticated access, server-side authorisation, secret redaction, safe webhook validation, safe subprocess invocation without shell interpolation, dependency updates, protected database and model services. For network access beyond localhost, configure appropriate TLS and access controls. The one exception is a trusted local network (ADR-0029): a new install answers there over plain HTTP while the switch `NT2W_LAN_ACCESS` is true, which `make install` sets, so that it can be tried from a phone; behind a reverse proxy with HTTPS the switch is false.
 - **Privacy:** local storage and ASR; clearly disclose external LLM use or outgoing notification content. Do not send transcript text to an external model unless configured to do so.
 - **Operations:** structured logs with run/job/video IDs, useful failure status, health checks, documented database backup/restore and migration process.
 - **Performance:** bounded concurrent GPU jobs, paginated search and feeds, configurable download/processing timeouts. Numeric performance targets TBD after workload and hardware profiling.
@@ -897,6 +897,7 @@ Dongle's pipeline tests run without models, YouTube or a database, using fake mo
 
 ## 20. Revision history and unresolved approvals
 
+- v0.5, revised 2026-12-13 (owner's decision, ADR-0029): section 12's security requirement names its one exception to TLS beyond localhost: a new install answers on a trusted local network over plain HTTP while `NT2W_LAN_ACCESS` is true, which `make install` sets; behind a reverse proxy with HTTPS it is false. No other requirement changes.
 - v0.5, revised 2026-12-13 (owner's decision, UX-112): section 17.8 gains a sixth alert condition: while an account request waits for approval, administrators are told through their notification destinations, once and again after `NT2W_ALERT_REPEAT_HOURS` while it waits, with how many requests wait and a link to the Admin accounts page, never the asker's username or email. No other requirement changes.
 - v0.5, revised 2026-12-13 (WI-039, the owner's plan of that date for UX-098): section 11 lists `POST /subscriptions/{id}/first-sync`, which starts a failed first sync again, and records that such a restart counts against the hourly follow limit; the limit's refusal of a resume, which this section already required, is now built.
 - v0.5, revised 2026-12-12 (owner's decision, ADR-0003's amendment of that date): sections 16, 18.2 and 19.10 name the transcription environment's folder `asr-env/`, which was `asr/`: it holds an environment and no code, and the backend package `asr` holds the code. The Compose profile, the image stage and the backend package keep the name `asr`. No requirement changes.
