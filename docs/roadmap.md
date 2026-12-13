@@ -107,5 +107,6 @@ Exit gate: AC-19, AC-20, AC-22, AC-24, AC-32; the webhook SSRF gate check.
 | 13 | Notifications page polish | UX-018, 021, 022, 071, 073, 074, 102, handed on by WI-032 | | In review (WI-037) |
 | 14 | Schedule page polish | UX-054, 057, 070, 099, handed on by WI-032 | | Not started |
 | 15 | Channels and Admin polish | UX-008, 098, 101, handed on by WI-032 | | Not started |
+| 18 | Feed polish | UX-093, UX-094 (owner's plan of 2026-12-13) | | In progress (WI-040) |
 
 Exit gate: every row of `docs/traceability.md` has evidence; no Open decision remains that the first release needs.
