@@ -183,13 +183,15 @@ describe("Feed", () => {
     for (const item of items) {
       const label = within(item).getByText("Machine-written summary:");
       expect(label.getAttribute("lang")).toBe("en");
-      // The label opens the overview's own paragraph, so it costs no line.
-      expect(label.parentElement?.className).toContain("line-clamp-4");
+      // The label opens the overview's own paragraph, read before it.
+      expect(label.parentElement?.textContent).toMatch(
+        /^Machine-written summary: \S/,
+      );
     }
     const chinese = within(items[1]!).getByText("新加坡在人工智能上投入很多。");
     expect(chinese.getAttribute("lang")).toBe("zh");
-    expect(chinese.parentElement).toBe(
-      within(items[1]!).getByText("Machine-written summary:").parentElement,
+    expect(chinese.parentElement?.textContent).toBe(
+      "Machine-written summary: 新加坡在人工智能上投入很多。",
     );
   });
 
