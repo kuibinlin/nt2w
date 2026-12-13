@@ -1,6 +1,6 @@
 # WI-040: In the Feed, "Watch on YouTube" is a link a thumb can hit, and each overview says a machine wrote it
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M6 (release readiness: interface polish)
 - **Requirements:** FR-12 (the feed), FR-11 (summaries)
 - **Spec sections:** §7, §8, §11
@@ -47,18 +47,31 @@ The label is a span at the start of the clamped paragraph, the overview a span w
 
 ## Progress
 
-2026-12-13: started from the owner's plan.
+2026-12-13: started from the owner's plan; built, reviewed, in review.
 
 ## Done checklist
 
-- [ ] Every criterion has a passing test
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] Pages were looked at: screenshots at phone and desktop widths, before and after
-- [ ] Nothing unlisted was added
-- [ ] Independent review done (change, UX); findings handled
-- [ ] What was not verified is stated
+- [x] Every criterion has a passing test
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [x] Pages were looked at: screenshots at phone and desktop widths, before and after
+- [x] Nothing unlisted was added
+- [x] Independent review done (change, UX); findings handled
+- [x] What was not verified is stated
 
 ## Evidence
 
+All on 2026-12-13, on this branch.
+
+- **Checks.** `make check`: exit 0; 1,711 backend and 266 frontend tests passed (run before the last commit, which changed one component test, a comment and the browser test; after it, the frontend checks passed again: format, lint, types, 266 tests). `make browser-test`, after the last change: 201 passed, 27 skipped, none failed. `make screenshots`: 69 passed.
+- **Criteria.** C1: `frontend/e2e/library.spec.ts`, "WI-040 C1, C2 (UX-093, UX-094)", which measures the link at 44 px or more in the phone project and 24 px or more on desktop. C2: `frontend/src/features/library/video-lists.test.tsx`, "WI-040 C2 (UX-094)", and the same browser test. C3: the "shows how far a video without a summary has come (T4)" test, which now also finds no label.
+- **Tests first.** The C2 component test failed before the change.
+- **Mutations**, each failing a test: no label; the label without `lang`; the label outside the overview's paragraph; the overview before the label.
+- **Screenshots** (`frontend/screenshots/`, not committed): `feed-{phone,desktop}-{light,dark}-list.png`. Before, kept for this review: the same scenes from the run of WI-039, with grey 24 px "Watch on YouTube" and no label.
+- **Reviews.**
+  - Change: ready after small fixes, all applied: the label is checked to come first, by what a person reads, not by a class name; the docstring reflowed; the comment no longer claims the same words as Search; the browser test names both criteria and picks the phone by its project.
+  - UX: UX-093 and UX-094 resolved. Three notes at severity 1, kept as costs of the fix: the label takes about a third of a preview's first line on a phone; the 44 px band shows a little less per screen; the same fact is worded three ways (Feed, Search, the video page).
+- **Not verified.** Colour contrast measured by a tool beyond axe in the browser test; 200% zoom.
 ## Follow-ups
+
+- **One wording for "written by a machine".** The Feed says "Machine-written summary:", Search "(written by a machine)", the video page "Written by a machine from the transcript; it may contain errors." Worth making one, the next time those pages are touched.
