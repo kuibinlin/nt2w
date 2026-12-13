@@ -25,8 +25,8 @@ test("C1: the navigation and the account menu offer the same items at both width
   await page.goto("/");
 
   await expect(mainNavigation(page).getByRole("listitem")).toHaveText([
-    "Feed",
     "Search",
+    "Feed",
     "Channels",
     // With a count while accounts wait for approval; other tests running at
     // the same time may have asked for one.
