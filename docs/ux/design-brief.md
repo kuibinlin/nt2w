@@ -39,7 +39,7 @@ One responsive web application, designed phone-first, for two situations.
 | Does | Reads one summary, decides, taps to watch; a quick search | Reads at length, searches repeatedly, sets up channels, schedules and destinations; administers |
 | So | One column, one thumb. The summary is on the first screen, the main action is within reach, and nothing needs hover | The same column at a comfortable reading width, navigation always visible, everything reachable from the keyboard |
 
-- **Navigation**: three primary destinations, Feed, Search and Channels. Schedule, Notifications, Settings and Admin sit together under one account menu. A bar at the bottom on a phone and at the side on a desktop, with the same items in the same order under the same names.
+- **Navigation**: three primary destinations, Search, Feed and Channels (in that order since 2026-12-13, the owner's choice; the Feed stays the home page). Schedule, Notifications, Settings and Admin sit together under one account menu. A bar at the bottom on a phone and at the side on a desktop, with the same items in the same order under the same names.
 - **A timestamp opens YouTube at that moment**: in a new tab on a desktop and in the YouTube app on a phone, so the user's place in the transcript is kept.
 - **The notification is part of the interface.** On many days the chat message is all a user sees of NT2W. It is written with the care of a page: what the video is and why it matters, in the first two lines. It also links to the video's page in NT2W when the instance has an address users can reach (AC-32).
 

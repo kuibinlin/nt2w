@@ -66,7 +66,7 @@ describe("publishedLabel", () => {
     ).toBe("3 hours ago");
     expect(
       publishedLabel(published("2026-12-07T10:00:00Z", ""), now, SINGAPORE),
-    ).toBe("yesterday");
+    ).toBe("Yesterday");
     expect(
       publishedLabel(published("2026-12-04T12:00:00Z", ""), now, SINGAPORE),
     ).toBe("4 days ago");

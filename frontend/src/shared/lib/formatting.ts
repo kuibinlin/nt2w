@@ -98,7 +98,7 @@ const DAY_MS = 24 * HOUR_MS;
 
 /**
  * When a video was published, as a person scans for it: "3 hours ago",
- * "yesterday", "4 days ago", then the date. A video YouTube gave only a date
+ * "Yesterday", "4 days ago", then the date. A video YouTube gave only a date
  * for shows that date, since its time is not known (ADR-0011).
  */
 export function publishedLabel(
@@ -116,7 +116,10 @@ export function publishedLabel(
     return relativeFormat.format(-Math.floor(ageMs / HOUR_MS), "hour");
   }
   if (ageMs < 7 * DAY_MS) {
-    return relativeFormat.format(-Math.floor(ageMs / DAY_MS), "day");
+    // "yesterday" stands alone beside the other facts, so it starts with a
+    // capital, as "Less than an hour ago" does (UX-109).
+    const daysAgo = relativeFormat.format(-Math.floor(ageMs / DAY_MS), "day");
+    return daysAgo.charAt(0).toUpperCase() + daysAgo.slice(1);
   }
   return formatDate(published, timeZone);
 }

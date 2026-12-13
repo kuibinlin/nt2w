@@ -5,6 +5,7 @@ import { CircleCheckIcon, InboxIcon } from "lucide-react";
 import Link from "next/link";
 
 import { feedKey, fetchFeedPage } from "@/features/library/library-api";
+import { useSummariesShown } from "@/features/library/show-summaries";
 import { NoChannelsYet, VideoList } from "@/features/library/video-list";
 import {
   fetchFollowedChannels,
@@ -16,9 +17,10 @@ import { EmptyState } from "@/shared/ui/empty-state";
 /**
  * The Feed (spec section 11, design brief T1): the last seven days of videos
  * from the channels the user follows, newest first, each with the start of
- * its summary. It ends, and says so.
+ * its summary unless summaries are switched off. It ends, and says so.
  */
 export function FeedPage() {
+  const showSummaries = useSummariesShown();
   const feed = useInfiniteQuery({
     queryKey: feedKey,
     queryFn: ({ pageParam }) => fetchFeedPage(pageParam),
@@ -29,7 +31,7 @@ export function FeedPage() {
   return (
     <VideoList
       pages={feed}
-      showSummaries
+      showSummaries={showSummaries}
       empty={<FeedEmpty />}
       end={
         <section

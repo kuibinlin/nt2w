@@ -882,6 +882,11 @@ for (const colourScheme of ["light", "dark"] as const) {
       await capture(page, `feed-${width}-${colourScheme}-list`);
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await capture(page, `feed-${width}-${colourScheme}-end`);
+      // Summaries switched off (UX-110), then on again for the rest.
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.getByRole("switch", { name: "Summaries" }).click();
+      await capture(page, `feed-${width}-${colourScheme}-no-summaries`);
+      await page.getByRole("switch", { name: "Summaries" }).click();
 
       await page.goto("/videos");
       await page.getByRole("main").getByRole("article").first().waitFor();

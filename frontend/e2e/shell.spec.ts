@@ -25,8 +25,8 @@ test("C1: the navigation and the account menu offer the same items at both width
   await page.goto("/");
 
   await expect(mainNavigation(page).getByRole("listitem")).toHaveText([
-    "Feed",
     "Search",
+    "Feed",
     "Channels",
     // With a count while accounts wait for approval; other tests running at
     // the same time may have asked for one.
@@ -195,7 +195,7 @@ test("C7: the keyboard reaches the skip link, every navigation item and the acco
   await expect(skipLink).toBeFocused();
   expect((await box(skipLink)).width).toBeGreaterThan(24);
 
-  for (const name of ["Feed", "Search", "Channels"]) {
+  for (const name of ["Search", "Feed", "Channels"]) {
     await page.keyboard.press("Tab");
     const link = mainNavigation(page).getByRole("link", { name });
     await expect(link).toBeFocused();
@@ -227,10 +227,10 @@ test("C7: the skip link moves the keyboard past the navigation to the content", 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
 
-  // The Feed's first link, beside its heading.
+  // The Feed's first link, the first of its two views under its heading.
   await page.keyboard.press("Tab");
   await expect(
-    page.getByRole("link", { name: "All videos", exact: true }),
+    page.getByRole("link", { name: "Last 7 days", exact: true }),
   ).toBeFocused();
 });
 

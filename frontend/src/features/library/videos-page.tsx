@@ -11,6 +11,7 @@ import {
   videosKey,
   type VideosFilter,
 } from "@/features/library/library-api";
+import { useSummariesShown } from "@/features/library/show-summaries";
 import { NoChannelsYet, VideoList } from "@/features/library/video-list";
 import {
   fetchFollowedChannels,
@@ -29,6 +30,7 @@ import { Input } from "@/shared/ui/input";
  * link here.
  */
 export function VideosPage() {
+  const showSummaries = useSummariesShown();
   const address = useSearchParams();
   const filter: VideosFilter = {
     channel: address.get("channel"),
@@ -108,7 +110,7 @@ export function VideosPage() {
       ) : (
         <VideoList
           pages={videos}
-          showSummaries={false}
+          showSummaries={showSummaries}
           empty={
             <NoVideos
               channel={channel}
