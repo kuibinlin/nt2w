@@ -479,6 +479,26 @@ export interface paths {
     patch: operations["update_subscription_subscriptions__subscription_id__patch"];
     trace?: never;
   };
+  "/subscriptions/{subscription_id}/first-sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restart Failed First Sync
+     * @description Start a failed first sync again; for any other subscription of the user's, change nothing.
+     */
+    post: operations["restart_failed_first_sync_subscriptions__subscription_id__first_sync_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/sync-requests": {
     parameters: {
       query?: never;
@@ -1182,6 +1202,8 @@ export interface components {
       created_at: string;
       /** Enabled */
       enabled: boolean;
+      /** First Sync Failed */
+      first_sync_failed: boolean;
       /**
        * Id
        * Format: uuid
@@ -2451,6 +2473,39 @@ export interface operations {
         "application/json": components["schemas"]["SubscriptionUpdate"];
       };
     };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SubscriptionResponse"];
+        };
+      };
+      /** @description An error, as RFC 9457 problem details */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  restart_failed_first_sync_subscriptions__subscription_id__first_sync_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        subscription_id: string;
+      };
+      cookie?: {
+        nt2w_session?: string | null;
+      };
+    };
+    requestBody?: never;
     responses: {
       /** @description Successful Response */
       200: {

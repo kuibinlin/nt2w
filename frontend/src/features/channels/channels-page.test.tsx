@@ -28,6 +28,7 @@ function subscription(
     enabled: true,
     created_at: "2026-12-08T09:00:00Z",
     initial_sync_completed_at: null,
+    first_sync_failed: false,
     channel: {
       youtube_channel_id: youtubeChannelId,
       name,
@@ -44,7 +45,7 @@ function json(status: number, body: unknown) {
   });
 }
 
-/** An API with these subscriptions, answering the four subscription routes. */
+/** An API with these subscriptions, answering the five subscription routes. */
 function serve(subscriptions: Subscription[], pageSize = 50) {
   fetchMock.mockImplementation((input, init) => {
     // apiRequest passes a path as a string, and a body as JSON text.
@@ -61,7 +62,8 @@ function serve(subscriptions: Subscription[], pageSize = 50) {
         }),
       );
     }
-    if (method === "POST") {
+    const isFirstSyncRestart = url.pathname.endsWith("/first-sync");
+    if (method === "POST" && !isFirstSyncRestart) {
       const added = subscription("new", "Added Channel");
       subscriptions.unshift(added);
       return Promise.resolve(json(201, added));
@@ -70,6 +72,11 @@ function serve(subscriptions: Subscription[], pageSize = 50) {
     const existing = subscriptions[index];
     if (existing === undefined) {
       return Promise.resolve(json(404, { code: "not_found" }));
+    }
+    if (isFirstSyncRestart) {
+      const restarted = { ...existing, first_sync_failed: false };
+      subscriptions[index] = restarted;
+      return Promise.resolve(json(200, restarted));
     }
     if (method === "PATCH") {
       const { enabled } = JSON.parse(init?.body as string) as {
@@ -336,7 +343,7 @@ describe("following a channel", () => {
     renderPage();
     await screen.findByText("No channels yet");
     const detail =
-      "You have followed or resumed 20 channels in the last hour. Try again in 12 minutes.";
+      "You have reached the limit of 20 channels followed, resumed or retried in an hour. Try again in 12 minutes.";
     fetchMock.mockResolvedValueOnce(
       json(429, { code: "too_many_follows", detail }),
     );
@@ -504,5 +511,70 @@ describe("pausing and removing", () => {
         "Removing this channel did not work. Try again. If it keeps failing, give an administrator the reference remove1.",
       ),
     );
+  });
+});
+
+describe("a first sync that failed (WI-039 C6, UX-098)", () => {
+  it("says so, and starts it again when asked", async () => {
+    serve([subscription("a", "Example Channel", { first_sync_failed: true })]);
+    renderPage();
+
+    await screen.findByText("Example Channel");
+    const item = itemWith("Example Channel");
+    expect(item.textContent).toContain("First sync failed");
+    expect(item.textContent).not.toContain("Waiting for first sync");
+    fireEvent.click(within(item).getByRole("button", { name: "Try again" }));
+
+    expect(
+      await screen.findByText(
+        "Started the first sync of Example Channel again.",
+      ),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(itemWith("Example Channel").textContent).toContain(
+        "Waiting for first sync",
+      ),
+    );
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Pause" }),
+    );
+    expect(requests("POST").map(([input]) => input)).toEqual([
+      "/api/subscriptions/a/first-sync",
+    ]);
+  });
+
+  it("says why when it could not be started again, and keeps the button", async () => {
+    serve([subscription("a", "Example Channel", { first_sync_failed: true })]);
+    renderPage();
+    await screen.findByText("Example Channel");
+    const detail =
+      "You have reached the limit of 20 channels followed, resumed or retried in an hour. Try again in 12 minutes.";
+    fetchMock.mockResolvedValueOnce(
+      json(429, { code: "too_many_follows", detail }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(detail);
+    expect(itemWith("Example Channel").textContent).toContain(
+      "First sync failed",
+    );
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("is not offered while the first sync is waiting, after it finished, or when paused", async () => {
+    serve([
+      subscription("a", "Waiting Channel"),
+      subscription("b", "Synced Channel", {
+        initial_sync_completed_at: "2026-12-07T12:46:00Z",
+      }),
+      subscription("c", "Paused Channel", { enabled: false }),
+    ]);
+    renderPage();
+
+    expect(await screen.findAllByRole("listitem")).toHaveLength(3);
+    expect(screen.queryByText(/First sync failed/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 });

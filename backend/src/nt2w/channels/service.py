@@ -16,17 +16,25 @@ import uuid
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import ColumnElement, delete, func, select, tuple_, update
+from sqlalchemy import ColumnElement, and_, delete, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import QueryableAttribute, joinedload
+from sqlalchemy.orm import QueryableAttribute, aliased, joinedload, with_expression
 
 from nt2w.accounts.tables import User, UserStatus
 from nt2w.channels.links import ChannelPage, parse_channel_link
 from nt2w.channels.sync import start_initial_sync
-from nt2w.channels.tables import Channel, Subscription, SyncRequest, SyncTrigger
+from nt2w.channels.tables import (
+    Channel,
+    Subscription,
+    SyncRequest,
+    SyncRun,
+    SyncStatus,
+    SyncTrigger,
+)
 from nt2w.channels.youtube import ChannelResolver, FoundChannel
 from nt2w.core.pagination import ListPosition
+from nt2w.jobs.tables import JobStatus, ProcessingJob
 
 
 class AlreadySubscribed(Exception):
@@ -54,6 +62,39 @@ class TooManyFollows(Exception):
 
 
 FOLLOW_LIMIT_PERIOD = timedelta(hours=1)
+
+_latest_initial_run = aliased(SyncRun)
+_LATEST_FIRST_SYNC_RUN_ID = (
+    select(_latest_initial_run.id)
+    .join(SyncRequest, SyncRequest.id == _latest_initial_run.request_id)
+    .where(
+        _latest_initial_run.subscription_id == Subscription.id,
+        SyncRequest.trigger_type == SyncTrigger.INITIAL,
+    )
+    .order_by(_latest_initial_run.started_at.desc())
+    .limit(1)
+    .correlate(Subscription)
+    .scalar_subquery()
+)
+
+# The latest first sync ended without success: its job has finished, and
+# either the job failed (which includes a run a killed worker left pending) or
+# the run did (a worker stopped after marking it gives its job back, and the
+# next attempt, with nothing left to do, succeeds). The Schedule page reads a
+# run the same way (`scheduling.progress`). A failed first sync is tried again
+# at the user's next scheduled check; until then nothing is.
+_FIRST_SYNC_FAILED = and_(
+    Subscription.enabled,
+    Subscription.initial_sync_completed_at.is_(None),
+    select(SyncRun.id)
+    .join(ProcessingJob, ProcessingJob.id == SyncRun.job_id)
+    .where(
+        SyncRun.id == _LATEST_FIRST_SYNC_RUN_ID,
+        ProcessingJob.status.in_((JobStatus.SUCCEEDED, JobStatus.FAILED)),
+        or_(ProcessingJob.status == JobStatus.FAILED, SyncRun.status == SyncStatus.FAILED),
+    )
+    .exists(),
+)
 
 
 def video_is_visible_to(
@@ -178,7 +219,10 @@ async def list_subscriptions(
     """The user's subscriptions, newest first, starting after a position in that order."""
     statement = (
         select(Subscription)
-        .options(joinedload(Subscription.channel))
+        .options(
+            joinedload(Subscription.channel),
+            with_expression(Subscription.first_sync_failed, _FIRST_SYNC_FAILED),
+        )
         .where(Subscription.user_id == user_id)
         .order_by(Subscription.created_at.desc(), Subscription.id.desc())
         .limit(limit)
@@ -197,24 +241,67 @@ async def set_subscription_enabled(
     subscription_id: uuid.UUID,
     enabled: bool,
     user_timezone: ZoneInfo,
+    *,
+    follows_per_hour: int,
 ) -> Subscription:
     """Pause (False) or resume (True) one of the user's subscriptions.
 
     Resuming a paused subscription whose first sync never finished (it was
     paused first, or its run failed) starts the first sync again, from now
-    (FR-04). Only a change from paused starts one: saying "enabled" again to
-    an enabled subscription queues no work on YouTube.
+    (FR-04), and so counts against the hourly follow limit, as following
+    does. Only a change from paused starts one: saying "enabled" again to an
+    enabled subscription queues no work on YouTube.
 
     Raises:
         SubscriptionNotFound: the user has no subscription with that ID.
+        TooManyFollows: resuming would start a first sync past the hourly limit.
     """
     async with session.begin():
+        # The lock a follow takes, so that resuming at the last place under the
+        # hourly limit and following at once cannot both take it.
+        await session.execute(
+            select(User.id).where(User.id == user_id).with_for_update(key_share=True)
+        )
         subscription = await _subscription(session, user_id, subscription_id)
         resumed = enabled and not subscription.enabled
         subscription.enabled = enabled
         if resumed and subscription.initial_sync_completed_at is None:
+            await _check_hourly_follows(session, user_id, follows_per_hour)
             await start_initial_sync(session, subscription, user_timezone)
-    return subscription
+        return await _subscription(session, user_id, subscription_id)
+
+
+async def restart_failed_first_sync(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    subscription_id: uuid.UUID,
+    user_timezone: ZoneInfo,
+    *,
+    follows_per_hour: int,
+) -> Subscription:
+    """Start the subscription's first sync again if it failed (UX-098); otherwise change nothing.
+
+    A first sync waiting, running or finished, or a paused subscription, is
+    left as it is. A restart asks YouTube as a follow does, so it counts
+    against the same hourly limit.
+
+    Raises:
+        SubscriptionNotFound: the user has no subscription with that ID.
+        TooManyFollows: `follows_per_hour` first syncs were started in the last hour.
+    """
+    async with session.begin():
+        # The lock a follow takes, so that a restart and a follow at once
+        # cannot both take the last place under the hourly limit, and a second
+        # restart sees the first sync the first one started.
+        await session.execute(
+            select(User.id).where(User.id == user_id).with_for_update(key_share=True)
+        )
+        subscription = await _subscription(session, user_id, subscription_id)
+        if not subscription.first_sync_failed:
+            return subscription
+        await _check_hourly_follows(session, user_id, follows_per_hour)
+        await start_initial_sync(session, subscription, user_timezone)
+        return await _subscription(session, user_id, subscription_id)
 
 
 async def remove_subscription(
@@ -261,10 +348,20 @@ async def _save_channel(session: AsyncSession, found: FoundChannel) -> uuid.UUID
 async def _subscription(
     session: AsyncSession, user_id: uuid.UUID, subscription_id: uuid.UUID
 ) -> Subscription:
+    """The user's subscription, with its first-sync state worked out now.
+
+    `populate_existing`, because `with_expression` does not refill an object
+    the session already holds: read again after a change, it would keep the
+    first-sync state of the first read.
+    """
     subscription = await session.scalar(
         select(Subscription)
-        .options(joinedload(Subscription.channel))
+        .options(
+            joinedload(Subscription.channel),
+            with_expression(Subscription.first_sync_failed, _FIRST_SYNC_FAILED),
+        )
         .where(Subscription.id == subscription_id, Subscription.user_id == user_id)
+        .execution_options(populate_existing=True)
     )
     if subscription is None:
         raise SubscriptionNotFound

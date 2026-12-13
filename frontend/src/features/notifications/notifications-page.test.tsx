@@ -738,6 +738,53 @@ describe("a server with no notification key (WI-037 C4, UX-018)", () => {
     expect(screen.queryByText(/Add one above/)).toBeNull();
   });
 
+  it("WI-039 C8 (UX-103): says on each row that nothing can be sent there, and offers no test", async () => {
+    serve(
+      [],
+      keyless([
+        destination("1", "Team"),
+        destination("2", "Old", { enabled: false }),
+      ]),
+    );
+    renderPage();
+
+    await screen.findByText("Team");
+    const team = itemWith("Team");
+    expect(team.textContent).toContain(
+      "On, but nothing can be sent until notifications are set up on this server.",
+    );
+    expect(team.textContent).not.toContain("new summaries are sent here");
+    const old = itemWith("Old");
+    expect(old.textContent).toContain("Off: nothing is sent here.");
+    expect(
+      screen.queryByRole("button", { name: "Send test message" }),
+    ).toBeNull();
+    expect(within(team).getByRole("button", { name: "Turn off" })).toBeTruthy();
+    expect(within(team).getByRole("button", { name: "Remove" })).toBeTruthy();
+  });
+
+  it("WI-039 C8: turning a destination on does not promise what cannot be sent", async () => {
+    serve([], (method) =>
+      method === "GET"
+        ? json(200, {
+            items: [destination("2", "Old", { enabled: false })],
+            next_cursor: null,
+            can_add: false,
+          })
+        : json(200, destination("2", "Old", { enabled: true })),
+    );
+    renderPage();
+    await screen.findByText("Old");
+
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+
+    expect(
+      await screen.findByText(
+        "Turned on Old. Nothing can be sent there until notifications are set up on this server.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("shows the form when destinations can be added", async () => {
     serve([]);
     renderPage();

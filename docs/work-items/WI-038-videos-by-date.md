@@ -1,6 +1,6 @@
 # WI-038: A person opens a channel's videos from Channels, and the videos a check of past dates found, on a Videos page that filters by date
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6
 - **Requirements:** FR-06 (manual checks of past dates), FR-13 (the date range, in the user's time zone), FR-01 and FR-02 (the access rule)
 - **Spec sections:** §4 (FR-06), §8 (FR-13), §11 (the Videos page, `GET /videos`); ADR-0011 (date-only publications)

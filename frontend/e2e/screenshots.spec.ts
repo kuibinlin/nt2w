@@ -20,6 +20,7 @@ function sampleSubscription(
   name: string | null,
   enabled = true,
   initialSyncCompletedAt: string | null = null,
+  firstSyncFailed = false,
 ) {
   const youtubeChannelId = `UC${id.padEnd(22, "0")}`;
   return {
@@ -27,6 +28,7 @@ function sampleSubscription(
     enabled,
     created_at: "2026-12-08T09:00:00Z",
     initial_sync_completed_at: initialSyncCompletedAt,
+    first_sync_failed: firstSyncFailed,
     channel: {
       youtube_channel_id: youtubeChannelId,
       name,
@@ -37,6 +39,7 @@ function sampleSubscription(
 
 const sampleSubscriptions = [
   sampleSubscription("1", "AI Technology Weekly"),
+  sampleSubscription("6", "Robotics Daily", true, null, true),
   sampleSubscription("2", "科技新闻频道"),
   sampleSubscription("3", null),
   sampleSubscription(
@@ -549,6 +552,15 @@ for (const colourScheme of ["light", "dark"] as const) {
       });
       await page.goto("/admin");
       await capture(page, `${prefix}-top`);
+
+      // UX-101: the decision stays in the row where Approve was pressed.
+      await page
+        .getByRole("button", { name: `Approve waiting-${prefix}` })
+        .click();
+      await page
+        .getByText(`Approved waiting-${prefix}: they can sign in now.`)
+        .waitFor();
+      await capture(page, `${prefix}-approved`);
 
       const username = `new-${prefix}`;
       const create = page.getByRole("region", { name: "Create an account" });
