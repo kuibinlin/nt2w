@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -85,7 +86,7 @@ export function DestinationItem({
           </p>
           <p className="mt-1 text-sm [overflow-wrap:break-word] text-muted-foreground">
             {platformForms[destination.platform].label} ·{" "}
-            {destination.credential_hint}
+            <CredentialHint hint={destination.credential_hint} />
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
             {destination.enabled
@@ -93,7 +94,11 @@ export function DestinationItem({
               : "Off: nothing is sent here."}
             <LastSent lastDelivery={destination.last_delivery} />
           </p>
-          <LastFailure lastDelivery={destination.last_delivery} />
+          <LastFailure
+            lastDelivery={destination.last_delivery}
+            testSentAt={test.data?.sent === true ? test.submittedAt : null}
+            enabled={destination.enabled}
+          />
         </div>
         {/* Not `disabled` while busy: a disabled button drops the keyboard focus. */}
         <div className="flex shrink-0 flex-wrap gap-2">
@@ -157,6 +162,22 @@ export function DestinationItem({
 }
 
 /**
+ * The hint, such as "bot token ending …x9Qa", with the ellipsis and the last
+ * characters kept on one line: a browser may otherwise break after the
+ * ellipsis (UX-102).
+ */
+function CredentialHint({ hint }: { hint: string }) {
+  const ellipsis = hint.lastIndexOf("…");
+  if (ellipsis === -1) return hint;
+  return (
+    <>
+      {hint.slice(0, ellipsis)}
+      <span className="whitespace-nowrap">{hint.slice(ellipsis)}</span>
+    </>
+  );
+}
+
+/**
  * What came of the latest summary sent here, so that a destination that stopped
  * working says so after a reload too (UX-017). Test messages are not counted.
  * A success sits beside the destination's state; a failure gets its own line.
@@ -172,17 +193,54 @@ function LastSent({
   return ` Last one sent ${formatMoment(lastDelivery.at, timeZone)}.`;
 }
 
+/**
+ * Why the latest summary was not sent, naming its video when the API gives it:
+ * only while the user may still see that video (UX-073). A test message that
+ * went through on this page after the failure turns it from an alarm into a
+ * note (UX-071); tests are not stored, so loaded again the row shows the real
+ * delivery.
+ */
 function LastFailure({
   lastDelivery,
+  testSentAt,
+  enabled,
 }: {
   lastDelivery: Destination["last_delivery"];
+  /** When a test that went through was sent, in epoch milliseconds. */
+  testSentAt: number | null;
+  enabled: boolean;
 }) {
   const timeZone = useTimeZone();
   if (lastDelivery === null || lastDelivery.sent) return null;
+  // A failure that arrives after the test, when the list is fetched again, is news.
+  const testWentThrough =
+    testSentAt !== null && testSentAt > Date.parse(lastDelivery.at);
+  const { video } = lastDelivery;
+  const colour = testWentThrough ? "text-muted-foreground" : "text-destructive";
+  // After a working test the news comes first, so that the failure's advice
+  // reads as what happened before, not as something still to do.
+  const testNote = enabled
+    ? "A test message went through, so new summaries should arrive."
+    : "A test message went through; turn it on to have new summaries sent here.";
+  const opening = testWentThrough ? `${testNote} Before that, the` : "The";
   return (
-    <p className="mt-1 text-sm [overflow-wrap:anywhere] text-destructive">
-      The latest summary was not sent: NT2W gave up{" "}
-      {formatMoment(lastDelivery.at, timeZone)}. {lastDelivery.reason}
+    <p className={`mt-1 text-sm [overflow-wrap:anywhere] ${colour}`}>
+      {video === null ? (
+        `${opening} latest summary`
+      ) : (
+        <>
+          {opening} summary of{" "}
+          <Link
+            href={`/videos/${video.youtube_video_id}`}
+            lang=""
+            className="underline underline-offset-2"
+          >
+            {video.title ?? "Untitled video"}
+          </Link>
+        </>
+      )}{" "}
+      was not sent: NT2W gave up {formatMoment(lastDelivery.at, timeZone)}.{" "}
+      {lastDelivery.reason}
     </p>
   );
 }

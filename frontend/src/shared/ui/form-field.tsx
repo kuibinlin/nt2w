@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Label } from "@/shared/ui/label";
 
 /**
- * A label, its input, an optional hint and the input's error. The input sets
+ * A label, an optional hint, its input and the input's error. The input sets
  * `aria-describedby` to `fieldDescription(id, …)` so that both are read out.
  */
 export function FormField({
@@ -22,12 +22,13 @@ export function FormField({
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
-      {children}
+      {/* Before the field, so that a phone keyboard never covers it (UX-022). */}
       {hint && (
         <p id={`${id}-hint`} className="text-sm text-muted-foreground">
           {hint}
         </p>
       )}
+      {children}
       {error && (
         <p id={`${id}-error`} className="text-sm text-destructive">
           {error}

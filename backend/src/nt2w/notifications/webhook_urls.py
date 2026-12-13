@@ -17,8 +17,13 @@ MAX_URL_LENGTH = 500
 PRINTABLE_ASCII = re.compile(r"[!-~]+")
 
 
-def split_platform_url(text: str, host: str, platform_name: str) -> SplitResult:
+def split_platform_url(
+    text: str, host: str, platform_name: str, path_shown: str = "/"
+) -> SplitResult:
     """The parts of an `https://<host>/…` URL, with no user, port or fragment.
+
+    `path_shown` is how a refusal writes the start of the path, as the form's
+    hint does ("/services/" for Slack); the adapter checks the path itself.
 
     Raises:
         InvalidDestination: on the `webhook_url` field, with a message that does
@@ -38,7 +43,8 @@ def split_platform_url(text: str, host: str, platform_name: str) -> SplitResult:
     if parts.scheme != "https" or parts.netloc.lower() != host or parts.fragment:
         raise InvalidDestination(
             {
-                "webhook_url": f"Only {platform_name} webhook URLs starting https://{host}/ are accepted."
+                "webhook_url": f"Only {platform_name} webhook URLs starting "
+                f"https://{host}{path_shown} are accepted."
             }
         )
     return parts

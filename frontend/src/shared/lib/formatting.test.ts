@@ -97,12 +97,42 @@ describe("publishedLabel", () => {
 
 describe("formatDate and formatMoment", () => {
   const moment = "2026-12-07T20:30:00Z";
+  const now = new Date("2026-12-10T00:00:00Z");
 
   it("write a moment in the time zone given", () => {
     expect(formatDate(moment, SINGAPORE)).toBe("8 Dec 2026");
     expect(formatDate(moment, "Europe/London")).toBe("7 Dec 2026");
-    expect(formatMoment(moment, SINGAPORE)).toBe("Tue 8 Dec, 04:30");
-    expect(formatMoment(moment, "Europe/London")).toBe("Mon 7 Dec, 20:30");
+    expect(formatMoment(moment, SINGAPORE, now)).toBe("Tue 8 Dec, 04:30");
+    expect(formatMoment(moment, "Europe/London", now)).toBe("Mon 7 Dec, 20:30");
+  });
+
+  it("adds the year to a moment from another year (WI-037 C5, UX-074)", () => {
+    expect(formatMoment("2025-12-08T04:00:00Z", SINGAPORE, now)).toBe(
+      "Mon 8 Dec 2025, 12:00",
+    );
+    expect(formatMoment("2027-01-05T04:00:00Z", SINGAPORE, now)).toBe(
+      "Tue 5 Jan 2027, 12:00",
+    );
+  });
+
+  it("decides the year in the user's time zone (WI-037 C5)", () => {
+    // An hour after 20:00 on New Year's Eve in London: in Singapore both are
+    // already in 2027, though in UTC both are still in 2026.
+    const newYearsEve = "2026-12-31T20:00:00Z";
+    const anHourLater = new Date("2026-12-31T21:00:00Z");
+    expect(formatMoment(newYearsEve, SINGAPORE, anHourLater)).toBe(
+      "Fri 1 Jan, 04:00",
+    );
+    expect(formatMoment(newYearsEve, "Europe/London", anHourLater)).toBe(
+      "Thu 31 Dec, 20:00",
+    );
+    expect(
+      formatMoment(
+        newYearsEve,
+        "Europe/London",
+        new Date("2027-01-01T01:00:00Z"),
+      ),
+    ).toBe("Thu 31 Dec 2026, 20:00");
   });
 
   it("writes a calendar date as it is", () => {

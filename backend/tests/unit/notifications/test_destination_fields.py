@@ -97,6 +97,22 @@ def test_c3_a_slack_webhook_url_off_the_platforms_host_or_shape_is_refused(url: 
         assert url.strip() not in errors["webhook_url"]
 
 
+@pytest.mark.parametrize(
+    ("platform", "name", "starts"),
+    [
+        (Platform.SLACK, "Slack", "https://hooks.slack.com/services/"),
+        (Platform.GOOGLE_CHAT, "Google Chat", "https://chat.googleapis.com/"),
+    ],
+)
+def test_wi037_c6_a_url_on_another_host_is_refused_naming_the_start_the_form_shows(
+    platform: Platform, name: str, starts: str
+) -> None:
+    errors = refusal(platform, {"webhook_url": "https://example.org/hook"})
+
+    # The form's hint says the same: "It starts with <starts>".
+    assert errors["webhook_url"] == (f"Only {name} webhook URLs starting {starts} are accepted.")
+
+
 HOSTILE_GOOGLE_CHAT_URLS = [
     GOOGLE_CHAT_URL.replace("https://", "http://"),
     GOOGLE_CHAT_URL.replace("chat.googleapis.com", "chat.googleapis.com.evil.example"),

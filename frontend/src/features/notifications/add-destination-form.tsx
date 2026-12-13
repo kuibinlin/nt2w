@@ -184,10 +184,11 @@ export function AddDestinationForm({
         />
       </FormField>
 
-      {form.fields.map((field) => (
+      {form.fields.map((field, index) => (
         <SecretField
           key={`${platform}-${field.name}`}
           field={field}
+          isLast={index === form.fields.length - 1}
           error={errors[field.name]?.message}
           registration={register(field.name)}
         />
@@ -211,13 +212,18 @@ export function AddDestinationForm({
   );
 }
 
-/** A token, chat ID or webhook URL: pasted, not remembered or corrected by the browser. */
+/**
+ * A token, chat ID or webhook URL: pasted, not remembered or corrected by the
+ * browser. The last field's keyboard key says "go": pressing it submits the form.
+ */
 function SecretField({
   field,
+  isLast,
   error,
   registration,
 }: {
   field: PlatformField;
+  isLast: boolean;
   error: string | undefined;
   registration: UseFormRegisterReturn;
 }) {
@@ -232,7 +238,7 @@ function SecretField({
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}
-        enterKeyHint="next"
+        enterKeyHint={isLast ? "go" : "next"}
         className="h-11 font-mono md:text-base"
         aria-invalid={error ? true : undefined}
         aria-describedby={fieldDescription(id, { hint: field.hint, error })}

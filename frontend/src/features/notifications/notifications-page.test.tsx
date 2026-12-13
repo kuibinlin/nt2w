@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -56,7 +57,7 @@ function serve(destinations: Destination[], answer: Answer = () => null) {
     const [, , , id, action] = url.pathname.split("/");
     if (method === "GET") {
       return Promise.resolve(
-        json(200, { items: destinations, next_cursor: null }),
+        json(200, { items: destinations, next_cursor: null, can_add: true }),
       );
     }
     if (method === "POST" && id === undefined) {
@@ -99,6 +100,7 @@ function renderPage() {
       </TimeZoneProvider>
     </QueryClientProvider>,
   );
+  return queryClient;
 }
 
 function requests(method: string) {
@@ -124,10 +126,14 @@ function type(label: string, value: string) {
 }
 
 beforeEach(() => {
+  // A fixed day in 2026, the year of the sample times, so that none gains a year.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
   vi.stubGlobal("fetch", fetchMock);
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
 });
@@ -191,6 +197,40 @@ describe("the list of destinations", () => {
 });
 
 describe("adding a destination", () => {
+  it("puts each hint before its field, and the last field's key submits (WI-037 C6, UX-022)", async () => {
+    serve([]);
+    renderPage();
+    await screen.findByText("No destinations yet");
+
+    for (const label of ["Name (optional)", "Bot token", "Chat ID"]) {
+      const input = screen.getByLabelText(label);
+      const hint = document.getElementById(`${input.id}-hint`);
+      expect(hint).not.toBeNull();
+      expect(
+        hint!.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    expect(
+      screen.getByLabelText("Name (optional)").getAttribute("enterkeyhint"),
+    ).toBe("next");
+    expect(
+      screen.getByLabelText("Bot token").getAttribute("enterkeyhint"),
+    ).toBe("next");
+    expect(screen.getByLabelText("Chat ID").getAttribute("enterkeyhint")).toBe(
+      "go",
+    );
+
+    fireEvent.click(screen.getByLabelText("Slack"));
+    expect(
+      screen.getByLabelText("Webhook URL").getAttribute("enterkeyhint"),
+    ).toBe("go");
+    expect(
+      screen.getByText(
+        /It starts with https:\/\/hooks\.slack\.com\/services\//,
+      ),
+    ).toBeTruthy();
+  });
+
   it("asks for the chosen platform's fields only, and sends only those", async () => {
     serve([]);
     renderPage();
@@ -245,7 +285,7 @@ describe("adding a destination", () => {
               {
                 field: "body.fields.webhook_url",
                 message:
-                  "Only Slack webhook URLs starting https://hooks.slack.com/ are accepted.",
+                  "Only Slack webhook URLs starting https://hooks.slack.com/services/ are accepted.",
               },
             ],
           })
@@ -260,7 +300,7 @@ describe("adding a destination", () => {
 
     expect(
       await screen.findByText(
-        "Only Slack webhook URLs starting https://hooks.slack.com/ are accepted.",
+        "Only Slack webhook URLs starting https://hooks.slack.com/services/ are accepted.",
       ),
     ).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>("Webhook URL").value).toBe(
@@ -419,11 +459,30 @@ describe("a destination's actions", () => {
   });
 });
 
+describe("the credential hint (WI-037 C7, UX-102)", () => {
+  it("keeps the ellipsis and the last characters on one line", async () => {
+    serve([destination("1", "Team")]);
+    renderPage();
+
+    const item = itemWith(await textOf("Team"));
+    const ending = within(item).getByText("…uvwx");
+    expect(ending.className).toContain("whitespace-nowrap");
+    expect(ending.parentElement?.textContent).toBe(
+      "Slack · Webhook ending …uvwx",
+    );
+  });
+});
+
 describe("each destination's latest summary (WI-022 C8, UX-017)", () => {
   it("says when the last summary was sent, in the user's time zone", async () => {
     serve([
       destination("1", "Team", {
-        last_delivery: { sent: true, at: "2026-12-07T12:00:00Z", reason: null },
+        last_delivery: {
+          sent: true,
+          at: "2026-12-07T12:00:00Z",
+          reason: null,
+          video: null,
+        },
       }),
     ]);
     renderPage();
@@ -443,6 +502,7 @@ describe("each destination's latest summary (WI-022 C8, UX-017)", () => {
           sent: false,
           at: "2026-12-07T12:00:00Z",
           reason: "Slack refused the message (HTTP 404): “no_service”.",
+          video: null,
         },
       }),
     ]);
@@ -456,6 +516,68 @@ describe("each destination's latest summary (WI-022 C8, UX-017)", () => {
     ).toBeTruthy();
   });
 
+  it("names the video whose summary was not sent, with a link to its page (WI-037 C1, UX-073)", async () => {
+    serve([
+      destination("1", "Team", {
+        last_delivery: {
+          sent: false,
+          at: "2026-12-07T12:00:00Z",
+          reason: "Slack refused the message (HTTP 404): “no_service”.",
+          video: { youtube_video_id: "abcDEF12345", title: "新加坡的人工智能" },
+        },
+      }),
+    ]);
+    renderPage();
+
+    const item = itemWith(await textOf("Team"));
+    // The title is a link inside the line, so the line's whole text is compared.
+    const failure = within(item).getByText(
+      (_, element) =>
+        element?.tagName === "P" &&
+        element.textContent ===
+          "The summary of 新加坡的人工智能 was not sent: NT2W gave up Mon 7 Dec, 20:00. Slack refused the message (HTTP 404): “no_service”.",
+    );
+    expect(failure).toBeTruthy();
+    const link = within(item).getByRole("link", { name: "新加坡的人工智能" });
+    expect(link.getAttribute("href")).toBe("/videos/abcDEF12345");
+    expect(link.getAttribute("lang")).toBe("");
+  });
+
+  it("shows a hostile or missing title as plain text (WI-037 C1)", async () => {
+    serve([
+      destination("1", "Team", {
+        last_delivery: {
+          sent: false,
+          at: "2026-12-07T12:00:00Z",
+          reason: "x",
+          video: {
+            youtube_video_id: "abcDEF12345",
+            title: "<img src=x onerror=alert(1)>",
+          },
+        },
+      }),
+      destination("2", "Other", {
+        last_delivery: {
+          sent: false,
+          at: "2026-12-07T12:00:00Z",
+          reason: "x",
+          video: { youtube_video_id: "zzzDEF12345", title: null },
+        },
+      }),
+    ]);
+    renderPage();
+
+    const item = itemWith(await textOf("Team"));
+    expect(
+      within(item).getByRole("link", { name: "<img src=x onerror=alert(1)>" }),
+    ).toBeTruthy();
+    expect(item.querySelector("img")).toBeNull();
+    const other = itemWith(await textOf("Other"));
+    expect(
+      within(other).getByRole("link", { name: "Untitled video" }),
+    ).toBeTruthy();
+  });
+
   it("says when nothing has been sent yet", async () => {
     serve([destination("1", "Team")]);
     renderPage();
@@ -464,5 +586,166 @@ describe("each destination's latest summary (WI-022 C8, UX-017)", () => {
     expect(
       within(item).getByText("On: new summaries are sent here. None sent yet."),
     ).toBeTruthy();
+  });
+});
+
+describe("a test message after a failed summary (WI-037 C3, UX-071)", () => {
+  const failed = () =>
+    destination("1", "Team", {
+      last_delivery: {
+        sent: false,
+        at: "2026-12-07T12:00:00Z",
+        reason: "Slack refused the message (HTTP 404): “no_service”.",
+        video: null,
+      },
+    });
+  const failureLine = (row: HTMLElement) =>
+    within(row).getByText((_, element) =>
+      Boolean(
+        element?.tagName === "P" &&
+        element.textContent?.includes("latest summary was not sent"),
+      ),
+    );
+  const WENT_THROUGH =
+    "A test message went through, so new summaries should arrive. Before that, the latest summary was not sent";
+
+  it("turns the failure line grey and says so when the test works, until the page is loaded again", async () => {
+    serve([failed()]);
+    renderPage();
+
+    const row = itemWith(await textOf("Team"));
+    expect(failureLine(row).className).toContain("text-destructive");
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Send test message" }),
+    );
+
+    await waitFor(() =>
+      expect(failureLine(row).textContent).toMatch(
+        new RegExp(`^${WENT_THROUGH}`),
+      ),
+    );
+    expect(failureLine(row).className).not.toContain("text-destructive");
+    expect(failureLine(row).className).toContain("text-muted-foreground");
+
+    // Nothing is stored: loaded again, the row shows the real delivery.
+    cleanup();
+    renderPage();
+    const reloaded = itemWith(await textOf("Team"));
+    expect(failureLine(reloaded).textContent).not.toContain(WENT_THROUGH);
+    expect(failureLine(reloaded).className).toContain("text-destructive");
+  });
+
+  it("turns the line red again when a summary fails after the test", async () => {
+    serve([failed()]);
+    const queryClient = renderPage();
+
+    const row = itemWith(await textOf("Team"));
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Send test message" }),
+    );
+    await waitFor(() =>
+      expect(failureLine(row).textContent).toMatch(
+        new RegExp(`^${WENT_THROUGH}`),
+      ),
+    );
+
+    // The test was sent on 10 December (the faked clock); this failure is later.
+    serve([
+      {
+        ...failed(),
+        last_delivery: {
+          sent: false,
+          at: "2026-12-11T12:00:00Z",
+          reason: "Slack refused the message (HTTP 404): “no_service”.",
+          video: null,
+        },
+      },
+    ]);
+    await queryClient.invalidateQueries();
+
+    await waitFor(() =>
+      expect(failureLine(row).textContent).toContain("Fri 11 Dec"),
+    );
+    expect(failureLine(row).textContent).not.toContain(WENT_THROUGH);
+    expect(failureLine(row).className).toContain("text-destructive");
+  });
+
+  it("says a turned-off destination must be turned on before summaries arrive", async () => {
+    serve([{ ...failed(), enabled: false }]);
+    renderPage();
+
+    const row = itemWith(await textOf("Team"));
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Send test message" }),
+    );
+
+    await waitFor(() =>
+      expect(failureLine(row).textContent).toContain(
+        "A test message went through; turn it on to have new summaries sent here. Before that,",
+      ),
+    );
+    expect(failureLine(row).textContent).not.toContain(WENT_THROUGH);
+  });
+
+  it("leaves the failure line red when the test fails too", async () => {
+    serve([failed()], (_, path) =>
+      path.endsWith("/test")
+        ? json(200, { sent: false, detail: "Slack refused it again." })
+        : null,
+    );
+    renderPage();
+
+    const row = itemWith(await textOf("Team"));
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Send test message" }),
+    );
+
+    await waitFor(() =>
+      expect(within(row).getByRole("alert").textContent).toContain(
+        "Slack refused it again.",
+      ),
+    );
+    expect(failureLine(row).textContent).not.toContain(WENT_THROUGH);
+    expect(failureLine(row).className).toContain("text-destructive");
+  });
+});
+
+describe("a server with no notification key (WI-037 C4, UX-018)", () => {
+  const keyless = (items: Destination[]) => (method: string) =>
+    method === "GET"
+      ? json(200, { items, next_cursor: null, can_add: false })
+      : null;
+  const NOT_SET_UP =
+    "Notifications are not set up on this server yet, so destinations cannot be added or tested. Ask an administrator to set its notification key.";
+
+  it("says so in place of the form, and still lists the destinations", async () => {
+    serve([], keyless([destination("1", "Team")]));
+    renderPage();
+
+    expect(await screen.findByText(NOT_SET_UP)).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Add destination" }),
+    ).toBeNull();
+    expect(screen.getByText("Team")).toBeTruthy();
+  });
+
+  it("does not point to a form that is not there when the list is empty", async () => {
+    serve([], keyless([]));
+    renderPage();
+
+    expect(await screen.findByText(NOT_SET_UP)).toBeTruthy();
+    expect(await screen.findByText("No destinations yet")).toBeTruthy();
+    expect(screen.queryByText(/Add one above/)).toBeNull();
+  });
+
+  it("shows the form when destinations can be added", async () => {
+    serve([]);
+    renderPage();
+
+    expect(await screen.findByText("No destinations yet")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Add destination" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(NOT_SET_UP)).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 # WI-033: The chat message says what the video is at a glance, how long it is, whether it is new, and that there is more
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6
 - **Requirements:** FR-16 (what a notification includes); AC-32
 - **Spec sections:** §9 (FR-16), §12 Interface; `docs/ux/design-brief.md` (task T9); ADR-0018 (one message per video; kinds of delivery)

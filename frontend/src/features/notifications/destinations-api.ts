@@ -1,3 +1,5 @@
+import { infiniteQueryOptions } from "@tanstack/react-query";
+
 import { apiRequest, ApiError } from "@/shared/api/request";
 import {
   failureMessage as problemMessage,
@@ -14,13 +16,21 @@ type ProblemCode = components["schemas"]["ProblemCode"];
 /** The query key of the signed-in user's destinations, read page by page. */
 export const destinationsKey = ["notification-destinations"] as const;
 
-export function fetchDestinationPage(cursor: string | null) {
+function fetchDestinationPage(cursor: string | null) {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
   return apiRequest<DestinationList>(
     "GET",
     `/notification-destinations${query}`,
   );
 }
+
+/** The signed-in user's destinations, page by page; the page and the list share it. */
+export const destinationsQuery = infiniteQueryOptions({
+  queryKey: destinationsKey,
+  queryFn: ({ pageParam }) => fetchDestinationPage(pageParam),
+  initialPageParam: null as string | null,
+  getNextPageParam: (lastPage) => lastPage.next_cursor,
+});
 
 export function addDestination(
   platform: Platform,

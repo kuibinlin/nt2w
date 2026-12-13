@@ -53,6 +53,7 @@ interface LastDelivery {
   sent: boolean;
   at: string;
   reason: string | null;
+  video: { youtube_video_id: string; title: string | null } | null;
 }
 
 function sampleDestination(
@@ -74,6 +75,25 @@ function sampleDestination(
   };
 }
 
+// Its latest summary failed; a test message to it then works (UX-071).
+const failedGoogleChat = sampleDestination(
+  "3",
+  "google_chat",
+  "The research team's very long-named Google Chat space for video summaries",
+  "Space AAAAexample1, webhook ending …789=",
+  false,
+  {
+    sent: false,
+    at: "2026-12-07T12:05:00Z",
+    reason:
+      "Google Chat refused the message (HTTP 404): “Requested entity was not found.”. " +
+      "Check this destination in Google Chat, or remove it and add it again.",
+    video: {
+      youtube_video_id: "EXAMPLE_ID1",
+      title: "The Future of AI in Singapore",
+    },
+  },
+);
 const sampleDestinations = [
   sampleDestination(
     "1",
@@ -85,21 +105,9 @@ const sampleDestinations = [
     sent: true,
     at: "2026-12-08T04:00:00Z",
     reason: null,
+    video: null,
   }),
-  sampleDestination(
-    "3",
-    "google_chat",
-    "The research team's very long-named Google Chat space for video summaries",
-    "Space AAAAexample1, webhook ending …789=",
-    false,
-    {
-      sent: false,
-      at: "2026-12-07T12:05:00Z",
-      reason:
-        "Google Chat refused the message (HTTP 404): “Requested entity was not found.”. " +
-        "Check this destination in Google Chat, or remove it and add it again.",
-    },
-  ),
+  failedGoogleChat,
 ];
 
 // Made-up checks in every state the Schedule page shows: each status, a
@@ -316,19 +324,29 @@ for (const colourScheme of ["light", "dark"] as const) {
       // The list and the test's outcome are made up here, so that every
       // screenshot shows the same states and no test message is ever sent.
       let listed: unknown[] = [];
+      let canAdd = true;
       await page.route("**/api/notification-destinations", (route) =>
         route.request().method() === "GET"
-          ? route.fulfill({ json: { items: listed, next_cursor: null } })
+          ? route.fulfill({
+              json: { items: listed, next_cursor: null, can_add: canAdd },
+            })
           : route.fallback(),
       );
+      // The failed Google Chat space now works; the others refuse.
       await page.route("**/api/notification-destinations/*/test", (route) =>
         route.fulfill({
-          json: {
-            sent: false,
-            detail:
-              "Telegram refused the message (HTTP 400): “Bad Request: chat not found”. " +
-              "Check this destination in Telegram, or remove it and add it again.",
-          },
+          json: route.request().url().includes(failedGoogleChat.id)
+            ? {
+                sent: true,
+                detail:
+                  "Test message sent. Check that it arrived where you expect.",
+              }
+            : {
+                sent: false,
+                detail:
+                  "Telegram refused the message (HTTP 400): “Bad Request: chat not found”. " +
+                  "Check this destination in Telegram, or remove it and add it again.",
+              },
         }),
       );
 
@@ -364,6 +382,18 @@ for (const colourScheme of ["light", "dark"] as const) {
         .scrollIntoViewIfNeeded();
       await capture(page, `${prefix}-last-delivery`);
 
+      const failedDestination = page
+        .getByRole("main")
+        .getByRole("listitem")
+        .nth(2);
+      await failedDestination
+        .getByRole("button", { name: "Send test message" })
+        .click();
+      await failedDestination
+        .getByText("A test message went through")
+        .waitFor();
+      await capture(page, `${prefix}-tested-after-failure`);
+
       await firstDestination
         .getByRole("button", { name: "Send test message" })
         .click();
@@ -387,6 +417,14 @@ for (const colourScheme of ["light", "dark"] as const) {
         .getByRole("button", { name: "Add destination" })
         .scrollIntoViewIfNeeded();
       await capture(page, `${prefix}-refused`);
+
+      // A server with no notification key: the page says so before any form (UX-018).
+      canAdd = false;
+      await page.reload();
+      await page
+        .getByText("Notifications are not set up on this server yet")
+        .waitFor();
+      await capture(page, `${prefix}-not-set-up`);
     },
   );
 

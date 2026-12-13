@@ -52,16 +52,34 @@ export function formatCalendarDate(isoDate: string): string {
   return formatDate(`${isoDate}T00:00:00Z`, "UTC");
 }
 
-/** "Mon 7 Dec, 20:00": a moment, in the user's time zone. */
-export function formatMoment(moment: string, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone,
-  }).format(new Date(moment));
+/**
+ * "Mon 7 Dec, 20:00": a moment, in the user's time zone; with its year,
+ * "Mon 8 Dec 2025, 12:00", when that is not the year it is now there.
+ */
+export function formatMoment(
+  moment: string,
+  timeZone: string,
+  now = new Date(),
+): string {
+  const partsOf = (date: Date) =>
+    Object.fromEntries(
+      new Intl.DateTimeFormat("en-GB", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+        timeZone,
+      })
+        .formatToParts(date)
+        .map((part) => [part.type, part.value]),
+    );
+  // Built from its parts: with a year, en-GB would put a comma after the weekday.
+  const { weekday, day, month, year, hour, minute } = partsOf(new Date(moment));
+  const shownYear = year === partsOf(now).year ? "" : ` ${year}`;
+  return `${weekday} ${day} ${month}${shownYear}, ${hour}:${minute}`;
 }
 
 /** Today's date in the user's time zone, `daysAgo` days back, as YYYY-MM-DD. */
