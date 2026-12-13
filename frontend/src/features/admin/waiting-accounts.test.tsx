@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Account } from "@/features/admin/accounts";
@@ -72,7 +78,8 @@ describe("deciding a waiting account (WI-039 C7, UX-101)", () => {
     const outcome = await screen.findByText(
       "Approved ben: they can sign in now.",
     );
-    expect(document.activeElement).toBe(outcome);
+    // The focus moves in an Effect, just after the sentence appears.
+    await waitFor(() => expect(document.activeElement).toBe(outcome));
     expect(within(row("ben")).queryByRole("button")).toBeNull();
     expect(refresh).toHaveBeenCalledOnce();
     // The refreshed page no longer lists ben; the row stays where it was.
