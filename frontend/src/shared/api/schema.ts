@@ -549,7 +549,7 @@ export interface paths {
     };
     /**
      * List Videos
-     * @description All the videos of the channels the user follows, newest first.
+     * @description All the videos of the channels the user follows, newest first, narrowed by channel and dates.
      */
     get: operations["list_videos_videos_get"];
     put?: never;
@@ -2634,6 +2634,10 @@ export interface operations {
         limit?: number;
         /** @description Only this channel's videos (its YouTube ID). */
         channel?: string | null;
+        /** @description Only videos published on this date or later, in the user's time zone. */
+        from?: string | null;
+        /** @description Only videos published on this date or earlier, in the user's time zone. */
+        to?: string | null;
       };
       header?: never;
       path?: never;

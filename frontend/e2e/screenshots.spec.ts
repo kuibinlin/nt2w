@@ -860,6 +860,18 @@ for (const colourScheme of ["light", "dark"] as const) {
       await page.goto("/videos");
       await page.getByRole("main").getByRole("article").first().waitFor();
       await capture(page, `videos-${width}-${colourScheme}-list`);
+
+      // Narrowed to the dates of a check of past dates (WI-038).
+      await page.goto("/videos?from=2026-11-20&to=2026-11-26");
+      await page.getByRole("main").getByRole("article").first().waitFor();
+      await capture(page, `videos-${width}-${colourScheme}-dates`);
+      await page.getByText("Change dates").click();
+      await capture(page, `videos-${width}-${colourScheme}-dates-open`);
+
+      listed = [];
+      await page.reload();
+      await page.getByText("No videos published on these dates").waitFor();
+      await capture(page, `videos-${width}-${colourScheme}-dates-empty`);
     },
   );
 

@@ -20,6 +20,7 @@ from nt2w.discovery.windows import dates_window
 from nt2w.jobs.service import enqueue_job
 from nt2w.jobs.tables import JobStage, ProcessingJob
 from nt2w.scheduling.progress import UNFINISHED_JOB_STATUSES
+from nt2w.videos.publication import EARLIEST_DATE
 
 # The namespace of the per-user advisory lock (two 32-bit keys: this, and a
 # hash of the user's ID): one manual request at a time per user, so that two
@@ -27,8 +28,6 @@ from nt2w.scheduling.progress import UNFINISHED_JOB_STATUSES
 MANUAL_SYNC_LOCK_NAMESPACE = 0x4E544D53  # "NTMS" in ASCII
 
 LIMIT_PERIOD = timedelta(hours=1)
-# No video on YouTube is older than this; earlier dates are refused, not walked.
-EARLIEST_DATE = date(2005, 1, 1)
 
 
 class DatesRefused(Exception):

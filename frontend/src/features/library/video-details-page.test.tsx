@@ -136,7 +136,12 @@ describe("a video that is ready", () => {
     });
     expect(title.getAttribute("lang")).toBe("");
     const main = screen.getByRole("article");
-    expect(main.textContent).toContain("AI Technology Weekly");
+    // The channel's name opens its other videos in NT2W (WI-038 C6).
+    expect(
+      within(main)
+        .getByRole("link", { name: "AI Technology Weekly" })
+        .getAttribute("href"),
+    ).toBe("/videos?channel=UCexamplechannel00000000");
     expect(main.textContent).toContain("20 Nov 2026 · 1 hr 5 min");
     expect(
       screen

@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -426,6 +432,184 @@ describe("Videos", () => {
     expect(
       await screen.findByRole("heading", { name: "No videos yet" }),
     ).toBeTruthy();
+  });
+
+  describe("by publication date (WI-038 C4)", () => {
+    const NOVEMBER = "from=2026-11-20&to=2026-11-26";
+    /** Videos of 20 to 26 November for those dates, and others otherwise. */
+    function serveDates() {
+      serve((url) => {
+        if (url.pathname === "/api/subscriptions") return json(200, followed);
+        const dated =
+          url.searchParams.get("from") === "2026-11-20" &&
+          url.searchParams.get("to") === "2026-11-26";
+        return pagesOf([video(dated ? "november000" : "anyVideo000")], url);
+      });
+    }
+
+    it("puts the chosen dates in the address, says which, and lists only their videos, keeping the channel", async () => {
+      window.history.replaceState(
+        null,
+        "",
+        "/videos?channel=UCfollowed00000000000000",
+      );
+      serveDates();
+      renderPage(<VideosPage />);
+      await screen.findByRole("link", { name: "Video anyVideo000" });
+
+      fireEvent.click(screen.getByText("Dates"));
+      fireEvent.change(screen.getByLabelText("Published from"), {
+        target: { value: "2026-11-20" },
+      });
+      fireEvent.change(screen.getByLabelText("Published until"), {
+        target: { value: "2026-11-26" },
+      });
+
+      expect(
+        await screen.findByRole("link", { name: "Video november000" }),
+      ).toBeTruthy();
+      expect(window.location.search).toBe(
+        `?channel=UCfollowed00000000000000&${NOVEMBER}`,
+      );
+      expect(requestedPaths()).toContain(
+        `/api/videos?limit=20&channel=UCfollowed00000000000000&${NOVEMBER}`,
+      );
+      expect(
+        screen.getByText("Published 20 Nov 2026 to 26 Nov 2026"),
+      ).toBeTruthy();
+      expect(screen.getByText("Change dates")).toBeTruthy();
+    });
+
+    it("shows every date again on request", async () => {
+      window.history.replaceState(null, "", `/videos?${NOVEMBER}`);
+      serveDates();
+      renderPage(<VideosPage />);
+      await screen.findByRole("link", { name: "Video november000" });
+
+      fireEvent.click(screen.getByRole("button", { name: "Show all dates" }));
+
+      expect(
+        await screen.findByRole("link", { name: "Video anyVideo000" }),
+      ).toBeTruthy();
+      expect(window.location.search).toBe("");
+      expect(screen.queryByText(/^Published (on|\d)/)).toBeNull();
+    });
+
+    it("says one date alone in words", async () => {
+      window.history.replaceState(null, "", "/videos?from=2026-11-20");
+      serveDates();
+      renderPage(<VideosPage />);
+
+      expect(
+        await screen.findByText("Published on or after 20 Nov 2026"),
+      ).toBeTruthy();
+    });
+
+    it("also ignores a day the calendar does not have, and a year outside the API's bounds", async () => {
+      window.history.replaceState(
+        null,
+        "",
+        "/videos?from=1900-01-01&to=2026-02-30",
+      );
+      serveDates();
+      renderPage(<VideosPage />);
+
+      await screen.findByRole("link", { name: "Video anyVideo000" });
+      expect(requestedPaths()).toContain("/api/videos?limit=20");
+    });
+
+    it("applies a date typed on a keyboard only once its year is whole", async () => {
+      serveDates();
+      renderPage(<VideosPage />);
+      await screen.findByRole("link", { name: "Video anyVideo000" });
+      fireEvent.click(screen.getByText("Dates"));
+      const from = screen.getByLabelText<HTMLInputElement>("Published from");
+
+      for (const halfTyped of ["0002-11-20", "0020-11-20", "0202-11-20"]) {
+        fireEvent.change(from, { target: { value: halfTyped } });
+      }
+      expect(window.location.search).toBe("");
+      expect(from.value).toBe("0202-11-20");
+
+      fireEvent.change(from, { target: { value: "2026-11-20" } });
+      expect(window.location.search).toBe("?from=2026-11-20");
+    });
+
+    it("goes back to the dates chosen before", async () => {
+      serveDates();
+      renderPage(<VideosPage />);
+      await screen.findByRole("link", { name: "Video anyVideo000" });
+      fireEvent.click(screen.getByText("Dates"));
+      fireEvent.change(screen.getByLabelText("Published from"), {
+        target: { value: "2026-11-20" },
+      });
+      fireEvent.change(screen.getByLabelText("Published until"), {
+        target: { value: "2026-11-26" },
+      });
+      await screen.findByRole("link", { name: "Video november000" });
+
+      window.history.back();
+      await waitFor(() =>
+        expect(window.location.search).toBe("?from=2026-11-20"),
+      );
+      expect(
+        screen.getByLabelText<HTMLInputElement>("Published until").value,
+      ).toBe("");
+      window.history.back();
+
+      await waitFor(() => expect(window.location.search).toBe(""));
+      expect(screen.queryByText(/^Published (on|\d)/)).toBeNull();
+    });
+
+    it("with no video on those dates, says so and offers every date", async () => {
+      window.history.replaceState(null, "", `/videos?${NOVEMBER}`);
+      serve((url) =>
+        url.pathname === "/api/subscriptions"
+          ? json(200, followed)
+          : pagesOf([], url),
+      );
+      renderPage(<VideosPage />);
+
+      expect(
+        await screen.findByRole("heading", {
+          name: "No videos published on these dates",
+        }),
+      ).toBeTruthy();
+      expect(
+        screen.getAllByRole("button", { name: "Show all dates" }),
+      ).toHaveLength(2);
+    });
+
+    it("answers dates in the wrong order in place, without asking for videos", async () => {
+      window.history.replaceState(
+        null,
+        "",
+        "/videos?from=2026-11-26&to=2026-11-20",
+      );
+      serveDates();
+      renderPage(<VideosPage />);
+
+      expect((await screen.findByRole("alert")).textContent).toContain(
+        "The start date is after the end date.",
+      );
+      expect(
+        requestedPaths().filter((path) => path.startsWith("/api/videos")),
+      ).toEqual([]);
+    });
+
+    it("ignores a date in the address that is not one, or that the API would refuse", async () => {
+      window.history.replaceState(
+        null,
+        "",
+        "/videos?from=20-Nov&to=2026-13-45",
+      );
+      serveDates();
+      renderPage(<VideosPage />);
+
+      await screen.findByRole("link", { name: "Video anyVideo000" });
+      expect(requestedPaths()).toContain("/api/videos?limit=20");
+      expect(screen.queryByText(/^Published (on|\d)/)).toBeNull();
+    });
   });
 
   it("reads every page of the person's subscriptions for the filter", async () => {

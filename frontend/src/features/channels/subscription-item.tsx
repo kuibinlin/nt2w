@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ExternalLinkIcon } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -202,13 +203,28 @@ export function SubscriptionItem({
   );
 }
 
+/**
+ * The channel's name, opening its videos in NT2W (WI-038); a paused channel's
+ * videos are hidden, so its name opens nothing.
+ */
 function ChannelName({ subscription }: { subscription: Subscription }) {
   const { name, youtube_channel_id } = subscription.channel;
+  const shown = name ?? youtube_channel_id;
+  const nameOrLink = subscription.enabled ? (
+    <Link
+      href={`/videos?channel=${encodeURIComponent(youtube_channel_id)}`}
+      className="text-primary underline-offset-4 hover:underline"
+    >
+      {shown}
+    </Link>
+  ) : (
+    shown
+  );
   if (name === null) {
     return (
       <>
         <p className="font-mono text-sm font-medium [overflow-wrap:anywhere]">
-          {youtube_channel_id}
+          {nameOrLink}
         </p>
         <p className="text-sm text-muted-foreground">Name not known yet</p>
       </>
@@ -217,7 +233,7 @@ function ChannelName({ subscription }: { subscription: Subscription }) {
   // The name is YouTube's, in whatever language the channel uses.
   return (
     <p lang="" className="line-clamp-2 font-medium [overflow-wrap:anywhere]">
-      {name}
+      {nameOrLink}
     </p>
   );
 }

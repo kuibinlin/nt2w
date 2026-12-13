@@ -16,7 +16,7 @@ with it), with `%`, `_` and `\\` escaped, so the search is never a pattern
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime
 from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
@@ -24,7 +24,6 @@ from psycopg.errors import QueryCanceled
 from sqlalchemy import (
     ColumnElement,
     Select,
-    and_,
     func,
     literal,
     or_,
@@ -49,6 +48,7 @@ from nt2w.search.matching import (
     transcript_matches,
 )
 from nt2w.summaries.tables import Summary
+from nt2w.videos.publication import published_on_dates
 from nt2w.videos.tables import PublicationPrecision, TranscriptSegment, TranscriptStatus, Video
 
 MAX_QUERY_CHARACTERS = 200
@@ -275,24 +275,12 @@ def _matching_videos(
     )
     if search.channel is not None:
         statement = statement.where(Channel.youtube_channel_id == search.channel)
-    if search.published_from is not None:
-        statement = statement.where(_published_on_or_after(search.published_from, user_timezone))
-    if search.published_to is not None:
-        statement = statement.where(
-            ~_published_on_or_after(search.published_to + timedelta(days=1), user_timezone)
-        )
+    statement = statement.where(
+        *published_on_dates(search.published_from, search.published_to, user_timezone)
+    )
     if after is not None:
         statement = statement.where(tuple_(ordered_by, Video.id) < (after.time, after.id))
     return statement
-
-
-def _published_on_or_after(day: date, user_timezone: ZoneInfo) -> ColumnElement[bool]:
-    """A video published on `day` or later in the user's timezone; a video known only by its date, by that date."""
-    start = datetime.combine(day, time(), user_timezone).astimezone(UTC)
-    return or_(
-        and_(Video.published_at.is_not(None), Video.published_at >= start),
-        and_(Video.published_at.is_(None), Video.publication_date >= day),
-    )
 
 
 async def _segments(
