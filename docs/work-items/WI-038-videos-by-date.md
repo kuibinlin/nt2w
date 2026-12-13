@@ -1,4 +1,4 @@
-# WI-038: A person who checked past dates opens the videos it found, on a Videos page that filters by date
+# WI-038: A person opens a channel's videos from Channels, and the videos a check of past dates found, on a Videos page that filters by date
 
 - **Status:** Draft
 - **Milestone:** M6
@@ -8,7 +8,7 @@
 
 ## Outcome
 
-After a check of past dates, a person can tap "2 videos found" and see those videos. On the Videos page anyone can pick a channel and a range of publication dates and see what was published then, newest first. Today the Feed shows only the last seven days, so the videos an older check found are hard to find.
+After a check of past dates, a person can tap "2 videos found" and see those videos. On the Channels page, a followed channel's name opens its videos. On the Videos page anyone can pick a channel and a range of publication dates and see what was published then, newest first. Today the Feed shows only the last seven days and a channel's name links nowhere, so the Videos page is hard to find.
 
 ## In scope
 
@@ -24,12 +24,16 @@ After a check of past dates, a person can tap "2 videos found" and see those vid
   - each channel's "N videos found" links to that channel's videos for the check's dates;
   - a check of several channels also links once to all the videos for those dates.
   - There is no link when nothing was found, and none for scheduled checks or first syncs: their new videos are in the Feed.
+- **A followed channel's name on the Channels page links to its videos** (`/videos?channel=…`; the owner, 2026-12-13).
+  - People expect a channel's name to open what NT2W holds of it.
+  - The YouTube icon stays.
+  - A paused channel's name is not a link: its videos are hidden while it is paused, so the list would be empty.
 
 ## Out of scope
 
 - **The calendar date picker:** slice 14 (UX-057). It will replace the date fields on Search, Videos and Schedule together, so this item uses the same browser date fields as Search does today.
 - **Choosing some channels in a check:** slice 17 (a change to FR-06).
-- **A way to the Videos page from Channels:** slice 15 notes it; today the Feed's "See all videos" leads there.
+- **The rest of the Channels page:** slice 15 (UX-008, 098).
 - **The rest of the Schedule page:** slice 14 (UX-054, 057, 070).
 - **Search:** unchanged, apart from its date rule being moved, not changed.
 
@@ -42,12 +46,13 @@ After a check of past dates, a person can tap "2 videos found" and see those vid
 | C3 | Search keeps its date behaviour | integration | Search's existing date tests pass unchanged after the rule moves |
 | C4 | The Videos page has From and To fields; choosing dates puts them in the URL and lists the matching videos; an empty result says so and offers all dates; going back restores the choice | unit + end-to-end | `video-lists.test.tsx` from the user's side; the browser test at 375 px and 1440 px with axe |
 | C5 | A finished check of past dates links each channel's "N videos found" to `/videos?channel=…&from=…&to=…`; a check of several channels also links to `/videos?from=…&to=…`; nothing links when 0 were found, nor for scheduled checks or first syncs | unit | `schedule-page.test.tsx` with each kind of check |
+| C6 | On the Channels page, an active channel's name is a link to `/videos?channel=<its YouTube ID>`; a paused channel's name is plain text | unit | `channels-page.test.tsx`: an active, a paused and a not yet synced channel |
 
 Failure cases tested: wrong user and paused channel (C2); dates in the wrong order and out of range (C2); a date-only video at either edge (C1); a zone ahead of UTC (C1); a channel name that is hostile text (C5, shown as text).
 
 ## Interface
 
-- **Key task:** T7 (check a specific day): after asking for past dates, see the result and get to the videos without waiting on the page. The Videos page also serves "browse historical processed videos" (§11).
+- **Key tasks:** T7 (check a specific day): after asking for past dates, see the result and get to the videos without waiting on the page. The Videos page also serves "browse historical processed videos" (§11), now reached from each channel's name.
 - **States:**
   - Loading, and the list with one video or with many.
   - No video on the chosen dates, with the action that clears the dates.
@@ -72,11 +77,12 @@ Failure cases tested: wrong user and paused channel (C2); dates in the wrong ord
 2. `from` and `to` on `GET /videos`, with the wrong-user, paused and wrong-order tests first (C1, C2); `make api-types`.
 3. The date fields on the Videos page, in the URL, with the empty state (C4).
 4. The links from a finished check of past dates (C5).
-5. `docs/ux/findings.md` (UX-099), browser test and screenshots before and after.
+5. The channel's name as a link on the Channels page (C6).
+6. `docs/ux/findings.md` (UX-099), browser test and screenshots before and after.
 
 ## Progress
 
-2026-12-13: drafted. The owner split slice 14: the date filter first (this item), the rest of the Schedule page next, and choosing some channels in a check later (slice 17).
+2026-12-13: drafted; the owner added the channel's name as a link (C6). The owner split slice 14: the date filter first (this item), the rest of the Schedule page next, and choosing some channels in a check later (slice 17).
 
 ## Done checklist
 
