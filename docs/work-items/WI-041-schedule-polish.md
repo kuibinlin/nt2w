@@ -1,6 +1,6 @@
 # WI-041: Schedule says when there is nothing to check, writes chosen dates as the page does, shows the range limit first, and asks before unsaved changes are lost
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M6 (release readiness: interface polish)
 - **Requirements:** FR-05, FR-06 (schedules and checks of past dates)
 - **Spec sections:** §4, §11
@@ -33,7 +33,7 @@ Approved by the owner's plan of 2026-12-13 (the smaller Schedule slice, fifth of
 | C2 | `GET /schedule` gives `max_check_days` from the setting | integration | Reads the schedule |
 | C3 | With "Several dates" chosen, the form says "Up to N days." before anything is sent | component | Vitest |
 | C4 | A chosen date is written out beside its field in the page's form | component | Vitest |
-| C5 | A check's badge stays on its title's line on a phone, however long the title | end-to-end | The screenshot spec's checks scene; the badge's top within the title's first line |
+| C5 | A check's badge stays on its title's line on a phone, however long the title | end-to-end | The phone project serves a long range; the badge's top lies within the title's first line |
 | C6 | With unsaved changes, following "Change it in Settings" asks; "Stay" keeps the changes, "Leave" goes; without changes it goes at once; closing the tab is guarded only while changes are unsaved | component | Vitest: the link, and the `beforeunload` listener |
 
 ## Interface
@@ -55,20 +55,54 @@ The note uses the channel list the form already loads; while it loads, the form 
 
 ## Progress
 
-2026-12-13: started from the owner's plan.
+2026-12-13: started from the owner's plan. Built, reviewed and handed over the same day; see Evidence.
 
 ## Done checklist
 
-- [ ] Every criterion has a passing test
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] A second user cannot see or change what was added
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] Pages were looked at: screenshots at phone and desktop widths, before and after
-- [ ] Nothing unlisted was added
-- [ ] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done (change, UX); findings handled
-- [ ] What was not verified is stated
+- [x] Every criterion has a passing test
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] A second user cannot see or change what was added
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [x] Pages were looked at: screenshots at phone and desktop widths, before and after
+- [x] Nothing unlisted was added
+- [x] Specification, ADRs, open decisions and code agree
+- [x] Independent review done (change, UX); findings handled
+- [x] What was not verified is stated
 
 ## Evidence
 
+Checks, run on 2026-12-13 after the last code change:
+
+- `make check`: exit 0; backend 1,716 passed, frontend 284 passed.
+- `make browser-test`: 203 passed, 27 skipped (the @screenshot tests).
+- `make screenshots`: 69 passed.
+
+Criteria:
+
+| Criterion | Test |
+|---|---|
+| C1 | `frontend/src/features/schedule/schedule-page.test.tsx`: "C1 (UX-054): with no channel switched on, says there is nothing to check and links to Channels instead of the form" (a paused channel only), and "C1: with a channel switched on, offers the form" |
+| C2 | `backend/tests/integration/scheduling/test_schedule_routes.py::test_wi041_c2_the_schedule_gives_the_longest_check_the_operator_allows` (the setting at 14, not the default) |
+| C3, C4 | `schedule-page.test.tsx`: "C3, C4 (UX-057): says the operator's range limit before anything is sent, and writes each chosen date out" (a limit of 14; the limit is part of each field's description) |
+| C5 | `frontend/e2e/schedule.spec.ts`: "WI-041 C5 (UX-057): a check's badge stays on its title's first line, however long the title" (phone project) |
+| C6 | `schedule-page.test.tsx`, "leaving with unsaved changes (WI-041 C6, UX-070)": asks before following the link and Stay keeps the changes; does not ask again by itself once the changes are saved; follows the link at once when nothing is unsaved; asks the browser to confirm closing the tab only while changes are unsaved |
+
+Mutations, each run and caught: six before the review; after it, four more: counting a paused channel as switched on (C1 fails), writing the limit as 31 (C3 fails), dropping the reset of the question after a save (the "does not ask again" test fails), and letting the title row wrap (the C5 browser test fails on the phone).
+
+Pages: before in the session's scratch folder, after in `frontend/screenshots/schedule-*` (the new scenes `-no-channels` and `-leaving`), looked at on the phone and the desktop, light and dark.
+
+A second user: `max_check_days` is the server's setting, the same for everyone; nothing else in the API changed.
+
+Review:
+
+- change-reviewer: the question came back by itself after a save (fixed: it is reset during render once nothing is unsaved); C2 and C3 proved only the default of 31 (fixed: both use 14); C1 was not tested with paused channels (fixed); C5 lived only in the screenshot spec, which `make browser-test` skips (moved to `schedule.spec.ts`); the date fields' names shadowed the form's (renamed); a comment told the history of the change (shortened).
+- ux-reviewer: the limit was not read with the fields (fixed: it sits above them and is part of each field's description); the Settings link was told apart by colour only (underlined); the question had no description for a screen reader (added). The time fields' locale and the title breaking inside a date are recorded as UX-106 and UX-107.
+- Not a problem: `beforeunload` sets no `returnValue`; `preventDefault` is what current browsers read, and the text is never shown.
+
+Not verified: iOS Safari does not show a prompt on `beforeunload`, so closing the tab there is not guarded; this was read from its documented behaviour, not tried on a device.
+
 ## Follow-ups
+
+- UX-106: the time fields in the page's form, if the owner wants pickers after all.
+- UX-107: keep each date in a check's title whole.
+- Guarding the other ways off the page (navigation, Back) if watching people use NT2W shows edits being lost.
