@@ -38,6 +38,29 @@ test("C7: the feed shows the followed channel's videos with their summaries or t
   await expect(page.getByText("You are caught up")).toBeVisible();
 });
 
+test("WI-040 C1, C2 (UX-093, UX-094): Watch on YouTube is a link a thumb can hit, and the overview is labelled as machine-written", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/");
+
+  const english = page
+    .getByRole("main")
+    .getByRole("article")
+    .filter({ hasText: ENGLISH });
+  const watch = english.getByRole("link", { name: /Watch on YouTube/ });
+  await expect(watch).toHaveAttribute("target", "_blank");
+  await expect(watch).toHaveAttribute(
+    "href",
+    /^https:\/\/www\.youtube\.com\/watch\?v=/,
+  );
+  const height = (await watch.boundingBox())?.height ?? 0;
+  const isPhone = testInfo.project.name === "phone";
+  expect(height).toBeGreaterThanOrEqual(isPhone ? 44 : 24);
+  await expect(english).toContainText(
+    /Machine-written summary:\s*Ports across/,
+  );
+});
+
 test("C7: a video opens on its summary; its tabs are in the address, survive a reload, and every timestamp links to YouTube", async ({
   page,
 }) => {

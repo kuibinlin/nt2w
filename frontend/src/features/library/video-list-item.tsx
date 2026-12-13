@@ -13,10 +13,10 @@ import { summaryPreview } from "@/features/library/summary-text";
 /**
  * One video in a list (design brief T1): channel, age and length (once known:
  * the RSS feed does not give it, the transcription does), then the title,
- * then the start of its summary or how far it has come. The title's link
- * covers the whole item, so that any of it opens the video; only "Watch on
- * YouTube" sits above it. Channel names and titles are text from YouTube in
- * an unknown language.
+ * then the start of its summary, labelled as machine-written, or how far it
+ * has come. The title's link covers the whole item, so that any of it opens
+ * the video; only "Watch on YouTube" sits above it. Channel names and titles
+ * are text from YouTube in an unknown language.
  */
 export function VideoListItem({
   video,
@@ -55,11 +55,19 @@ export function VideoListItem({
           </Link>
         </h2>
         {showSummary && video.summary !== null ? (
-          <p
-            lang={contentLang(video.summary.language)}
-            className="line-clamp-4 text-base leading-relaxed [overflow-wrap:anywhere]"
-          >
-            {summaryPreview(video.summary.text)}
+          // Labelled as machine-written, as Search and the video page are, so
+          // that nobody takes the overview for the video's own description
+          // (UX-094).
+          <p className="line-clamp-4 text-base leading-relaxed [overflow-wrap:anywhere]">
+            <span
+              lang="en"
+              className="text-sm font-medium text-muted-foreground"
+            >
+              Machine-written summary:
+            </span>{" "}
+            <span lang={contentLang(video.summary.language)}>
+              {summaryPreview(video.summary.text)}
+            </span>
           </p>
         ) : (
           <ProcessingLabel state={video.processing_state} />
@@ -69,7 +77,9 @@ export function VideoListItem({
             href={video.youtube_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="relative z-10 inline-flex min-h-6 items-center gap-1 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            // Above the item's own link, and 44 px tall on a phone, where a
+            // near miss would open the NT2W page instead (UX-093).
+            className="relative z-10 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-6"
           >
             Watch on YouTube
             <ExternalLinkIcon aria-hidden="true" className="size-3.5" />

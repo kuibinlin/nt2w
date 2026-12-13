@@ -109,5 +109,6 @@ Exit gate: AC-19, AC-20, AC-22, AC-24, AC-32; the webhook SSRF gate check.
 | 14 | Schedule page polish | UX-054, 057, 070, handed on by WI-032; the owner chose a calendar date picker (UX-057) and a question before leaving with unsaved edits (UX-070), 2026-12-13 | | Not started |
 | 15 | Channels and Admin polish | UX-008, 098, 101, handed on by WI-032; UX-103 joins it | | In review (WI-039): UX-098, 101 and 103, and the follow limit refusing a resume; UX-008 waits for people to be watched using NT2W |
 | 17 | A check of several channels | A check of past dates for some of the channels a person follows, not only one or all; changes FR-06 (the owner, 2026-12-13) | | Not started |
+| 18 | Feed polish | UX-093, UX-094 (owner's plan of 2026-12-13) | | In review (WI-040) |
 
 Exit gate: every row of `docs/traceability.md` has evidence; no Open decision remains that the first release needs.
