@@ -143,12 +143,18 @@ test("a request for an account waits, and approving it takes three actions from 
   await page.getByRole("menuitem", { name: /^Admin \d+ waiting$/ }).click();
   const waiting = page.getByRole("region", { name: /^Waiting for approval/ });
   await expect(waiting.getByText(username, { exact: true })).toBeVisible();
+  const row = waiting.getByRole("listitem").filter({ hasText: username });
+  const heightBefore = (await row.boundingBox())?.height ?? 0;
   await waiting.getByRole("button", { name: `Approve ${username}` }).click();
-  await expect(waiting.getByRole("status")).toHaveText(
-    `Approved ${username}: they can sign in now.`,
-  );
+  // WI-039 C7 (UX-101): the row stays, as tall as before, saying what was
+  // done where its buttons were, so that nothing below it moves.
+  await expect(
+    row.getByText(`Approved ${username}: they can sign in now.`),
+  ).toBeFocused();
+  await expect(row.getByRole("button")).toHaveCount(0);
+  const heightAfter = (await row.boundingBox())?.height ?? 0;
+  expect(Math.abs(heightAfter - heightBefore)).toBeLessThanOrEqual(1);
 
-  await expect(waiting.getByText(username, { exact: true })).toHaveCount(0);
   await expect(
     page
       .getByRole("region", { name: "Accounts" })

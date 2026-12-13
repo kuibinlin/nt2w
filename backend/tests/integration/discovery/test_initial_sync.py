@@ -38,6 +38,7 @@ from nt2w.videos.tables import Video
 Sessions = async_sessionmaker[AsyncSession]
 
 SINGAPORE = ZoneInfo("Asia/Singapore")
+FOLLOWS_PER_HOUR = 20
 CHANNEL_ID = "UCtestchannel0000000000a"
 
 # The specification's example: a first sync starting 7 Dec 2026 at 20:46 SGT.
@@ -167,7 +168,7 @@ async def set_enabled(
 ) -> None:
     async with sessions() as session:
         await service.set_subscription_enabled(
-            session, user_id, subscription_id, enabled, SINGAPORE
+            session, user_id, subscription_id, enabled, SINGAPORE, follows_per_hour=FOLLOWS_PER_HOUR
         )
 
 
@@ -466,7 +467,9 @@ async def test_c9_a_run_for_a_paused_subscription_is_cancelled_and_resuming_star
     user_id = await add_user(sessions, "first")
     subscription = await follow(sessions, user_id)
     async with sessions() as session:
-        await service.set_subscription_enabled(session, user_id, subscription.id, False, SINGAPORE)
+        await service.set_subscription_enabled(
+            session, user_id, subscription.id, False, SINGAPORE, follows_per_hour=FOLLOWS_PER_HOUR
+        )
     first_run = await only_run(sessions, subscription.id)
     source = FakeSource(INSIDE)
 
@@ -478,7 +481,12 @@ async def test_c9_a_run_for_a_paused_subscription_is_cancelled_and_resuming_star
     for _ in range(2):  # resuming twice queues one new run
         async with sessions() as session:
             await service.set_subscription_enabled(
-                session, user_id, subscription.id, True, SINGAPORE
+                session,
+                user_id,
+                subscription.id,
+                True,
+                SINGAPORE,
+                follows_per_hour=FOLLOWS_PER_HOUR,
             )
     runs = await runs_of(sessions, subscription.id)
     assert [run.status for run in runs] == [SyncStatus.CANCELLED, SyncStatus.PENDING]
@@ -487,8 +495,12 @@ async def test_c9_a_run_for_a_paused_subscription_is_cancelled_and_resuming_star
 
     assert (await load(sessions, Subscription, subscription.id)).initial_sync_completed_at
     async with sessions() as session:  # once done, pausing and resuming starts nothing new
-        await service.set_subscription_enabled(session, user_id, subscription.id, False, SINGAPORE)
-        await service.set_subscription_enabled(session, user_id, subscription.id, True, SINGAPORE)
+        await service.set_subscription_enabled(
+            session, user_id, subscription.id, False, SINGAPORE, follows_per_hour=FOLLOWS_PER_HOUR
+        )
+        await service.set_subscription_enabled(
+            session, user_id, subscription.id, True, SINGAPORE, follows_per_hour=FOLLOWS_PER_HOUR
+        )
     assert len(await runs_of(sessions, subscription.id)) == 2
 
 
@@ -550,7 +562,12 @@ async def test_c6_a_second_user_cannot_resume_or_restart_the_first_users_subscri
     with pytest.raises(service.SubscriptionNotFound):
         async with sessions() as session:
             await service.set_subscription_enabled(
-                session, second_user, subscription.id, True, SINGAPORE
+                session,
+                second_user,
+                subscription.id,
+                True,
+                SINGAPORE,
+                follows_per_hour=FOLLOWS_PER_HOUR,
             )
 
     assert len(await runs_of(sessions, subscription.id)) == 1

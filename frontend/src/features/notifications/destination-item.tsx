@@ -25,13 +25,17 @@ type Action = "test" | "change" | "remove";
  * is on, and test, turn off or on, and remove. The test's outcome appears in
  * the row, in the platform's own words when it refused (design brief, T6).
  * Removing asks once, says what is lost, and offers turning it off instead.
+ * On a server that cannot send, the row says so and offers no test (UX-103).
  */
 export function DestinationItem({
   destination,
+  canSend,
   onAnnounce,
   onRemoved,
 }: {
   destination: Destination;
+  /** False while the server has no notification key. */
+  canSend: boolean;
   onAnnounce: (message: string) => void;
   onRemoved: (message: string) => void;
 }) {
@@ -58,9 +62,11 @@ export function DestinationItem({
       setConfirmingRemoval(false);
       toggleButton.current?.focus();
       onAnnounce(
-        updated.enabled
-          ? `Turned on ${name}. Summaries of new videos will be sent there.`
-          : `Turned off ${name}. Nothing is sent there until you turn it on.`,
+        !updated.enabled
+          ? `Turned off ${name}. Nothing is sent there until you turn it on.`
+          : canSend
+            ? `Turned on ${name}. Summaries of new videos will be sent there.`
+            : `Turned on ${name}. Nothing can be sent there until notifications are set up on this server.`,
       );
       await refreshList();
     },
@@ -89,9 +95,11 @@ export function DestinationItem({
             <CredentialHint hint={destination.credential_hint} />
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            {destination.enabled
-              ? "On: new summaries are sent here."
-              : "Off: nothing is sent here."}
+            {!destination.enabled
+              ? "Off: nothing is sent here."
+              : canSend
+                ? "On: new summaries are sent here."
+                : "On, but nothing can be sent until notifications are set up on this server."}
             <LastSent lastDelivery={destination.last_delivery} />
           </p>
           <LastFailure
@@ -102,17 +110,19 @@ export function DestinationItem({
         </div>
         {/* Not `disabled` while busy: a disabled button drops the keyboard focus. */}
         <div className="flex shrink-0 flex-wrap gap-2">
-          <Button
-            variant="outline"
-            className="h-11 md:h-9"
-            aria-disabled={isBusy}
-            onClick={() => {
-              if (!isBusy) test.mutate();
-            }}
-          >
-            {test.isPending && <Spinner aria-hidden="true" />}
-            {test.isPending ? "Sending…" : "Send test message"}
-          </Button>
+          {canSend && (
+            <Button
+              variant="outline"
+              className="h-11 md:h-9"
+              aria-disabled={isBusy}
+              onClick={() => {
+                if (!isBusy) test.mutate();
+              }}
+            >
+              {test.isPending && <Spinner aria-hidden="true" />}
+              {test.isPending ? "Sending…" : "Send test message"}
+            </Button>
+          )}
           <Button
             ref={toggleButton}
             variant="outline"

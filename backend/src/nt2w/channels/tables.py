@@ -22,7 +22,7 @@ from sqlalchemy import (
     func,
     true,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from nt2w.core.database import Base, stored_as_values
 
@@ -70,6 +70,12 @@ class Subscription(Base):
     # Loaded only when a query asks for it (joinedload): an async session cannot
     # load it later behind the code's back.
     channel: Mapped[Channel] = relationship(lazy="raise")
+    first_sync_failed: Mapped[bool] = query_expression()
+    """Whether its first sync failed and nothing is trying it again (UX-098).
+
+    Not a column: worked out by the queries that ask for it, in
+    `channels.service`, and None in any other.
+    """
 
 
 class SyncTrigger(StrEnum):

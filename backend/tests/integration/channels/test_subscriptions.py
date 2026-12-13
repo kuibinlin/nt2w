@@ -427,6 +427,7 @@ def test_c8_every_subscription_route_needs_a_signed_in_user(api_client: TestClie
         ("POST", "/subscriptions", {"channel": CHANNEL_ID}),
         ("PATCH", subscription_path, {"enabled": False}),
         ("DELETE", subscription_path, None),
+        ("POST", f"{subscription_path}/first-sync", None),
     ]
 
     for method, path, body in requests:
@@ -454,6 +455,7 @@ def test_c8_a_suspended_account_loses_its_subscriptions_at_once(
         ("POST", "/subscriptions", {"channel": OTHER_CHANNEL_ID}),
         ("PATCH", f"/subscriptions/{subscription['id']}", {"enabled": False}),
         ("DELETE", f"/subscriptions/{subscription['id']}", None),
+        ("POST", f"/subscriptions/{subscription['id']}/first-sync", None),
     ):
         response = first.request(method, path, json=body)
         assert response.status_code == HTTPStatus.UNAUTHORIZED, method
@@ -470,6 +472,7 @@ def test_c8_a_change_sent_from_another_site_is_refused_and_changes_nothing(
         ("POST", "/subscriptions", {"channel": OTHER_CHANNEL_ID}),
         ("PATCH", f"/subscriptions/{subscription['id']}", {"enabled": False}),
         ("DELETE", f"/subscriptions/{subscription['id']}", None),
+        ("POST", f"/subscriptions/{subscription['id']}/first-sync", None),
     ):
         response = first.request(method, path, json=body, headers=from_another_site)
         assert response.status_code == HTTPStatus.FORBIDDEN, method

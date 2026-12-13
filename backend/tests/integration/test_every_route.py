@@ -121,6 +121,7 @@ ROUTES: dict[tuple[str, str], Route] = {
         USER, names=Names.SUBSCRIPTION, body={"enabled": False}
     ),
     ("DELETE", "/subscriptions/{subscription_id}"): Route(USER, names=Names.SUBSCRIPTION),
+    ("POST", "/subscriptions/{subscription_id}/first-sync"): Route(USER, names=Names.SUBSCRIPTION),
     ("GET", "/notification-destinations"): Route(USER),
     ("POST", "/notification-destinations"): Route(
         USER, body={"platform": "slack", "name": "Slack", "fields": DESTINATIONS["slack"]}
