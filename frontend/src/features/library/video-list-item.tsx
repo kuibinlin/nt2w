@@ -13,8 +13,8 @@ import { summaryPreview } from "@/features/library/summary-text";
 /**
  * One video in a list (design brief T1): channel, age and length (once known:
  * the RSS feed does not give it, the transcription does), then the title,
- * then the start of its summary, labelled as machine-written, or how far it
- * has come. The title's link covers the whole item, so that any of it opens
+ * then the start of its summary (the page says once that a machine wrote
+ * it), or how far it has come. The title's link covers the whole item, so that any of it opens
  * the video; only "Watch on YouTube" sits above it. Channel names and titles
  * are text from YouTube in an unknown language.
  */
@@ -55,19 +55,11 @@ export function VideoListItem({
           </Link>
         </h2>
         {showSummary && video.summary !== null ? (
-          // Labelled as machine-written, as Search and the video page are, so
-          // that nobody takes the overview for the video's own description
-          // (UX-094).
-          <p className="line-clamp-4 text-base leading-relaxed [overflow-wrap:anywhere]">
-            <span
-              lang="en"
-              className="text-sm font-medium text-muted-foreground"
-            >
-              Machine-written summary:
-            </span>{" "}
-            <span lang={contentLang(video.summary.language)}>
-              {summaryPreview(video.summary.text)}
-            </span>
+          <p
+            lang={contentLang(video.summary.language)}
+            className="line-clamp-4 text-base leading-relaxed [overflow-wrap:anywhere]"
+          >
+            {summaryPreview(video.summary.text)}
           </p>
         ) : (
           <ProcessingLabel state={video.processing_state} />

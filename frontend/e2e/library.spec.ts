@@ -38,7 +38,7 @@ test("C7: the feed shows the followed channel's videos with their summaries or t
   await expect(page.getByText("You are caught up")).toBeVisible();
 });
 
-test("WI-040 C1, C2 (UX-093, UX-094): Watch on YouTube is a link a thumb can hit, and the overview is labelled as machine-written", async ({
+test("WI-040 C1 (UX-093), UX-110: Watch on YouTube is a link a thumb can hit, and the page says once that a machine wrote the overviews", async ({
   page,
 }, testInfo) => {
   await page.goto("/");
@@ -56,9 +56,11 @@ test("WI-040 C1, C2 (UX-093, UX-094): Watch on YouTube is a link a thumb can hit
   const height = (await watch.boundingBox())?.height ?? 0;
   const isPhone = testInfo.project.name === "phone";
   expect(height).toBeGreaterThanOrEqual(isPhone ? 44 : 24);
-  await expect(english).toContainText(
-    /Machine-written summary:\s*Ports across/,
-  );
+  await expect(english).toContainText("Ports across");
+  await expect(english).not.toContainText("Machine-written summary:");
+  await expect(
+    page.getByText(/Summaries are written by a machine\./),
+  ).toBeVisible();
 });
 
 test("C7: a video opens on its summary; its tabs are in the address, survive a reload, and every timestamp links to YouTube", async ({

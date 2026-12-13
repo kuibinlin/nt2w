@@ -17,7 +17,7 @@ export function LibraryViews({
   current: (typeof views)[number]["href"];
 }) {
   return (
-    <nav aria-label="Feed" className="mt-3">
+    <nav aria-label="Feed">
       <ul className="flex flex-wrap gap-2">
         {views.map(({ href, label }) => (
           <li key={href}>

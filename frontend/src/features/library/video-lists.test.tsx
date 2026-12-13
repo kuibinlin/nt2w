@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -12,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FeedPage } from "@/features/library/feed-page";
 import type { Video } from "@/features/library/library-api";
 import { followHistory } from "@/shared/testing/search-params-stub";
+import { SummariesSwitch } from "@/features/library/show-summaries";
 import { VideosPage } from "@/features/library/videos-page";
 import { TimeZoneProvider } from "@/shared/lib/time-zone";
 
@@ -107,6 +109,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   fetchMock.mockReset();
+  localStorage.clear();
 });
 
 describe("Feed", () => {
@@ -168,11 +171,10 @@ describe("Feed", () => {
     expect(watch.getAttribute("target")).toBe("_blank");
   });
 
-  it("WI-040 C2 (UX-094): introduces each overview as written by a machine, in the interface's language", async () => {
+  it("UX-110: shows each overview in its own language, with no label of its own", async () => {
     serve((url) =>
       pagesOf(
         [
-          video("newestVideo"),
           video("chineseVid1", {
             summary: {
               text: "## 概述\n新加坡在人工智能上投入很多。",
@@ -185,20 +187,11 @@ describe("Feed", () => {
     );
     renderPage(<FeedPage />);
 
-    const items = await screen.findAllByRole("article");
-    for (const item of items) {
-      const label = within(item).getByText("Machine-written summary:");
-      expect(label.getAttribute("lang")).toBe("en");
-      // The label opens the overview's own paragraph, read before it.
-      expect(label.parentElement?.textContent).toMatch(
-        /^Machine-written summary: \S/,
-      );
-    }
-    const chinese = within(items[1]!).getByText("新加坡在人工智能上投入很多。");
-    expect(chinese.getAttribute("lang")).toBe("zh");
-    expect(chinese.parentElement?.textContent).toBe(
-      "Machine-written summary: 新加坡在人工智能上投入很多。",
-    );
+    // The page's heading says once that a machine wrote the summaries.
+    const [item] = await screen.findAllByRole("article");
+    const overview = within(item!).getByText("新加坡在人工智能上投入很多。");
+    expect(overview.getAttribute("lang")).toBe("zh");
+    expect(overview.tagName).toBe("P");
   });
 
   it("shows how far a video without a summary has come (T4)", async () => {
@@ -244,8 +237,6 @@ describe("Feed", () => {
     expect(summaryFailed.textContent).toContain("Summary could not be written");
     expect(failed.textContent).toContain("Could not be processed");
     expect(noSpeech.textContent).toContain("No speech found");
-    // WI-040 C3: nothing is labelled as a summary where there is none.
-    expect(screen.queryByText("Machine-written summary:")).toBeNull();
   });
 
   it("reads older videos a page at a time, then says the person is caught up", async () => {
@@ -382,14 +373,14 @@ describe("Videos", () => {
     });
   }
 
-  it("lists videos without their summaries, and offers the channels the person follows and has not paused", async () => {
+  it("lists videos with their summaries, and offers the channels the person follows and has not paused", async () => {
     serveVideos({ all: [video("anyVideo000")] });
     renderPage(<VideosPage />);
 
     expect(
       await screen.findByRole("link", { name: "Video anyVideo000" }),
     ).toBeTruthy();
-    expect(screen.queryByText("The summary of anyVideo000.")).toBeNull();
+    expect(screen.getByText("The summary of anyVideo000.")).toBeTruthy();
     const filter = screen.getByLabelText("Channel");
     expect(
       await within(filter).findByRole("option", { name: "Followed Channel" }),
@@ -662,5 +653,76 @@ describe("Videos", () => {
       await screen.findByRole("option", { name: "Later Channel" }),
     ).toBeTruthy();
     expect(screen.getByRole("option", { name: "First Channel" })).toBeTruthy();
+  });
+});
+
+describe("showing or hiding summaries (UX-110)", () => {
+  it("hides the summaries of the Feed when switched off, and All videos remembers it", async () => {
+    serve((url) => {
+      if (url.pathname === "/api/subscriptions") return json(200, []);
+      return pagesOf(
+        [
+          video("readyVideo0"),
+          video("transcribes", {
+            processing_state: "transcribing",
+            summary: null,
+          }),
+        ],
+        url,
+      );
+    });
+    renderPage(
+      <>
+        <SummariesSwitch />
+        <FeedPage />
+      </>,
+    );
+
+    const summaries = screen.getByRole("switch", { name: "Summaries" });
+    expect(summaries.getAttribute("aria-checked")).toBe("true");
+    expect(await screen.findByText("The summary of readyVideo0.")).toBeTruthy();
+
+    fireEvent.click(summaries);
+
+    expect(summaries.getAttribute("aria-checked")).toBe("false");
+    expect(screen.queryByText("The summary of readyVideo0.")).toBeNull();
+    // A video still on its way says so either way.
+    expect(screen.getByText("Transcribing")).toBeTruthy();
+
+    cleanup();
+    renderPage(
+      <>
+        <SummariesSwitch />
+        <VideosPage />
+      </>,
+    );
+    expect(
+      await screen.findByRole("link", { name: "Video readyVideo0" }),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("switch", { name: "Summaries" })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+    expect(screen.queryByText("The summary of readyVideo0.")).toBeNull();
+  });
+
+  it("shows them again when switched back on", async () => {
+    localStorage.setItem("nt2w-show-summaries", "off");
+    serve((url) => pagesOf([video("readyVideo0")], url));
+    renderPage(
+      <>
+        <SummariesSwitch />
+        <FeedPage />
+      </>,
+    );
+    expect(
+      await screen.findByRole("link", { name: "Video readyVideo0" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("The summary of readyVideo0.")).toBeNull();
+
+    fireEvent.click(screen.getByRole("switch", { name: "Summaries" }));
+
+    expect(screen.getByText("The summary of readyVideo0.")).toBeTruthy();
   });
 });
