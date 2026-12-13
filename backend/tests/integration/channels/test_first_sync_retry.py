@@ -214,3 +214,31 @@ def test_c4_another_users_subscription_answers_like_a_missing_one_and_starts_not
         assert response.json()["detail"] == "You do not follow a channel with this ID."
     assert first_syncs_started(api_settings) == [(1, 1, 1)]
     assert listed(first)["first_sync_failed"] is True
+
+
+def test_c1_a_failed_check_of_past_dates_is_not_a_failed_first_sync(
+    two_users: TwoUsers, api_settings: Settings
+) -> None:
+    first = two_users.first
+    subscription = follow(first)
+    asked = first.post(
+        "/sync-requests",
+        json={
+            "from_date": "2025-01-06",
+            "to_date": "2025-01-06",
+            "subscription_id": subscription["id"],
+        },
+    )
+    assert asked.status_code == HTTPStatus.ACCEPTED, asked.text
+    run_sql(
+        api_settings,
+        "UPDATE processing_jobs SET status = 'failed' WHERE id IN (SELECT r.job_id"
+        " FROM sync_history r JOIN sync_requests q ON q.id = r.request_id"
+        " WHERE q.trigger_type = 'manual')",
+    )
+
+    assert run_sql(api_settings, "SELECT status FROM processing_jobs ORDER BY created_at") == [
+        ("queued",),
+        ("failed",),
+    ]
+    assert listed(first)["first_sync_failed"] is False
