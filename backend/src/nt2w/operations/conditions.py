@@ -22,7 +22,7 @@ from typing import NamedTuple
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from nt2w.accounts.tables import User
+from nt2w.accounts.tables import User, UserStatus
 from nt2w.backups.service import latest_backup
 from nt2w.core.settings import Settings
 from nt2w.jobs.service import JobPostponed
@@ -231,12 +231,28 @@ async def backup(context: CheckContext) -> list[Finding]:
     ]
 
 
+async def accounts_waiting(context: CheckContext) -> list[Finding]:
+    """Someone has asked for an account and waits for an administrator to approve or reject it.
+
+    It says how many, never who: a username or email in a request is the
+    asker's own text.
+    """
+    waiting = await context.session.scalar(
+        select(func.count()).select_from(User).where(User.status == UserStatus.PENDING)
+    )
+    if not waiting:
+        return []
+    requests = "1 account request is" if waiting == 1 else f"{waiting} account requests are"
+    return [Finding("", f"{requests} waiting for an administrator's approval.")]
+
+
 CONDITIONS: Mapping[str, Condition] = {
     "disk_free": disk_free,
     "scheduler_stale": scheduler_stale,
     "queue_wait": queue_wait,
     "stage_failures": stage_failures,
     "backup": backup,
+    "accounts_waiting": accounts_waiting,
 }
 """Every condition the health check evaluates, by the name its alerts are stored under. Names are permanent."""
 

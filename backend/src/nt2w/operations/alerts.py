@@ -56,6 +56,9 @@ logger = structlog.stdlib.get_logger(__name__)
 HEALTH_CHECK_LOCK_KEY = 0x4E5457_414C54
 
 ADMIN_JOBS_PATH = "/admin/jobs"
+# Where administrators act on an alert, by condition: (path, the Admin page's
+# name); every other alert is read on the Admin jobs page.
+ADMIN_PAGES = {"accounts_waiting": ("/admin", "Accounts")}
 
 
 @dataclass(frozen=True)
@@ -189,8 +192,9 @@ async def _give_back(sessions: async_sessionmaker[AsyncSession], notice: _Notice
 
 def _message_text(notice: _Notice, settings: Settings) -> str:
     """The alert as administrators read it: what was found, and where to look."""
+    path, page = ADMIN_PAGES.get(notice.condition, (ADMIN_JOBS_PATH, "Jobs"))
     if settings.public_url is None:
-        where = "See Admin, then Jobs, in NT2W."
+        where = f"See Admin, then {page}, in NT2W."
     else:
-        where = f"See {str(settings.public_url).rstrip('/')}{ADMIN_JOBS_PATH}"
+        where = f"See {str(settings.public_url).rstrip('/')}{path}"
     return f"NT2W alert\n{notice.message}\n{where}"

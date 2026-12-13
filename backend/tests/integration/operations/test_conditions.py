@@ -5,7 +5,7 @@ from pathlib import Path
 
 from sqlalchemy import func, insert
 
-from nt2w.accounts.tables import UserRole
+from nt2w.accounts.tables import UserRole, UserStatus
 from nt2w.backups.tables import BackupRun
 from nt2w.core.settings import Settings
 from nt2w.jobs.tables import JobStage, JobStatus
@@ -15,6 +15,7 @@ from nt2w.operations.conditions import (
     Condition,
     DiskUsage,
     Finding,
+    accounts_waiting,
     backup,
     disk_free,
     queue_wait,
@@ -78,6 +79,7 @@ def test_c9_every_condition_is_registered_once_under_its_permanent_name() -> Non
         "queue_wait": queue_wait,
         "stage_failures": stage_failures,
         "backup": backup,
+        "accounts_waiting": accounts_waiting,
     }
 
 
@@ -230,3 +232,22 @@ async def test_c9_a_stage_failing_repeatedly_within_the_window_fires_and_names_t
     assert failing.message.startswith("Summary: 3 jobs failed in the last 60 minutes")
     assert "most often with ModelGone" in failing.message
     assert ERROR_TEXT_MARKER not in failing.message
+
+
+async def test_accounts_waiting_fires_while_a_request_waits_and_says_how_many_never_who(
+    sessions: Sessions, settings: Settings
+) -> None:
+    await add_account(sessions, "admin", UserRole.ADMIN)
+    await add_account(sessions, "away", status=UserStatus.SUSPENDED)
+    await add_account(sessions, "turned-down", status=UserStatus.REJECTED)
+    assert await findings(sessions, settings, accounts_waiting) == []
+
+    await add_account(sessions, "asker", status=UserStatus.PENDING)
+    assert await findings(sessions, settings, accounts_waiting) == [
+        Finding("", "1 account request is waiting for an administrator's approval.")
+    ]
+
+    await add_account(sessions, "second-asker", status=UserStatus.PENDING)
+    [waiting] = await findings(sessions, settings, accounts_waiting)
+    assert waiting.message == "2 account requests are waiting for an administrator's approval."
+    assert "asker" not in waiting.message

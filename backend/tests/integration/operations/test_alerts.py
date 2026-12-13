@@ -20,7 +20,13 @@ from nt2w.notifications.credentials import CredentialCipher
 from nt2w.notifications.platforms import Platform
 from nt2w.notifications.tables import NotificationDestination
 from nt2w.operations.alerts import HEALTH_CHECK_LOCK_KEY, check_alerts
-from nt2w.operations.conditions import CheckContext, DiskUsage, Finding, stage_failures
+from nt2w.operations.conditions import (
+    CheckContext,
+    DiskUsage,
+    Finding,
+    accounts_waiting,
+    stage_failures,
+)
 from tests.integration.notifications.support import (
     FIELDS,
     HOSTS,
@@ -455,6 +461,54 @@ async def test_c10_without_a_public_address_the_message_says_where_to_look(
     await check(sessions, settings, cipher, platform_http, switch)
 
     assert all("Admin, then Jobs" in text for text in texts(platforms))
+
+
+async def test_a_waiting_account_request_is_sent_with_the_admin_accounts_page_and_never_who_asked(
+    sessions: Sessions,
+    settings: Settings,
+    cipher: CredentialCipher,
+    platform_http: httpx2.AsyncClient,
+    platforms: Platforms,
+    administrators: dict[str, object],
+) -> None:
+    await add_account(sessions, "asker", status=UserStatus.PENDING)
+
+    await check_alerts(
+        sessions,
+        settings.model_copy(update={"public_url": HttpUrl("https://nt2w.example.org")}),
+        cipher,
+        platform_http,
+        conditions={"accounts_waiting": accounts_waiting},
+        disk_usage=no_disk,
+    )
+
+    [text, _] = texts(platforms)
+    assert "1 account request is waiting for an administrator's approval." in text
+    assert text.endswith("See https://nt2w.example.org/admin")
+    for request in platforms.requests:
+        assert "asker" not in request.content.decode()
+
+
+async def test_without_a_public_address_a_waiting_account_request_says_to_look_under_admin_accounts(
+    sessions: Sessions,
+    settings: Settings,
+    cipher: CredentialCipher,
+    platform_http: httpx2.AsyncClient,
+    platforms: Platforms,
+    administrators: dict[str, object],
+) -> None:
+    await add_account(sessions, "asker", status=UserStatus.PENDING)
+
+    await check_alerts(
+        sessions,
+        settings,
+        cipher,
+        platform_http,
+        conditions={"accounts_waiting": accounts_waiting},
+        disk_usage=no_disk,
+    )
+
+    assert all(text.endswith("See Admin, then Accounts, in NT2W.") for text in texts(platforms))
 
 
 async def test_c11_a_check_that_finds_another_check_running_does_nothing(
