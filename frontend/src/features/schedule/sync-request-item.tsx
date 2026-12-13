@@ -52,6 +52,11 @@ function channelName(run: SyncRun) {
   return run.channel.name ?? run.channel.youtube_channel_id;
 }
 
+/** "26 Nov 2026" with non-breaking spaces, so a long title never breaks inside a date (UX-107). */
+function unbrokenDate(isoDate: string) {
+  return formatCalendarDate(isoDate).replaceAll(" ", "\u00a0");
+}
+
 /** What was checked: "Check of 5 Dec 2026", "Scheduled check", "First sync of …". */
 function title(request: SyncRequest) {
   const [onlyRun] = request.runs;
@@ -63,8 +68,8 @@ function title(request: SyncRequest) {
   if (from_date === null || to_date === null) return "Check";
   const dates =
     from_date === to_date
-      ? formatCalendarDate(from_date)
-      : `${formatCalendarDate(from_date)} to ${formatCalendarDate(to_date)}`;
+      ? unbrokenDate(from_date)
+      : `${unbrokenDate(from_date)} to ${unbrokenDate(to_date)}`;
   return `Check of ${dates}`;
 }
 
