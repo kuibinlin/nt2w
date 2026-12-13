@@ -19,17 +19,13 @@ from nt2w.core.pagination import (
 from nt2w.core.problems import ProblemCode, ProblemError
 from nt2w.search import service
 from nt2w.search.schemas import SearchResults, SearchVideo
+from nt2w.videos.publication import EARLIEST_DATE, LATEST_DATE
 
 router = APIRouter(tags=["search"])
 
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 50
 """Smaller than other lists': each video carries its places and their text."""
-
-EARLIEST_DATE = date(2005, 1, 1)
-"""YouTube has no videos from before 2005."""
-LATEST_DATE = date(9000, 1, 1)
-"""Far beyond any publication, and far enough from the calendar's end that a day can be added."""
 
 YOUTUBE_CHANNEL_ID = r"^[A-Za-z0-9_-]{1,64}$"
 

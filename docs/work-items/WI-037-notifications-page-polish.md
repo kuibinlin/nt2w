@@ -1,6 +1,6 @@
 # WI-037: The Notifications page says what was lost and whether a fix worked, and warns before a form that cannot succeed
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6
 - **Requirements:** FR-15 (destinations, test messages); FR-01, FR-02 (the access rule, for the lost video's title)
 - **Spec sections:** §9 (FR-15), §12 Interface; `docs/ux/design-brief.md` (task T6); ADR-0018 (deliveries)

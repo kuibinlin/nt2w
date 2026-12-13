@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import {
   CheckIcon,
@@ -77,6 +78,44 @@ function ChannelName({ run }: { run: SyncRun }) {
 }
 
 /**
+ * "2 videos found", linked to the videos of the checked dates on the Videos
+ * page when a check of past dates found any (UX-099): of one channel, or of
+ * all the person follows for the whole check. The Feed holds only the last
+ * seven days, so older videos are not found there. A check counts a video
+ * known only by its date when that date touches the dates in any time zone
+ * (ADR-0011); the Videos page takes such a date as given, so near an edge it
+ * can list one fewer than the count.
+ */
+function FoundVideos({
+  request,
+  count,
+  channel,
+}: {
+  request: SyncRequest;
+  count: number;
+  /** The channel's YouTube ID, or null for all the channels checked. */
+  channel: string | null;
+}) {
+  const found = `${plural(count, "video")} found`;
+  const { from_date, to_date } = request;
+  // Only a check of past dates has dates; a scheduled check or a first sync has none.
+  if (from_date === null || to_date === null || count === 0) return found;
+  // In the order the Videos page writes its own address.
+  const query = new URLSearchParams();
+  if (channel !== null) query.set("channel", channel);
+  query.set("from", from_date);
+  query.set("to", to_date);
+  return (
+    <Link
+      href={`/videos?${query.toString()}`}
+      className="text-primary underline underline-offset-2"
+    >
+      {found}
+    </Link>
+  );
+}
+
+/**
  * How it went, in a sentence, naming the channel when there is one; never a
  * progress that was not measured, nor a cause the API did not give.
  */
@@ -84,10 +123,11 @@ function outcome(request: SyncRequest): ReactNode {
   const runs = request.runs;
   const finished = runs.filter((run) => !isUnfinished(run.status)).length;
   const failed = runs.filter((run) => run.status === "failed").length;
-  const found = plural(
-    runs.reduce((sum, run) => sum + (run.discovered_count ?? 0), 0),
-    "video",
+  const foundCount = runs.reduce(
+    (sum, run) => sum + (run.discovered_count ?? 0),
+    0,
   );
+  const found = plural(foundCount, "video");
   const tryAgain =
     request.trigger === "manual"
       ? "Ask for this check again later."
@@ -103,7 +143,13 @@ function outcome(request: SyncRequest): ReactNode {
       case "succeeded":
         return (
           <>
-            {name} checked, {found} found.
+            {name} checked,{" "}
+            <FoundVideos
+              request={request}
+              count={onlyRun.discovered_count ?? 0}
+              channel={onlyRun.channel.youtube_channel_id}
+            />
+            .
           </>
         );
       case "failed":
@@ -125,7 +171,12 @@ function outcome(request: SyncRequest): ReactNode {
     case "running":
       return `${finished} of ${channels} checked so far. You can leave this page.`;
     case "succeeded":
-      return `${channels} checked, ${found} found.`;
+      return (
+        <>
+          {channels} checked,{" "}
+          <FoundVideos request={request} count={foundCount} channel={null} />.
+        </>
+      );
     case "failed":
       return `${failed} of ${channels} could not be checked; ${
         runs.length - failed === 1 ? "the other" : "the others"
@@ -135,14 +186,20 @@ function outcome(request: SyncRequest): ReactNode {
   }
 }
 
-function runOutcome(run: SyncRun) {
+function runOutcome(request: SyncRequest, run: SyncRun): ReactNode {
   switch (run.status) {
     case "pending":
       return "Waiting";
     case "running":
       return "Checking";
     case "succeeded":
-      return `${plural(run.discovered_count ?? 0, "video")} found`;
+      return (
+        <FoundVideos
+          request={request}
+          count={run.discovered_count ?? 0}
+          channel={run.channel.youtube_channel_id}
+        />
+      );
     case "failed":
       return "Could not be checked";
     case "cancelled":
@@ -207,7 +264,9 @@ export function SyncRequestItem({
                 <span lang="" className="min-w-0 [overflow-wrap:anywhere]">
                   {channelName(run)}
                 </span>
-                <span className="text-muted-foreground">{runOutcome(run)}</span>
+                <span className="text-muted-foreground">
+                  {runOutcome(request, run)}
+                </span>
               </li>
             ))}
           </ul>
