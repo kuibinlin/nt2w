@@ -1,6 +1,6 @@
 # WI-039: A failed first sync says so and can be tried again; an approval stays where it was made; a server that cannot send says so on each destination
 
-- **Status:** In progress
+- **Status:** In review
 - **Milestone:** M6 (release readiness: interface polish)
 - **Requirements:** FR-03, FR-04 (first sync of a followed channel), FR-01 (approving accounts), FR-15 (destinations)
 - **Spec sections:** §4, §3, §9, §11, §17.4
@@ -68,18 +68,41 @@ Failure cases: wrong user (C4) · duplicate (C3) · rate limit (C5) · a refused
 
 ## Done checklist
 
-- [ ] Every criterion has a passing test
-- [ ] Format, lint, types and the full test suite pass, run after the last change
-- [ ] A second user cannot see or change what was added
-- [ ] The change reads well to a newcomer (`.claude/rules/code-style.md`)
-- [ ] Pages were looked at: screenshots at phone and desktop widths, before and after where something visible changed
-- [ ] Nothing unlisted was added
-- [ ] No secret, credential or transcript text in logs, fixtures or commits
-- [ ] Specification, ADRs, open decisions and code agree
-- [ ] Independent review done (change, security, reliability, UX); findings handled
-- [ ] What was not verified is stated
+- [x] Every criterion has a passing test
+- [x] Format, lint, types and the full test suite pass, run after the last change
+- [x] A second user cannot see or change what was added
+- [x] The change reads well to a newcomer (`.claude/rules/code-style.md`)
+- [x] Pages were looked at: screenshots at phone and desktop widths, before and after where something visible changed
+- [x] Nothing unlisted was added
+- [x] No secret, credential or transcript text in logs, fixtures or commits
+- [x] Specification, ADRs, open decisions and code agree
+- [x] Independent review done (change, security, reliability, UX); findings handled
+- [x] What was not verified is stated
 
 ## Evidence
+
+All on 2026-12-13, on this branch.
+
+- **Checks.** `make check`, run after the last code change: exit 0; 1,729 backend tests passed, 274 frontend tests passed. `make browser-test`, run after the last change: 199 passed, 27 skipped, none failed. `make screenshots`: 69 passed, run after the last change.
+- **Criteria.**
+  - C1: `backend/tests/integration/channels/test_first_sync_retry.py`, the `test_c1_*` tests (job failed; run failed and job then succeeded; run failed while the job still runs; waiting, running or retrying; finished; paused; resumed; a failed check of past dates).
+  - C2: `test_c2_trying_a_failed_first_sync_again_queues_a_new_one_and_answers_it_is_no_longer_failed`.
+  - C3: the `test_c3_*` tests (waiting, running or retrying; finished; paused; twice).
+  - C4: `test_c4_another_users_subscription_answers_like_a_missing_one_and_starts_nothing`; the route added to the signed-out, suspended and other-site tests in `test_subscriptions.py`; classified in `tests/integration/test_every_route.py`, whose sweep checks the second user, 401, 403 and other-site refusal.
+  - C5: `test_follow_rate.py::test_wi039_c5_*`.
+  - C6: `frontend/src/features/channels/channels-page.test.tsx`, "a first sync that failed (WI-039 C6, UX-098)".
+  - C7: `frontend/src/features/admin/waiting-accounts.test.tsx`; `frontend/e2e/admin.spec.ts`, the approval test, which checks the row keeps its height and the outcome has the focus.
+  - C8: `frontend/src/features/notifications/notifications-page.test.tsx`, the two "WI-039 C8" tests.
+  - C9: `test_follow_rate.py::test_wi039_c9_*`.
+- **Tests first.** The backend tests of C1 to C5 failed before the code (`KeyError: 'first_sync_failed'`); C6, the run-failed C1 test and C9 failed before their changes.
+- **Mutations**, each run on committed code and each failing at least one test: no `enabled` condition; no "not finished" condition; any unsucceeded job counted; the oldest run read; any trigger counted; no rate check on restart; restart always; no read-back after a pause; no `populate_existing`; no resume limit; the job alone, not the run; an unfinished job counted; on the frontend, no failed status, no focus after a restart, the test button always shown, the turn-on promise on a keyless server, decided rows dropped, no focus on a decision, rows unsorted.
+- **Screenshots** (`frontend/screenshots/`, not committed): `channels-{phone,desktop}-{light,dark}-list.png` (the failed row), `admin-{phone,desktop}-{light,dark}-approved.png` (the decision in its row), `notifications-{phone,desktop}-{light,dark}-not-set-up.png`. Before, kept for this review: the same scenes from the run of WI-038, showing "Waiting for first sync", the status above the list, and "On: new summaries are sent here." with "Send test message".
+- **Reviews.**
+  - Security: no findings. It noted the pre-existing unlimited pause and resume, fixed here as C9 because §11 already required it, and that the work item named the wrong lock (corrected).
+  - Reliability: one finding, fixed. A run marked failed whose job then succeeded (a worker stopped between the two) was not counted as failed; the condition now counts it, with a test. Also noted, recorded under Follow-ups: the scheduler's own restarts count against the hourly limit.
+  - Change: fixes applied. One refusal message for following, resuming and retrying ("You have reached the limit of N channels followed, resumed or retried in an hour."), asserted on a follow after a retry; the specification records the route and the counting (its own commit); the `populate_existing` comment names the real trap; the announcement after Try again reads the answer; names and test grouping tidied; the work item's lock, C7 and Approach brought into line with the code. Kept: `query_expression` with `with_expression`, which the reviewer judged sound.
+  - UX: UX-098, UX-101 and UX-103 resolved. Fixed: turning a destination on, on a server that cannot send, no longer promises summaries; the failed row's wording. Recorded: no reason given for a failed first sync (UX-104), old failure advice on a keyless server (UX-105), the waiting count after a decision.
+- **Not verified.** The restart against the real worker and YouTube: the tests set job and run states in SQL. Two restarts, or a restart and a follow, at the same moment: argued from the user-row lock and the unique index of active jobs, not tested. A screen reader reading the focused outcome on Admin: not tried by hand.
 
 ## Follow-ups
 

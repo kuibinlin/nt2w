@@ -106,6 +106,6 @@ Exit gate: AC-19, AC-20, AC-22, AC-24, AC-32; the webhook SSRF gate check.
 | 12 | Chat message polish | The title before the channel, the length, an age line for older videos, a pointer to NT2W without a link, Chinese overviews without stray spaces (UX-075 to 078, UX-100) | | Done (WI-033) |
 | 13 | Notifications page polish | UX-018, 021, 022, 071, 073, 074, 102, handed on by WI-032 | | In review (WI-037) |
 | 14 | Schedule page polish | UX-054, 057, 070, 099, handed on by WI-032 | | Not started |
-| 15 | Channels and Admin polish | UX-008, 098, 101, handed on by WI-032; UX-103 joins it | | In progress (WI-039): UX-098, 101 and 103; UX-008 waits for people to be watched using NT2W |
+| 15 | Channels and Admin polish | UX-008, 098, 101, handed on by WI-032; UX-103 joins it | | In review (WI-039): UX-098, 101 and 103, and the follow limit refusing a resume; UX-008 waits for people to be watched using NT2W |
 
 Exit gate: every row of `docs/traceability.md` has evidence; no Open decision remains that the first release needs.
