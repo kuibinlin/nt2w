@@ -149,7 +149,7 @@ Without the token or a session the answer is 401, so the path may stay public; a
 
 ## 8. Alerts and monitoring
 
-**Alerts from NT2W.** Every `NT2W_ALERT_CHECK_SECONDS` the scheduler checks for: low free disk space, a scheduler that stopped ticking, a stage whose jobs wait without any starting, repeated failures in a stage, and a backup that failed or is too old. Each new alert goes to every destination of every active administrator, and is shown on Admin, then Jobs. The thresholds are the `NT2W_ALERT_*` settings in `.env.example`. An administrator with no destination receives nothing: add one (section 5).
+**Alerts from NT2W.** Every `NT2W_ALERT_CHECK_SECONDS` the scheduler checks for: low free disk space, a scheduler that stopped ticking, a stage whose jobs wait without any starting, repeated failures in a stage, a backup that failed or is too old, and account requests waiting for approval (which point to Admin, then Accounts). Each new alert goes to every destination of every active administrator, and is shown on Admin, then Jobs. The thresholds are the `NT2W_ALERT_*` settings in `.env.example`. An administrator with no destination receives nothing: add one (section 5).
 
 **Disk.** `NT2W_ALERT_DISK_PATH` is a path as the scheduler's container sees it. The default, `/`, is the disk on which Docker keeps its images and named volumes, which in a single-host install also holds the database, the models and the backups. On a Mac, `/` is Docker Desktop's virtual disk, not the Mac's. If the data lives on another disk (Docker's data root moved, or `NT2W_BACKUP_FOLDER` on a disk of its own), the scheduler must see that disk:
 
