@@ -492,6 +492,18 @@ for (const colourScheme of ["light", "dark"] as const) {
       await automatic.getByLabel("Every so often").scrollIntoViewIfNeeded();
       await capture(page, `${prefix}-refused-time`);
 
+      // UX-070: the unsaved time is not lost by following the Settings link.
+      await automatic
+        .getByRole("link", { name: "Change it in Settings" })
+        .click();
+      await automatic
+        .getByRole("group", { name: "Leave without saving?" })
+        .waitFor();
+      await capture(page, `${prefix}-leaving`);
+      await automatic
+        .getByRole("button", { name: "Stay and keep editing" })
+        .click();
+
       const check = page.getByRole("region", { name: "Check a date" });
       await check.getByLabel("Several dates").check();
       await check.getByLabel("From").fill("2026-01-01");
@@ -501,6 +513,20 @@ for (const colourScheme of ["light", "dark"] as const) {
       await check.getByText(/Choose at most/).waitFor();
       await check.getByLabel("Which channels").scrollIntoViewIfNeeded();
       await capture(page, `${prefix}-refused-dates`);
+
+      // UX-054: with no channel switched on there is nothing to check. A new
+      // page, so that the unsaved schedule above is left as it is.
+      const empty = await page.context().newPage();
+      await empty.route("**/api/subscriptions*", (route) =>
+        route.fulfill({ json: { items: [], next_cursor: null } }),
+      );
+      await empty.goto("/schedule");
+      await empty.getByText(/You have no channels switched on/).waitFor();
+      await empty
+        .getByRole("heading", { name: "Check a date" })
+        .evaluate((heading) => heading.scrollIntoView());
+      await capture(empty, `${prefix}-no-channels`);
+      await empty.close();
     },
   );
 
