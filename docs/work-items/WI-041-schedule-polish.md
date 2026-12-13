@@ -1,6 +1,6 @@
 # WI-041: Schedule says when there is nothing to check, writes chosen dates as the page does, shows the range limit first, and asks before unsaved changes are lost
 
-- **Status:** In review
+- **Status:** Done
 - **Milestone:** M6 (release readiness: interface polish)
 - **Requirements:** FR-05, FR-06 (schedules and checks of past dates)
 - **Spec sections:** §4, §11
