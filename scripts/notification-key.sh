@@ -52,11 +52,13 @@ restore() {
   file=$1
   [ -f "$file" ] || fail "no file $file"
   [ -f "$ENV_FILE" ] || fail "no $ENV_FILE: run make install first"
+  # One answer whether openssl refuses or decrypts to something that is no key:
+  # the encryption is not authenticated, so about one wrong passphrase in 256
+  # decrypts by chance, and a wrong passphrase is then still the likely cause.
   # shellcheck disable=SC2086 # the options are words, split on purpose
-  key_line=$(openssl enc -d $CIPHER_OPTIONS -in "$file" $passphrase_option) ||
-    fail "$file could not be decrypted (a wrong passphrase?); $ENV_FILE is unchanged"
+  key_line=$(openssl enc -d $CIPHER_OPTIONS -in "$file" $passphrase_option) || key_line=
   printf '%s\n' "$key_line" | grep -Eqx "$KEY_LINE_PATTERN" ||
-    fail "$file does not hold a notification key; $ENV_FILE is unchanged"
+    fail "$file could not be opened: a wrong passphrase, or not a key backup; $ENV_FILE is unchanged"
 
   # Another key in .env may be the only one that opens the current database's
   # destinations; make install's random key on a new machine is another too.

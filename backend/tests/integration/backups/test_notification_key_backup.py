@@ -4,7 +4,9 @@
 the passphrase from NT2W_KEY_BACKUP_PASSPHRASE, as an unattended run would.
 """
 
+import os
 import stat
+import subprocess
 from pathlib import Path
 
 from cryptography.fernet import Fernet
@@ -15,6 +17,10 @@ from tests.integration.backups.support import (
     env_file_with_key,
     key_script,
 )
+
+# A wrong passphrase, a decryption that yields no key and a file that is no key
+# backup get one answer: about one wrong passphrase in 256 decrypts by chance.
+NOT_OPENED = "could not be opened: a wrong passphrase, or not a key backup"
 
 
 def test_c6_the_key_backup_holds_the_key_only_encrypted_and_only_for_its_owner(
@@ -104,8 +110,44 @@ def test_c6_a_wrong_passphrase_leaves_the_env_file_as_it_was(tmp_path: Path) -> 
     result = key_script("restore", key_backup, new_machine, passphrase="not the passphrase")
 
     assert result.returncode == 1
-    assert "could not be decrypted" in result.stderr
+    assert NOT_OPENED in result.stderr
     assert new_machine.read_text() == before
+
+
+def test_c6_a_backup_that_opens_but_holds_no_key_is_answered_as_a_wrong_passphrase(
+    tmp_path: Path,
+) -> None:
+    """What the one wrong passphrase in 256 does: openssl decrypts it, to bytes that are no key."""
+    opens_to_no_key = tmp_path / "notification-key.enc"
+    subprocess.run(
+        [
+            "openssl",
+            "enc",
+            "-aes-256-cbc",
+            "-md",
+            "sha256",
+            "-pbkdf2",
+            "-iter",
+            "600000",
+            "-base64",
+            "-salt",
+            "-out",
+            str(opens_to_no_key),
+            "-pass",
+            "env:NT2W_KEY_BACKUP_PASSPHRASE",
+        ],
+        input=b"\x8f\x02 bytes that are no key\n",
+        check=True,
+        env={"PATH": os.environ["PATH"], "NT2W_KEY_BACKUP_PASSPHRASE": PASSPHRASE},
+    )
+    env_file = env_file_with_key(tmp_path, Fernet.generate_key().decode())
+    before = env_file.read_text()
+
+    result = key_script("restore", opens_to_no_key, env_file)
+
+    assert result.returncode == 1
+    assert NOT_OPENED in result.stderr
+    assert env_file.read_text() == before
 
 
 def test_c6_a_file_that_is_not_a_key_backup_leaves_the_env_file_as_it_was(
@@ -119,6 +161,7 @@ def test_c6_a_file_that_is_not_a_key_backup_leaves_the_env_file_as_it_was(
     result = key_script("restore", not_a_key_backup, env_file)
 
     assert result.returncode == 1
+    assert NOT_OPENED in result.stderr
     assert env_file.read_text() == before
 
 
