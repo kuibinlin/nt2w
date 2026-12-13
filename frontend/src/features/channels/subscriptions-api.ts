@@ -23,6 +23,10 @@ export function setSubscriptionEnabled(id: string, enabled: boolean) {
   });
 }
 
+export function restartFailedFirstSync(id: string) {
+  return apiRequest<Subscription>("POST", `/subscriptions/${id}/first-sync`);
+}
+
 export function removeSubscription(id: string) {
   return apiRequest<undefined>("DELETE", `/subscriptions/${id}`);
 }
@@ -42,7 +46,7 @@ const explainedCodes = new Set<ProblemCode>([
   "too_many_follows",
 ]);
 
-/** What to tell the person when following, pausing or removing did not work. */
+/** What to tell the person when following, pausing, removing or a restart did not work. */
 export function failureMessage(error: unknown, attempted: string): string {
   if (!(error instanceof ApiError)) {
     return "NT2W could not be reached. Check your connection and try again.";

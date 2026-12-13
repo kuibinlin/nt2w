@@ -32,6 +32,8 @@ class SubscriptionResponse(BaseModel):
     enabled: bool
     created_at: datetime
     initial_sync_completed_at: datetime | None
+    first_sync_failed: bool
+    """The first sync failed and nothing is trying it again; `POST …/first-sync` does."""
     channel: ChannelResponse
 
     @classmethod
@@ -42,6 +44,7 @@ class SubscriptionResponse(BaseModel):
             enabled=subscription.enabled,
             created_at=subscription.created_at,
             initial_sync_completed_at=subscription.initial_sync_completed_at,
+            first_sync_failed=subscription.first_sync_failed,
             channel=ChannelResponse(
                 youtube_channel_id=channel.youtube_channel_id,
                 name=channel.name,

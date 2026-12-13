@@ -117,13 +117,9 @@ async def follow_channel(
             "here. Remove one you no longer need to follow another.",
         ) from None
     except service.TooManyFollows as refusal:
-        minutes = math.ceil(refusal.retry_after_seconds / 60)
-        raise ProblemError(
-            HTTPStatus.TOO_MANY_REQUESTS,
-            ProblemCode.TOO_MANY_FOLLOWS,
-            f"You have followed or resumed {settings.follows_per_hour} channels in the last "
-            f"hour. Try again in {minutes} minute{'s' if minutes != 1 else ''}.",
-            headers={"Retry-After": str(refusal.retry_after_seconds)},
+        raise _too_many_follows(
+            refusal,
+            f"You have followed or resumed {settings.follows_per_hour} channels in the last hour.",
         ) from None
     return SubscriptionResponse.of(subscription)
 
@@ -152,6 +148,32 @@ async def update_subscription(
     return SubscriptionResponse.of(subscription)
 
 
+@router.post("/subscriptions/{subscription_id}/first-sync")
+async def restart_failed_first_sync(
+    subscription_id: str, user: CurrentUser, session: DatabaseSession, settings: AppSettings
+) -> SubscriptionResponse:
+    """Start a failed first sync again; for any other subscription of the user's, change nothing."""
+    parsed_id = parse_resource_id(subscription_id)
+    if parsed_id is None:
+        raise _not_found()
+    try:
+        subscription = await service.restart_failed_first_sync(
+            session,
+            user.id,
+            parsed_id,
+            user_timezone(user, settings.default_timezone),
+            follows_per_hour=settings.follows_per_hour,
+        )
+    except service.SubscriptionNotFound:
+        raise _not_found() from None
+    except service.TooManyFollows as refusal:
+        raise _too_many_follows(
+            refusal,
+            f"You have started {settings.follows_per_hour} channels' first syncs in the last hour.",
+        ) from None
+    return SubscriptionResponse.of(subscription)
+
+
 @router.delete("/subscriptions/{subscription_id}", status_code=HTTPStatus.NO_CONTENT)
 async def remove_subscription(
     subscription_id: str, user: CurrentUser, session: DatabaseSession
@@ -169,4 +191,14 @@ def _not_found() -> ProblemError:
     """The one answer for a subscription that is missing, someone else's, or not an ID."""
     return ProblemError(
         HTTPStatus.NOT_FOUND, ProblemCode.NOT_FOUND, "You do not follow a channel with this ID."
+    )
+
+
+def _too_many_follows(refusal: service.TooManyFollows, what_happened: str) -> ProblemError:
+    minutes = math.ceil(refusal.retry_after_seconds / 60)
+    return ProblemError(
+        HTTPStatus.TOO_MANY_REQUESTS,
+        ProblemCode.TOO_MANY_FOLLOWS,
+        f"{what_happened} Try again in {minutes} minute{'s' if minutes != 1 else ''}.",
+        headers={"Retry-After": str(refusal.retry_after_seconds)},
     )

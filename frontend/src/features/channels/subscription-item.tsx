@@ -8,6 +8,7 @@ import {
   channelLabel,
   failureMessage,
   removeSubscription,
+  restartFailedFirstSync,
   setSubscriptionEnabled,
   subscriptionsKey,
   type Subscription,
@@ -15,11 +16,15 @@ import {
 import { formatDate } from "@/shared/lib/formatting";
 import { useTimeZone } from "@/shared/lib/time-zone";
 import { Button } from "@/shared/ui/button";
+import { Spinner } from "@/shared/ui/spinner";
 
 /** Where the channel stands, in words; never a progress that was not measured. */
 function syncStatus(subscription: Subscription, timeZone: string) {
   if (!subscription.enabled) {
     return "Paused: hidden from your feed and search, and not checked";
+  }
+  if (subscription.first_sync_failed) {
+    return "First sync failed: its videos have not been looked for yet";
   }
   if (subscription.initial_sync_completed_at === null) {
     return "Waiting for first sync";
@@ -30,7 +35,7 @@ function syncStatus(subscription: Subscription, timeZone: string) {
 
 /**
  * One followed channel: its name, its sync status, and pause, resume and
- * remove. Removing asks once, says what is lost, and offers pausing instead
+ * remove; a first sync that failed can be started again at once (UX-098). Removing asks once, says what is lost, and offers pausing instead
  * (design brief, principle 6). After each action the keyboard focus stays on
  * a control of this row, so nobody is sent back to the top of the page.
  */
@@ -47,9 +52,9 @@ export function SubscriptionItem({
   const [confirmingRemoval, setConfirmingRemoval] = useState(false);
   // Each mutation keeps its error until it runs again, so only the latest
   // action's is shown.
-  const [latestAction, setLatestAction] = useState<"change" | "remove">(
-    "change",
-  );
+  const [latestAction, setLatestAction] = useState<
+    "change" | "remove" | "restart"
+  >("change");
   const toggleButton = useRef<HTMLButtonElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
   const label = channelLabel(subscription);
@@ -72,6 +77,16 @@ export function SubscriptionItem({
       await refreshList();
     },
   });
+  const restart = useMutation({
+    mutationFn: () => restartFailedFirstSync(subscription.id),
+    onMutate: () => setLatestAction("restart"),
+    onSuccess: async () => {
+      // The button goes once the list is fresh; Pause stays in its place.
+      toggleButton.current?.focus();
+      onAnnounce(`Started the first sync of ${label} again.`);
+      await refreshList();
+    },
+  });
   const remove = useMutation({
     mutationFn: () => removeSubscription(subscription.id),
     onMutate: () => setLatestAction("remove"),
@@ -80,22 +95,43 @@ export function SubscriptionItem({
       await refreshList();
     },
   });
-  const failure =
-    latestAction === "remove"
-      ? remove.error && failureMessage(remove.error, "Removing this channel")
-      : setEnabled.error &&
-        failureMessage(setEnabled.error, "Changing this channel");
+  const latestError = {
+    change: setEnabled.error,
+    remove: remove.error,
+    restart: restart.error,
+  }[latestAction];
+  const attempted = {
+    change: "Changing this channel",
+    remove: "Removing this channel",
+    restart: "Starting the first sync again",
+  }[latestAction];
+  const failure = latestError && failureMessage(latestError, attempted);
   // Not `disabled` while busy: a disabled button drops the keyboard focus.
-  const isBusy = setEnabled.isPending || remove.isPending;
+  const isBusy = setEnabled.isPending || remove.isPending || restart.isPending;
 
   return (
     <li className="py-4">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
           <ChannelName subscription={subscription} />
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p
+            className={`mt-1 text-sm ${subscription.first_sync_failed ? "text-destructive" : "text-muted-foreground"}`}
+          >
             {syncStatus(subscription, timeZone)}
           </p>
+          {subscription.first_sync_failed && (
+            <Button
+              variant="outline"
+              className="mt-2 h-11 md:h-9"
+              aria-disabled={isBusy}
+              onClick={() => {
+                if (!isBusy) restart.mutate();
+              }}
+            >
+              {restart.isPending && <Spinner aria-hidden="true" />}
+              Try again
+            </Button>
+          )}
         </div>
         <div className="flex shrink-0 gap-2">
           <Button

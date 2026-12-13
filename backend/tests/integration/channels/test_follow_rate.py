@@ -157,3 +157,37 @@ def test_at_the_channel_quota_too_the_quota_is_given_as_the_reason_since_waiting
         response = first.post("/subscriptions", json={"channel": THIRD})
 
     assert response.json()["code"] == "channel_limit_reached"
+
+
+def test_wi039_c5_trying_a_failed_first_sync_again_past_the_limit_is_refused_and_starts_nothing(
+    limited_users: TwoUsers, api_settings: Settings
+) -> None:
+    first = limited_users.first
+    follow(first, FIRST)
+    follow(first, SECOND)
+    run_sql(api_settings, "UPDATE processing_jobs SET status = 'failed'")
+    [newest, *_] = first.get("/subscriptions").json()["items"]
+
+    response = first.post(f"/subscriptions/{newest['id']}/first-sync")
+
+    assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
+    assert response.json()["code"] == "too_many_follows"
+    assert response.json()["detail"].startswith(
+        "You have started 2 channels' first syncs in the last hour. Try again in 60 minutes."
+    )
+    assert 3540 < int(response.headers["Retry-After"]) <= 3601
+    assert run_sql(api_settings, "SELECT count(*) FROM processing_jobs") == [(2,)]
+
+
+def test_wi039_c5_trying_a_first_sync_again_counts_as_a_follow(
+    limited_users: TwoUsers, api_settings: Settings
+) -> None:
+    first = limited_users.first
+    follow(first, FIRST)
+    run_sql(api_settings, "UPDATE processing_jobs SET status = 'failed'")
+    [subscription] = first.get("/subscriptions").json()["items"]
+
+    assert (
+        first.post(f"/subscriptions/{subscription['id']}/first-sync").status_code == HTTPStatus.OK
+    )
+    assert follow(first, SECOND) == HTTPStatus.TOO_MANY_REQUESTS
