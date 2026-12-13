@@ -9,7 +9,7 @@ describe("LibraryViews", () => {
   it("links to both views and marks the Feed's last seven days on the Feed", () => {
     render(<LibraryViews current="/" />);
 
-    const views = screen.getByRole("navigation", { name: "Which videos" });
+    const views = screen.getByRole("navigation", { name: "Feed" });
     expect(views).toBeTruthy();
     const lastWeek = screen.getByRole("link", { name: "Last 7 days" });
     const all = screen.getByRole("link", { name: "All videos" });
