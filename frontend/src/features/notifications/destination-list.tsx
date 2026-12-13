@@ -44,8 +44,9 @@ export function DestinationList({
   }
 
   const items = destinations.data.pages.flatMap((page) => page.items);
+  // Without the server's notification key nothing can be added, tested or sent.
+  const canAdd = destinations.data.pages[0]?.can_add ?? true;
   if (items.length === 0) {
-    const canAdd = destinations.data.pages[0]?.can_add ?? true;
     return (
       <EmptyState
         icon={<BellIcon />}
@@ -83,6 +84,7 @@ export function DestinationList({
           <DestinationItem
             key={destination.id}
             destination={destination}
+            canSend={canAdd}
             onAnnounce={onAnnounce}
             onRemoved={announceRemoval}
           />

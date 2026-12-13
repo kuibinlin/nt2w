@@ -16,7 +16,7 @@ Approved by the owner's plan of 2026-12-13 (the reliability slice, third of five
 
 - **UX-098.** The subscription answer gains `first_sync_failed`: the subscription is on, its first sync has not finished, and the latest first sync's job failed. A new route, `POST /subscriptions/{id}/first-sync`, starts the first sync again when, and only when, that is true; otherwise it changes nothing. A restart counts against the hourly follow limit, as following and resuming do (ADR-0020), and is refused at the limit with when to try again. The row says "First sync failed" and has a "Try again" button.
 - **UX-101.** A decided account stays in the waiting list, at the same height, with "Approved X: they can sign in now." or "Rejected X. …" in place of its buttons; the keyboard focus moves to that sentence.
-- **UX-103.** When the server cannot add destinations (`can_add` false), each row says "Nothing can be sent here until notifications are set up on this server." in place of On or Off, and has no "Send test message" button. Turning off and removing stay.
+- **UX-103.** When the server cannot add destinations (`can_add` false), a destination that is on says "On, but nothing can be sent until notifications are set up on this server." in place of "On: new summaries are sent here.", and no row has a "Send test message" button. Turning off and removing stay.
 
 ## Out of scope
 
