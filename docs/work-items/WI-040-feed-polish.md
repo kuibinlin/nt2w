@@ -72,6 +72,7 @@ All on 2026-12-13, on this branch.
   - Change: ready after small fixes, all applied: the label is checked to come first, by what a person reads, not by a class name; the docstring reflowed; the comment no longer claims the same words as Search; the browser test names both criteria and picks the phone by its project.
   - UX: UX-093 and UX-094 resolved. Three notes at severity 1, kept as costs of the fix: the label takes about a third of a preview's first line on a phone; the 44 px band shows a little less per screen; the same fact is worded three ways (Feed, Search, the video page).
 - **Not verified.** Colour contrast measured by a tool beyond axe in the browser test; 200% zoom.
+
 ## Follow-ups
 
 - **One wording for "written by a machine".** The Feed says "Machine-written summary:", Search "(written by a machine)", the video page "Written by a machine from the transcript; it may contain errors." Worth making one, the next time those pages are touched.
