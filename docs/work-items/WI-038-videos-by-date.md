@@ -107,7 +107,7 @@ Failure cases tested: wrong user and paused channel (C2); dates in the wrong ord
 
 ## Evidence
 
-**Checks** (2026-12-13, after the last change): `make check`: "All checks passed!"; backend 1,714 passed; frontend 23 files, 277 tests passed. `make browser-test`: 201 passed, 27 skipped, with axe on the dates view in light and dark at both widths. `make screenshots`: 69 passed.
+**Checks** (2026-12-13, after the last change): `make check`: "All checks passed!"; backend 1,714 passed; frontend 23 files, 277 tests passed. The run after the Evidence was written had 1 backend failure out of 1,714, and its name was lost (the output was filtered). The next full backend run passed 1,714 of 1,714. The new date tests and Search's passed 15 runs out of 15. The likeliest cause is the known flaky key-backup test, fixed in PR #28, which this branch does not have; this is not proven. `make browser-test`: 201 passed, 27 skipped, with axe on the dates view in light and dark at both widths. `make screenshots`: 69 passed.
 
 **Criteria**
 
