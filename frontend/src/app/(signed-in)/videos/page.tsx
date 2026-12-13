@@ -16,7 +16,7 @@ export default function VideosRoute() {
       </div>
       <p className="mt-3 text-sm text-muted-foreground">
         Every video of the channels you follow, newest first. Summaries are
-        written by a machine.
+        machine-written.
       </p>
       <div className="mt-6">
         <VideosPage />

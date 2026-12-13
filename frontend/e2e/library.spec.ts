@@ -58,9 +58,7 @@ test("WI-040 C1 (UX-093), UX-110: Watch on YouTube is a link a thumb can hit, an
   expect(height).toBeGreaterThanOrEqual(isPhone ? 44 : 24);
   await expect(english).toContainText("Ports across");
   await expect(english).not.toContainText("Machine-written summary:");
-  await expect(
-    page.getByText(/Summaries are written by a machine\./),
-  ).toBeVisible();
+  await expect(page.getByText(/Summaries are machine-written\./)).toBeVisible();
 });
 
 test("C7: a video opens on its summary; its tabs are in the address, survive a reload, and every timestamp links to YouTube", async ({

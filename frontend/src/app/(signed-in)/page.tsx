@@ -16,7 +16,7 @@ export default function FeedRoute() {
       </div>
       <p className="mt-3 text-sm text-muted-foreground">
         The last seven days from the channels you follow, newest first.
-        Summaries are written by a machine.
+        Summaries are machine-written.
       </p>
       <div className="mt-4">
         <FeedPage />

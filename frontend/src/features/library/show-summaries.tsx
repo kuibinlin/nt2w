@@ -44,9 +44,9 @@ export function SummariesSwitch() {
       <Switch
         checked={shown}
         onCheckedChange={showSummaries}
-        // The track when off must stand out from the page (3:1), which the
-        // component's own light grey does not.
-        className="data-[state=unchecked]:bg-muted-foreground"
+        // The track when off must stand out from the page (3:1) in both themes,
+        // which the component's own greys do not.
+        className="data-[state=unchecked]:bg-muted-foreground dark:data-[state=unchecked]:bg-muted-foreground"
       />
     </Label>
   );
