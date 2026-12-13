@@ -74,28 +74,31 @@ export function VideosPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="channel-filter" className="text-sm font-medium">
-          Channel
-        </label>
-        <select
-          id="channel-filter"
-          value={channel ?? ""}
-          onChange={(event) => show({ channel: event.target.value || null })}
-          className="h-11 w-full rounded-md border border-input bg-background px-3 text-base md:w-80 dark:bg-input/30"
-        >
-          <option value="">All channels you follow</option>
-          {followed.map(({ youtube_channel_id, name }) => (
-            <option key={youtube_channel_id} value={youtube_channel_id}>
-              {name ?? youtube_channel_id}
-            </option>
-          ))}
-          {channel !== null && !isFollowed(channel) && (
-            <option value={channel}>{channel}</option>
-          )}
-        </select>
+      {/* The filters stay close together, so that on a phone the list starts high. */}
+      <div className="space-y-3">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="channel-filter" className="text-sm font-medium">
+            Channel
+          </label>
+          <select
+            id="channel-filter"
+            value={channel ?? ""}
+            onChange={(event) => show({ channel: event.target.value || null })}
+            className="h-11 w-full rounded-md border border-input bg-background px-3 text-base md:w-80 dark:bg-input/30"
+          >
+            <option value="">All channels you follow</option>
+            {followed.map(({ youtube_channel_id, name }) => (
+              <option key={youtube_channel_id} value={youtube_channel_id}>
+                {name ?? youtube_channel_id}
+              </option>
+            ))}
+            {channel !== null && !isFollowed(channel) && (
+              <option value={channel}>{channel}</option>
+            )}
+          </select>
+        </div>
+        <DatesFilter from={filter.from} to={filter.to} show={show} />
       </div>
-      <DatesFilter from={filter.from} to={filter.to} show={show} />
       {datesInWrongOrder ? (
         <p role="alert" className="text-sm text-destructive">
           The start date is after the end date. Change one of them to see
