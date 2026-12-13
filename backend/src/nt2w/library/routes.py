@@ -4,14 +4,15 @@ A video is named by its YouTube ID. One the user may not see, and an ID that
 is malformed, are answered exactly as a video that does not exist.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from http import HTTPStatus
 from typing import Annotated
 
 from fastapi import APIRouter, Query
 
 from nt2w.accounts.sessions import CurrentUser
-from nt2w.core.dependencies import DatabaseSession
+from nt2w.accounts.timezones import user_timezone
+from nt2w.core.dependencies import AppSettings, DatabaseSession
 from nt2w.core.pagination import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
@@ -24,6 +25,7 @@ from nt2w.core.problems import ProblemCode, ProblemError
 from nt2w.download.video_ids import is_video_id
 from nt2w.library import service
 from nt2w.library.schemas import TranscriptResponse, VideoDetails, VideoList, VideoResponse
+from nt2w.videos.publication import EARLIEST_DATE, LATEST_DATE
 
 router = APIRouter(tags=["videos"])
 
@@ -49,14 +51,44 @@ async def read_feed(
 async def list_videos(
     user: CurrentUser,
     session: DatabaseSession,
+    settings: AppSettings,
     cursor: str | None = None,
     limit: PageSize = DEFAULT_PAGE_SIZE,
     channel: Annotated[
         str | None, Query(description="Only this channel's videos (its YouTube ID).")
     ] = None,
+    published_from: Annotated[
+        date | None,
+        Query(
+            alias="from",
+            ge=EARLIEST_DATE,
+            le=LATEST_DATE,
+            description="Only videos published on this date or later, in the user's time zone.",
+        ),
+    ] = None,
+    published_to: Annotated[
+        date | None,
+        Query(
+            alias="to",
+            ge=EARLIEST_DATE,
+            le=LATEST_DATE,
+            description="Only videos published on this date or earlier, in the user's time zone.",
+        ),
+    ] = None,
 ) -> VideoList:
-    """All the videos of the channels the user follows, newest first."""
-    videos = await service.list_videos(session, user.id, limit + 1, _position(cursor), channel)
+    """All the videos of the channels the user follows, newest first, narrowed by channel and dates."""
+    if published_from and published_to and published_from > published_to:
+        raise ProblemError(
+            HTTPStatus.UNPROCESSABLE_CONTENT,
+            ProblemCode.VALIDATION_FAILED,
+            "The start date is after the end date.",
+        )
+    dates = service.ChosenDates(
+        published_from, published_to, user_timezone(user, settings.default_timezone)
+    )
+    videos = await service.list_videos(
+        session, user.id, limit + 1, _position(cursor), channel, dates
+    )
     return _page(videos, limit)
 
 

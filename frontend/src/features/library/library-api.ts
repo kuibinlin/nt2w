@@ -13,8 +13,18 @@ const PAGE_SIZE = 20;
 
 export const feedKey = ["feed"] as const;
 
-export function videosKey(channel: string | null) {
-  return ["videos", channel] as const;
+/**
+ * What the Videos page is narrowed to: a channel's YouTube ID, and publication
+ * dates ("2026-11-20"), read by the API in the person's time zone.
+ */
+export interface VideosFilter {
+  channel: string | null;
+  from: string | null;
+  to: string | null;
+}
+
+export function videosKey(filter: VideosFilter) {
+  return ["videos", filter.channel, filter.from, filter.to] as const;
 }
 
 export function videoKey(videoId: string) {
@@ -25,10 +35,12 @@ export function transcriptKey(videoId: string) {
   return ["video", videoId, "transcript"] as const;
 }
 
-function pageQuery(cursor: string | null, channel: string | null = null) {
+function pageQuery(cursor: string | null, filter?: VideosFilter) {
   const query = new URLSearchParams({ limit: String(PAGE_SIZE) });
   if (cursor) query.set("cursor", cursor);
-  if (channel) query.set("channel", channel);
+  if (filter?.channel) query.set("channel", filter.channel);
+  if (filter?.from) query.set("from", filter.from);
+  if (filter?.to) query.set("to", filter.to);
   return query.toString();
 }
 
@@ -36,8 +48,8 @@ export function fetchFeedPage(cursor: string | null) {
   return apiRequest<VideoList>("GET", `/feed?${pageQuery(cursor)}`);
 }
 
-export function fetchVideosPage(cursor: string | null, channel: string | null) {
-  return apiRequest<VideoList>("GET", `/videos?${pageQuery(cursor, channel)}`);
+export function fetchVideosPage(cursor: string | null, filter: VideosFilter) {
+  return apiRequest<VideoList>("GET", `/videos?${pageQuery(cursor, filter)}`);
 }
 
 export function fetchVideo(videoId: string) {

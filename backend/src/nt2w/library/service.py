@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import (
     DateTime,
@@ -32,6 +33,7 @@ from nt2w.core.pagination import ListPosition
 from nt2w.jobs.tables import JobStage, JobStatus, ProcessingJob
 from nt2w.summaries.tables import Summary
 from nt2w.transcription.joining import join_texts
+from nt2w.videos.publication import published_on_dates
 from nt2w.videos.tables import PublicationPrecision, TranscriptSegment, TranscriptStatus, Video
 
 SEGMENTS_PER_PARAGRAPH = 5
@@ -126,17 +128,31 @@ async def list_feed(
     return await _read_list(session, statement)
 
 
+@dataclass(frozen=True)
+class ChosenDates:
+    """Publication dates a person chose, both included and either may be missing, in their time zone."""
+
+    published_from: date | None
+    published_to: date | None
+    user_timezone: ZoneInfo
+
+
 async def list_videos(
     session: AsyncSession,
     user_id: uuid.UUID,
     limit: int,
     after: ListPosition | None,
     youtube_channel_id: str | None = None,
+    dates: ChosenDates | None = None,
 ) -> list[LibraryVideo]:
-    """All the user's videos, newest first, or only one channel's."""
+    """All the user's videos, newest first, or only one channel's, or only those of some dates."""
     statement = _visible_videos(user_id, limit, after)
     if youtube_channel_id is not None:
         statement = statement.where(Channel.youtube_channel_id == youtube_channel_id)
+    if dates is not None:
+        statement = statement.where(
+            *published_on_dates(dates.published_from, dates.published_to, dates.user_timezone)
+        )
     return await _read_list(session, statement)
 
 
