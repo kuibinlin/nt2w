@@ -4,9 +4,30 @@ From a clean host to a running NT2W that people reach over HTTPS, that tells som
 
 ## 1. What the host needs
 
-- **Docker** with **Compose v2** (`docker compose`, not `docker-compose`). On Linux, Docker Engine started at boot, so that the stack comes back after a restart (every long-running service has `restart: unless-stopped`). On a Mac, Docker Desktop.
-- **git**, **make**, **openssl** and **jq**.
-- **uv**, **fnm** (with `fnm env --use-on-cd` in the shell) and **pnpm**. `make install` uses them for the backend's and frontend's locked environments; the native transcription worker on a Mac runs from uv's. Versions: `docs/dependency-baseline.md` and `docs/release/version-manifest.md`.
+- **Docker** with **Compose v2** (`docker compose`, not `docker-compose`).
+  - On a Mac: Docker Desktop or Rancher Desktop.
+  - On Ubuntu: Docker Engine and its compose plugin, from Docker's apt repository (https://docs.docker.com/engine/install/ubuntu/). Docker Engine starts at boot, so the stack comes back after a restart (every long-running service has `restart: unless-stopped`). To run `docker` without `sudo`: `sudo usermod -aG docker $USER`, then log in again.
+- **git**, **make**, **openssl**, **curl** and **jq**.
+  - On a Mac: `xcode-select --install` gives git and make; macOS has openssl (LibreSSL serves), curl and, on recent versions, jq (`brew install jq` otherwise).
+  - On Ubuntu: `sudo apt install git openssl curl jq unzip make` (fnm's installer needs unzip).
+- **uv**, which also fetches the Python the backend needs.
+  - On a Mac: `brew install uv`.
+  - On Ubuntu: `curl -LsSf https://astral.sh/uv/install.sh | sh`.
+- **fnm**, and **Node** and **pnpm** through it. `make install` runs the frontend's tools with the Node version in `frontend/.node-version`, which must be installed first:
+
+  ```sh
+  # On a Mac
+  brew install fnm
+  echo 'eval "$(fnm env --use-on-cd --shell zsh)"' >> ~/.zshrc
+  # On Ubuntu
+  curl -fsSL https://fnm.vercel.app/install | bash
+  echo 'eval "$(fnm env --use-on-cd --shell bash)"' >> ~/.bashrc
+  # Then, in a new terminal, from the repository's folder
+  cd frontend && fnm install && npm install --global pnpm@12.26.0 && cd ..
+  ```
+
+  `make install` uses uv and pnpm for the backend's and frontend's locked environments; the native transcription worker on a Mac runs from uv's. Versions: `docs/dependency-baseline.md` and `docs/release/version-manifest.md`.
+- **Only for transcription and summaries natively on a Mac** (choice B in `.env.example`, section 2): **FFmpeg** (`brew install ffmpeg`) and the **Ollama** app (https://ollama.com/download). The other choices, and every choice on Ubuntu, run both in containers and need neither on the host. With an NVIDIA GPU (choice C), the host needs NVIDIA's driver and the NVIDIA Container Toolkit.
 - **Memory and disk**: up to about 4 GB of memory for the default stack (the sum of its services' limits in `compose.yaml`). The transcription worker needs about 12 GB more while it runs (16 GB is its default limit), and the summary model what its size asks for. Models take a few GB of disk; backups grow with the library. Measured figures: `docs/operations/load-test-results.md` and, for the owner's Mac, `docs/operations/benchmark.md`. Measure again on another host.
 - A **domain name** and a **reverse proxy** that terminates TLS (section 6), when anyone but this machine's own user will use NT2W.
 
