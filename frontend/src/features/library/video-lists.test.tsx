@@ -168,6 +168,39 @@ describe("Feed", () => {
     expect(watch.getAttribute("target")).toBe("_blank");
   });
 
+  it("WI-040 C2 (UX-094): introduces each overview as written by a machine, in the interface's language", async () => {
+    serve((url) =>
+      pagesOf(
+        [
+          video("newestVideo"),
+          video("chineseVid1", {
+            summary: {
+              text: "## 概述\n新加坡在人工智能上投入很多。",
+              language: "zh",
+            },
+          }),
+        ],
+        url,
+      ),
+    );
+    renderPage(<FeedPage />);
+
+    const items = await screen.findAllByRole("article");
+    for (const item of items) {
+      const label = within(item).getByText("Machine-written summary:");
+      expect(label.getAttribute("lang")).toBe("en");
+      // The label opens the overview's own paragraph, read before it.
+      expect(label.parentElement?.textContent).toMatch(
+        /^Machine-written summary: \S/,
+      );
+    }
+    const chinese = within(items[1]!).getByText("新加坡在人工智能上投入很多。");
+    expect(chinese.getAttribute("lang")).toBe("zh");
+    expect(chinese.parentElement?.textContent).toBe(
+      "Machine-written summary: 新加坡在人工智能上投入很多。",
+    );
+  });
+
   it("shows how far a video without a summary has come (T4)", async () => {
     serve((url) =>
       pagesOf(
@@ -211,6 +244,8 @@ describe("Feed", () => {
     expect(summaryFailed.textContent).toContain("Summary could not be written");
     expect(failed.textContent).toContain("Could not be processed");
     expect(noSpeech.textContent).toContain("No speech found");
+    // WI-040 C3: nothing is labelled as a summary where there is none.
+    expect(screen.queryByText("Machine-written summary:")).toBeNull();
   });
 
   it("reads older videos a page at a time, then says the person is caught up", async () => {
