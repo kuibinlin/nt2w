@@ -227,10 +227,10 @@ test("C7: the skip link moves the keyboard past the navigation to the content", 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
 
-  // The Feed's first link, beside its heading.
+  // The Feed's first link, the first of its two views under its heading.
   await page.keyboard.press("Tab");
   await expect(
-    page.getByRole("link", { name: "All videos", exact: true }),
+    page.getByRole("link", { name: "Last 7 days", exact: true }),
   ).toBeFocused();
 });
 
