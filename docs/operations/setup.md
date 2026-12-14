@@ -107,7 +107,7 @@ COMPOSE_FILE=compose.yaml:compose.native-transcription.yaml:compose.native-summa
 5. Check that both use it. With `NT2W_TRANSCRIPTION_DEVICE=auto`, the worker's log line `speech models loading`, at its first job, says `device=cuda`. `docker compose exec ollama ollama ps` shows whether the summary model sits on the GPU.
 
 - With `NT2W_TRANSCRIPTION_DEVICE=cuda` instead, a worker that finds no GPU fails each transcription rather than running on the CPU.
-- This build has not yet run on an NVIDIA GPU. Time a few videos on the host, as `docs/operations/benchmark.md` describes, before relying on its speed, and keep `NT2W_TRANSCRIPTION_CONCURRENT_JOBS` at 1 until that shows the GPU's memory holds two jobs.
+- This build has run on one GPU, an RTX 3060 with 12 GB, at 14.5× to 19.7× real time with the download (`docs/operations/benchmark.md`, "A second machine"). Time a few videos on your host with `make pipeline-timings` before relying on its speed, and keep `NT2W_TRANSCRIPTION_CONCURRENT_JOBS` at 1: two jobs at once have not been measured on a GPU.
 - The transcription worker handles media downloaded from YouTube and can reach the GPU driver. Keep the driver and the Container Toolkit up to date with NVIDIA's security bulletins, which also cover the CUDA libraries in the image. `make scan` does not scan this image: run `scripts/scan.sh scan nt2w-transcription-cuda:local` by hand.
 
 **A summary server elsewhere:** set `NT2W_SUMMARY_BASE_URL` to its OpenAI-compatible address, and give that server the same context length. Transcript text is then sent to it (spec §12: say so to your users).
