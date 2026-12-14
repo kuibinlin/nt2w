@@ -9,8 +9,8 @@ same, and check that every setting `.env.example` offers reaches a container,
 so that setting it in `.env` changes something.
 
 `scripts/create-env.sh` (make install) writes a `.env` with the secrets and
-nothing else but the cookie setting plain HTTP needs, so that a later release's
-better default reaches the installation.
+nothing else but the two settings plain HTTP on the local network needs, so
+that a later release's better default reaches the installation.
 """
 
 import os
@@ -35,6 +35,12 @@ SECRETS = {"NT2W_POSTGRES_PASSWORD", "NT2W_REDIS_PASSWORD", "NT2W_NOTIFICATION_K
 
 # Section 5 of `.env.example`: compose.yaml builds these for the containers itself.
 COMPOSE_BUILDS_ITSELF = {"NT2W_DATABASE_URL", "NT2W_REDIS_URL", "NT2W_API_INTERNAL_URL"}
+
+# ADR-0029: `make up` reads NT2W_LAN_ACCESS, not a container, and sets
+# NT2W_LISTEN_ADDRESS from it for Compose, so `.env` never sets that one
+# (scripts/listen-address.sh).
+READ_BY_MAKE_UP = {"NT2W_LAN_ACCESS"}
+SET_BY_MAKE_UP = {"NT2W_LISTEN_ADDRESS"}
 
 # Settings whose commented-out line is an example, not a default: unset, they
 # are off, or their default depends on the host.
@@ -95,7 +101,7 @@ def test_compose_and_backup_script_defaults_are_the_ones_env_example_shows() -> 
     mismatched = [
         (name, default, shown.get(name))
         for name, default in in_compose
-        if name not in EXAMPLE_ONLY and shown.get(name) != default
+        if name not in EXAMPLE_ONLY | SET_BY_MAKE_UP and shown.get(name) != default
     ]
     assert mismatched == []
 
@@ -134,7 +140,7 @@ def test_every_setting_env_example_offers_reaches_a_container() -> None:
         passed_through = re.search(rf"^\s+{name}:\s*$", compose, flags=re.MULTILINE)
         return interpolated or passed_through is not None
 
-    offered = {name for name, _, _ in example_lines()} - COMPOSE_BUILDS_ITSELF
+    offered = {name for name, _, _ in example_lines()} - COMPOSE_BUILDS_ITSELF - READ_BY_MAKE_UP
     assert sorted(name for name in offered if not reaches(name)) == []
 
 
@@ -153,14 +159,18 @@ def settings_in(env_file: Path) -> dict[str, str]:
     return dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
 
 
-def test_a_new_env_holds_the_secrets_and_the_plain_http_cookie_only(tmp_path: Path) -> None:
+def test_a_new_env_holds_the_secrets_and_the_settings_for_plain_http_on_the_network_only(
+    tmp_path: Path,
+) -> None:
     env_file = tmp_path / ".env"
 
     create_env(env_file)
 
     settings = settings_in(env_file)
-    assert set(settings) == SECRETS | {"NT2W_SESSION_COOKIE_SECURE"}
+    assert set(settings) == SECRETS | {"NT2W_SESSION_COOKIE_SECURE", "NT2W_LAN_ACCESS"}
     assert settings["NT2W_SESSION_COOKIE_SECURE"] == "false"
+    # ADR-0029: a new install is reachable from the local network.
+    assert settings["NT2W_LAN_ACCESS"] == "true"
     for name in ("NT2W_POSTGRES_PASSWORD", "NT2W_REDIS_PASSWORD"):
         assert re.fullmatch(r"[A-Za-z0-9]{32,}", settings[name]), name
     assert stat.S_IMODE(env_file.stat().st_mode) == 0o600

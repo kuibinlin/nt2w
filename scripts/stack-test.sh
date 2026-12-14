@@ -15,6 +15,8 @@ work=$(mktemp -d)
 cookies="$work.cookies"
 export COMPOSE_PROJECT_NAME=nt2w-stack-test
 export NT2W_PORT=3901
+# A throwaway stack: this machine only, though make install opens a new one to the network.
+export NT2W_LAN_ACCESS=false
 
 clean_up() {
   (cd "$work" && docker compose down --volumes --remove-orphans >/dev/null 2>&1) || true

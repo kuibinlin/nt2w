@@ -16,7 +16,7 @@ make up
 make create-admin ADMIN_USERNAME=<name> ADMIN_EMAIL=<address>
 ```
 
-Then sign in at http://127.0.0.1:3000. The top of [`.env.example`](.env.example) lists the same steps with the one or two that depend on your choice, and every setting with its default.
+Then sign in at http://127.0.0.1:3000, or from a phone on the same network at http://<this machine's address>:3000 (plain HTTP: only on a network you trust). The top of [`.env.example`](.env.example) lists the same steps with the one or two that depend on your choice, and every setting with its default.
 
 [`docs/operations/setup.md`](docs/operations/setup.md) takes an operator from a clean host to a running instance: install, settings, transcription and summaries, the first administrator, HTTPS behind a reverse proxy, monitoring, backups and upgrades. Backups and restores: [`docs/operations/backup-and-restore.md`](docs/operations/backup-and-restore.md).
 
