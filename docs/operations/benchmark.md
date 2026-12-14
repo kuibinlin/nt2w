@@ -41,28 +41,28 @@ How fast NT2W is on the host it runs on, and the service levels it promises ther
 
 ### A second machine: Ubuntu with an NVIDIA GPU
 
-The NVIDIA build (ADR-0026, WI-035) on its first GPU, the owner's home server, 2026-12-13 and 14. It is not the host the SLOs below are set for (ADR-0025); its figures show what the build does, and that it meets S6 and S7 there.
+The NVIDIA build (ADR-0026, WI-035) on its first GPU, the owner's home server, 2026-12-13 and 14. It is not the host the SLOs below are set for (ADR-0025); its figures show what the build does. It meets S6, and S7's bound for a long video on one video of 62 minutes.
 
 - Ubuntu 24.04 with an NVIDIA GeForce RTX 3060 (12 GB), driver 620.73.04 (it reports CUDA 13.5), NVIDIA Container Toolkit 1.20.2-1. The machine's CPU and memory were not recorded.
-- Everything in Docker, with `COMPOSE_FILE=compose.yaml:compose.nvidia.yaml` and both profiles, as the setup guide's section 4 says: one transcription worker (Qwen3-ASR-0.6B and Qwen3-ForcedAligner-0.6B on the GPU) and Ollama with `qwen3:4b-instruct`, at the defaults of `compose.yaml`.
+- Everything in Docker, with `COMPOSE_FILE=compose.yaml:compose.nvidia.yaml` and both profiles, as the setup guide's section 4 says: one transcription worker (Qwen3-ASR-0.6B and Qwen3-ForcedAligner-0.6B) and Ollama with `qwen3:4b-instruct`. No other setting was recorded.
 
 `make pipeline-timings`, 2026-12-14. Seconds.
 
 | Queued (UTC) | Language | Audio | Waited | Transcribed | Speed | Summarised | Found to summary |
 |---|---|---|---|---|---|---|---|
-| 2026-12-13 14:56 | English | 3,152 | 1 | 181 | 17.4× | 19 | (see below) |
-| 2026-12-13 14:56 | English | 2,383 | 221 | 131 | 18.2× | 18 | |
-| 2026-12-13 14:56 | English | 1,331 | 410 | 75 | 17.8× | 65 | |
-| 2026-12-13 14:56 | English | 1,118 | 484 | 77 | 14.5× | 14 | |
-| 2026-12-13 14:56 | English | 947 | 352 | 57 | 16.6× | 5 | |
-| 2026-12-13 14:56 | English | 712 | 182 | 39 | 18.1× | 5 | |
+| 2026-12-13 14:56 | English | 3,152 | 1 | 181 | 17.4× | 19 | 1,057 * |
+| 2026-12-13 14:56 | English | 2,383 | 221 | 131 | 18.2× | 18 | 1,080 * |
+| 2026-12-13 14:56 | English | 1,331 | 410 | 75 | 17.8× | 65 | 1,024 * |
+| 2026-12-13 14:56 | English | 1,118 | 484 | 77 | 14.5× | 14 | 1,038 * |
+| 2026-12-13 14:56 | English | 947 | 352 | 57 | 16.6× | 5 | 1,085 * |
+| 2026-12-13 14:56 | English | 712 | 182 | 39 | 18.1× | 5 | 1,062 * |
 | 2026-12-14 01:13 | English | 3,721 | 1 | 189 | 19.7× | 74 | 263 |
 
-- **Transcription, with the download, at 14.5× to 19.7× real time**, against 13.3× for the Mac's one long video measured the same way: 2.7 hours of audio from the first check in under 10 minutes of the worker's time. Every video succeeded at its first attempt.
+- **Transcription, with the download, at 14.5× to 19.7× real time**, against 13.3× for the Mac's one long video measured the same way: the six videos found at 14:56, 2.7 hours of audio, took under 10 minutes of the worker's time. Every video succeeded at its first attempt.
 - **An hour-long video from found to summary in 263 s (4.4 minutes)**, the first such video measured from start to end on any machine: 189 s to download and transcribe 62 minutes, then 74 s for a summary written in parts and combined.
-- **The first six videos' *found to summary* (1,024 to 1,085 s) is not a measure of the pipeline:** the summary model had not been pulled when they were found, so their summary jobs waited (ADR-0013's postponement, `NT2W_JOB_POSTPONE_MINUTES`) until it was. Writing each took 5 to 65 s.
-- **On the GPU:** while transcribing, `nvidia-smi` showed the transcription worker holding 4.8 GB of the 12 GB, at 71% of the GPU (2026-12-13 15:00 UTC). On CUDA the code loads both models in bfloat16; the log line that says so was not read. Whether Ollama ran on the GPU was not checked (`docker compose exec ollama ollama ps` shows it).
-- **The timestamps:** the owner opened the hour-long video in NT2W on 2026-12-14 and clicked transcript lines and a search result; each jumped to the moment the words are spoken on YouTube (AC-09, English, on CUDA).
+- **\* Not a measure of the pipeline:** the summary model had not been pulled when these six videos were found, so their summaries waited until it was; all six were then stored within about a minute of each other. Why they ran when they did was not looked into. Writing each took 5 to 65 s.
+- **On the GPU:** while transcribing, `nvidia-smi` showed the transcription worker holding 4,772 MiB of the 12,288, at 71% of the GPU (2026-12-13, 15:00 on the host's clock). The code loads both models on that one device, in bfloat16 on CUDA; the worker's log line that says so was not read. Whether Ollama ran on the GPU was not checked (`docker compose exec ollama ollama ps` shows it).
+- **The timestamps:** the owner opened one of the long videos in NT2W on 2026-12-14 and clicked transcript lines and a search result; each jumped to the moment the words are spoken on YouTube (AC-09, English, on CUDA).
 
 ## Requests and the queue
 
@@ -136,7 +136,7 @@ Each holds for this Mac, at up to 10 people using NT2W at the same moment, a lib
 
 - On the Mac, a video longer than 33 minutes from found to summary (measured on the NVIDIA machine: 62 minutes in 263 s), and a download on its own.
 - Transcription and summaries running at the same moment on the GPU, on either machine.
-- On the NVIDIA machine: `make load-test`, a video of 5 minutes or less from found to summary (S7's first half), two transcription jobs at once (`NT2W_TRANSCRIPTION_CONCURRENT_JOBS`), Ollama's place on the GPU, and the 60-second chunk limit (spec §19.10).
+- On the NVIDIA machine: `make load-test`, a video of 5 minutes or less from found to summary (S7's first half), two transcription jobs at once (`NT2W_TRANSCRIPTION_CONCURRENT_JOBS`), Ollama's place on the GPU, and the 60-second chunk limit (spec §19.3).
 - More than one transcription worker.
 - Discovery against YouTube at the scale of the capacity model.
 - Mandarin's alignment beyond the start of one video: the owner checked a time near the start of the Mandarin video above on 2026-12-11, and it landed on the words (AC-09).
