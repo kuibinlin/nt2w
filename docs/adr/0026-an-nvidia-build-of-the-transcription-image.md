@@ -38,3 +38,9 @@ The `asr/` project puts PyTorch 2.15.0 in two conflicting dependency groups: `cp
 ## How we will know it was wrong
 
 A run on an NVIDIA GPU fails to load the models, is slower than the CPU build, or runs out of GPU memory with the default settings; or PyTorch stops publishing the CUDA 13.2 build for the pinned version.
+
+## First run on a GPU, 2026-12-13 and 14
+
+The build ran on the owner's home server: Ubuntu 24.04, an NVIDIA GeForce RTX 3060 (12 GB), driver 620.73.04, NVIDIA Container Toolkit 1.20.2-1, with `compose.nvidia.yaml` and both profiles, as the setup guide says. It built, ran the transcription worker on the GPU (`nvidia-smi` showed its process there), and transcribed seven English videos of 12 to 62 minutes, with the download, at 14.5× to 19.7× real time, each at its first attempt; the transcription worker held 4,772 MiB of the GPU's 12,288. The owner checked a long video's timestamps on YouTube: they landed on the words. Figures: `docs/operations/benchmark.md`, "A second machine". None of the conditions under "How we will know it was wrong" was met, so the decision stands.
+
+Still unmeasured on a GPU: two transcription jobs at once, Ollama's place on the GPU, the worker's log line confirming bfloat16 on CUDA, and the 60-second chunk limit (§19.3).

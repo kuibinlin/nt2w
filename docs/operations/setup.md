@@ -82,7 +82,7 @@ COMPOSE_PROFILES=asr,ollama
 ```
 
 - **Transcription** uses the model commits NT2W was tested with, the Qwen3-ASR-0.6B and forced-aligner commits that are the defaults of `NT2W_TRANSCRIPTION_MODEL_REVISION` and `NT2W_TRANSCRIPTION_ALIGNER_REVISION` (ADR-0028; `docs/release/version-manifest.md` lists them). Set them only to run other versions, and test those first. The larger model, `NT2W_TRANSCRIPTION_MODEL=Qwen/Qwen3-ASR-1.7B`, has no tested commit: set its revision to a commit of `Qwen/Qwen3-ASR-1.7B-hf`, such as the newest (`curl -s https://huggingface.co/api/models/Qwen/Qwen3-ASR-1.7B-hf | jq -r .sha`); without one the worker refuses to start and says why. `NT2W_TRANSCRIPTION_CPUS` and `NT2W_TRANSCRIPTION_MEMORY` are the container's limits. The first job downloads the models into the `model-cache` volume (about 3.5 GB for the defaults, as `scripts/transcription-worker-native.sh` notes).
-- **Summaries** use `qwen3:4b-instruct` unless `NT2W_SUMMARY_MODEL` names another Ollama tag (ADR-0027, ADR-0028; `ollama list` should show the ID `0edcdef34593`). `NT2W_SUMMARY_MODEL=`, set empty, switches summaries off. `NT2W_SUMMARY_CONTEXT_TOKENS` is the context the worker sizes its prompts for. After `make up`, pull the model once with `docker compose exec ollama ollama pull qwen3:4b-instruct`, or the model you set; until then summaries wait. Model licences differ, and some forbid commercial use: read another model's with `docker compose exec ollama ollama show --license <model>:<tag>` (`docs/release/licence-review.md`).
+- **Summaries** use `qwen3:4b-instruct` unless `NT2W_SUMMARY_MODEL` names another Ollama tag (ADR-0027, ADR-0028; `ollama list` should show the ID `0edcdef34593`). `NT2W_SUMMARY_MODEL=`, set empty, switches summaries off. `NT2W_SUMMARY_CONTEXT_TOKENS` is the context the worker sizes its prompts for. After `make up`, and before anyone follows a channel, pull the model once with `docker compose exec ollama ollama pull qwen3:4b-instruct`, or the model you set. A summary job that finds the model missing is postponed: it tries again after 30 to 60 minutes (`NT2W_JOB_POSTPONE_MINUTES`, ADR-0013), not as soon as the model arrives. Model licences differ, and some forbid commercial use: read another model's with `docker compose exec ollama ollama show --license <model>:<tag>` (`docs/release/licence-review.md`).
 
 **Natively on a Mac**, to use its GPU, which a container cannot reach: keep `asr` and `ollama` out of `COMPOSE_PROFILES` and name the native compose files instead (`.env.example` explains each):
 
@@ -94,8 +94,8 @@ COMPOSE_FILE=compose.yaml:compose.native-transcription.yaml:compose.native-summa
 
 **On a Linux host with an NVIDIA GPU**, in containers that use it (ADR-0026):
 
-1. Install NVIDIA's driver, one that supports CUDA 13.2, and the NVIDIA Container Toolkit.
-2. Check that `docker run --rm --gpus all ubuntu nvidia-smi` lists the GPU.
+1. Install NVIDIA's driver, one that supports CUDA 13.2. On Ubuntu, `ubuntu-drivers devices` names the one it recommends; install it with `sudo ubuntu-drivers install` (or `sudo apt install nvidia-driver-<version>-open`) and restart. If the installation asks for a Secure Boot password, the restart stops at a blue screen: choose **Enroll MOK**, **Continue**, **Yes**, type that password, then **Reboot**, or the driver will not load. `nvidia-smi` then shows the GPU and a CUDA version of 13.2 or later.
+2. Install the NVIDIA Container Toolkit, as NVIDIA's guide says (https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), for Docker Engine from Docker's own repository (not the snap); its last steps are `sudo nvidia-ctk runtime configure --runtime=docker` and `sudo systemctl restart docker`. Check that `docker run --rm --gpus all ubuntu nvidia-smi` lists the GPU.
 3. Keep both profiles and add `compose.nvidia.yaml` to `COMPOSE_FILE`:
 
    ```sh
@@ -107,7 +107,7 @@ COMPOSE_FILE=compose.yaml:compose.native-transcription.yaml:compose.native-summa
 5. Check that both use it. With `NT2W_TRANSCRIPTION_DEVICE=auto`, the worker's log line `speech models loading`, at its first job, says `device=cuda`. `docker compose exec ollama ollama ps` shows whether the summary model sits on the GPU.
 
 - With `NT2W_TRANSCRIPTION_DEVICE=cuda` instead, a worker that finds no GPU fails each transcription rather than running on the CPU.
-- This build has not yet run on an NVIDIA GPU. Time a few videos on the host, as `docs/operations/benchmark.md` describes, before relying on its speed, and keep `NT2W_TRANSCRIPTION_CONCURRENT_JOBS` at 1 until that shows the GPU's memory holds two jobs.
+- This build has run on one GPU, an RTX 3060 with 12 GB, at 14.5× to 19.7× real time with the download (`docs/operations/benchmark.md`, "A second machine"). Time a few videos on your host with `make pipeline-timings` before relying on its speed, and keep `NT2W_TRANSCRIPTION_CONCURRENT_JOBS` at 1: two jobs at once have not been measured on a GPU.
 - The transcription worker handles media downloaded from YouTube and can reach the GPU driver. Keep the driver and the Container Toolkit up to date with NVIDIA's security bulletins, which also cover the CUDA libraries in the image. `make scan` does not scan this image: run `scripts/scan.sh scan nt2w-transcription-cuda:local` by hand.
 
 **A summary server elsewhere:** set `NT2W_SUMMARY_BASE_URL` to its OpenAI-compatible address, and give that server the same context length. Transcript text is then sent to it (spec §12: say so to your users).
