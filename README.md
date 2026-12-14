@@ -1,8 +1,22 @@
-# NT2W
+# NT2W: No Time to Watch
 
-NT2W is a self-hosted, multi-user YouTube monitor. Each user follows channels; NT2W finds their new videos, transcribes them on your own machine, summarises them with a local model, and tells the user on Telegram, Google Chat or Slack when a summary is ready. Every transcript can be searched by its literal text, and each match opens the video at that moment. Channels, videos, transcripts and summaries are shared and processed once; each user's subscriptions, schedules and destinations are their own.
+*Too much to watch. Too little time.*
 
-It runs with Docker Compose: a Next.js frontend, a FastAPI backend with its workers and scheduler, PostgreSQL and Redis, with Qwen3-ASR for transcription and Ollama for summaries. English and Mandarin videos are supported.
+You follow more YouTube channels than you can watch. A few of their new videos matter to you, and you do not want to miss those. But many run for an hour, and the title does not say whether the part you care about is in there.
+
+NT2W keeps up with your channels for you. When one of them posts a video, NT2W transcribes it and summarises it on your own machine, with local models. Then you can:
+
+- **read the summary** in a minute, and decide whether the video deserves your time;
+- **search every transcript** for the exact words you care about, across all your channels;
+- **jump to the moment:** every line of a transcript, and every search result, opens the video at the second those words are spoken.
+
+You watch what is worth it, and only the part that is.
+
+## What it is
+
+A self-hosted web application for a household, a team or a group of friends: each person follows their own channels, and NT2W tells them on Telegram, Google Chat or Slack when a new summary is ready. Each video is transcribed and summarised once, however many people follow its channel; each person's channels, schedules and notification settings are their own.
+
+It runs with Docker Compose: a Next.js frontend, a FastAPI backend with its workers and scheduler, PostgreSQL and Redis, with Qwen3-ASR for transcription and Ollama for summaries, on a Mac's GPU, an NVIDIA GPU or the CPU. English and Mandarin videos are supported.
 
 ## Running it
 
