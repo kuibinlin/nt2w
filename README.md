@@ -20,10 +20,10 @@ It runs with Docker Compose: a Next.js frontend, a FastAPI backend with its work
 
 ## Running it
 
-Quick start, on a Mac or Linux. First install the tools it needs (Docker, git, make, openssl, jq, uv, fnm, Node and pnpm), and check them, as [`GET_STARTED.md`](GET_STARTED.md) says: it walks through every step below, for a Mac and for Ubuntu.
+Quick start, on a Mac or Linux. First install the tools it needs (Docker, git, make, openssl, curl, jq, uv, fnm, Node and pnpm), and check them, as [`GET_STARTED.md`](GET_STARTED.md) says: it walks through every step below, for a Mac and for Ubuntu.
 
 ```sh
-git clone <repository address> nt2w && cd nt2w
+git clone https://github.com/kuibinlin/nt2w.git nt2w && cd nt2w
 make install      # creates .env, with its secrets
 # In .env, choose where transcription and summaries run (section 2)
 make up

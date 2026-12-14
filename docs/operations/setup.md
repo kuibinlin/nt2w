@@ -14,7 +14,7 @@ From a clean host to a running NT2W that people reach over HTTPS, that tells som
 1. Clone the repository and install:
 
    ```sh
-   git clone <repository address> nt2w
+   git clone https://github.com/kuibinlin/nt2w.git nt2w
    cd nt2w
    make install
    ```

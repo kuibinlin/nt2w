@@ -11,7 +11,7 @@ The Mac commands use Homebrew (https://brew.sh). On Ubuntu, run them as your own
 | Tool | Why | On a Mac | On Ubuntu |
 |---|---|---|---|
 | **Docker** with **Compose v2** | Runs NT2W: the database, the web application, its workers | Docker Desktop or Rancher Desktop | Docker Engine and its compose plugin, from Docker's apt repository (https://docs.docker.com/engine/install/ubuntu/), not the snap. Then `sudo usermod -aG docker $USER` and log out and in again, so that `docker` works without `sudo` |
-| **git**, **make**, **openssl**, **curl**, **jq** | Clone the code; run the `make` commands; create the secrets in `.env` | `xcode-select --install` gives git and make; macOS has the rest (`brew install jq` if `jq --version` fails) | `sudo apt install git openssl curl jq unzip make` (fnm's installer needs `unzip`) |
+| **git**, **make**, **openssl**, **curl**, **jq** | Clone the code; run the `make` commands; create the secrets in `.env` | `xcode-select --install` gives git and make; macOS has the rest (`brew install jq` if `jq --version` fails) | `sudo apt update && sudo apt install git openssl curl jq unzip make` (fnm's installer needs `unzip`) |
 | **uv** | Installs the backend's Python and its packages | `brew install uv` | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
 | **fnm**, then **Node** and **pnpm** through it | Installs the web application's packages | `brew install fnm` | `curl -fsSL https://fnm.vercel.app/install \| bash` |
 
@@ -29,7 +29,7 @@ Get the code, and install the Node and pnpm versions it pins (Node from `fronten
 ```sh
 git clone https://github.com/kuibinlin/nt2w.git nt2w
 cd nt2w/frontend
-fnm install
+fnm install && fnm use
 npm install --global pnpm@12.26.0
 cd ..
 ```
@@ -38,7 +38,7 @@ Run everything from here on in the `nt2w` folder.
 
 **Only for some ways of running transcription** (step 3 explains the choices):
 
-- **Choice B, natively on a Mac's GPU:** FFmpeg (`brew install ffmpeg`) and the Ollama app (https://ollama.com/download).
+- **Choice B, natively on a Mac's GPU:** FFmpeg (`brew install ffmpeg`), and the Ollama app (https://ollama.com/download) unless the summary model runs in a container (choice B's second variant in `.env.example`).
 - **Choice C, on Ubuntu with an NVIDIA GPU:** NVIDIA's driver and the NVIDIA Container Toolkit, as [`docs/operations/setup.md`](docs/operations/setup.md), section 4, says. Nothing else: no CUDA install is needed, the image carries it.
 
 ## 2. Check them
@@ -53,6 +53,13 @@ openssl version && curl --version | head -1 # a version of each
 jq --version                                # jq-1.something
 uv --version                                # uv 0.something
 cd frontend && node --version && pnpm --version && cd ..   # v26.14.0, then 12.26.0
+```
+
+With choice B, also:
+
+```sh
+ffmpeg -version | head -1   # ffmpeg version ...
+ollama --version            # a version (not needed if the summary model runs in a container)
 ```
 
 With choice C, also:
@@ -91,13 +98,13 @@ make up
 
 The first time takes several minutes: it builds the images. It ends when every service is healthy.
 
-With choice A or C, download the summary model once, **before anyone follows a channel** (a summary that finds it missing waits up to an hour to try again):
+When the summary model runs in a container (choices A and C, and choice B's second variant), download it once, **before anyone follows a channel** (a summary that finds it missing waits up to an hour to try again):
 
 ```sh
 docker compose exec ollama ollama pull qwen3:4b-instruct
 ```
 
-With choice B, `make up` downloads it for you.
+When it runs natively on a Mac (`compose.native-summary-model.yaml` in `COMPOSE_FILE`), `make up` downloads it for you.
 
 ## 5. The first administrator, and the key to back up
 
@@ -124,8 +131,8 @@ The first video takes longer than the others: it downloads the speech models, ab
 | `permission denied` from `docker` on Ubuntu | `sudo usermod -aG docker $USER`, then log out and in again |
 | `node --version` in `frontend` is not v26.14.0 | The `eval "$(fnm env ...)"` line is missing from your shell's file, or the terminal is older than it; then `cd frontend && fnm install` |
 | `pnpm --version` fails or is not 12.26.0 | `cd frontend && npm install --global pnpm@12.26.0` again. npm may warn that it skipped pnpm's install scripts (`allow-scripts`): if `pnpm --version` then prints 12.26.0, ignore it |
-| `make install`, or `make up` while it builds, stops with a network or DNS error | Check the machine's internet connection. If only `make up` fails this way on a Mac, restart Docker Desktop or Rancher Desktop: its network was the cause before. Then run the command again |
-| `make up` stops with `NT2W_LAN_ACCESS is ...` | Set `NT2W_LAN_ACCESS` in `.env` to `true` or `false`; behind a reverse proxy it must be `false` |
+| `make install`, or `make up` while it builds, stops with a network or DNS error | Check the machine's internet connection. If only `make up` fails this way on a Mac, restart Docker Desktop or Rancher Desktop: the virtual machine Docker runs in sometimes loses its DNS, and a restart brings it back. Then run the command again |
+| `make up` stops with `NT2W_LAN_ACCESS is "<value>" in .env` or `NT2W_LAN_ACCESS is true, but NT2W_TRUSTED_PROXY_HOPS is ...` | Set `NT2W_LAN_ACCESS` in `.env` to `true` or `false`; behind a reverse proxy it must be `false`. (The line `NT2W_LAN_ACCESS is true: NT2W answers on every address ...` is not an error: `make up` prints it at every start with the switch on) |
 | A service is `unhealthy` | `docker compose ps` names it; `docker compose logs --tail 50 <service>` says why |
 | `make up` or a check fails in another way | [`docs/operations/setup.md`](docs/operations/setup.md) covers each part in more detail |
 
